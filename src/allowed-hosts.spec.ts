@@ -62,10 +62,10 @@ describe('parseAllowedHosts', () => {
 });
 
 describe('validateRequestHost', () => {
-	it('accepts valid hostnames, ports, and IPv6 literals', () => {
+	it('accepts valid hostnames and ports', () => {
 		expect(validateRequestHost('example.com')).toBe('example.com');
 		expect(validateRequestHost('localhost:4000')).toBe('localhost:4000');
-		expect(validateRequestHost('[::1]:4000')).toBe('[::1]:4000');
+		expect(validateRequestHost('[::1]:4000')).toBeNull();
 	});
 
 	it('rejects missing, array, whitespace, and control-character Host headers', () => {

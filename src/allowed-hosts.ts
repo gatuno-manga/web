@@ -1,8 +1,7 @@
 const ALLOWED_HOST_PATTERN =
 	/^(\*\.[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+|[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*)$/;
 
-const REQUEST_HOST_PATTERN =
-	/^([a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*|\[[0-9a-fA-F:.]+\])(:[0-9]{1,5})?$/;
+const REQUEST_HOST_PATTERN = /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*(:[0-9]{1,5})?$/;
 
 /**
  * Parses a comma-separated list of allowed hosts for Angular SSR `CommonEngine`.
@@ -38,7 +37,7 @@ export function parseAllowedHosts(raw: string | undefined): string[] {
 /**
  * Validates an incoming HTTP `Host` header before interpolating it into an SSR URL.
  *
- * Enforces a strict hostname/IPv6 + optional port allowlist before URL parsing,
+ * Enforces a strict hostname + optional port pattern (IPv6 literals are rejected, matching `parseAllowedHosts`) before URL parsing,
  * returning the validated host string or `null` when missing or malformed.
  */
 export function validateRequestHost(

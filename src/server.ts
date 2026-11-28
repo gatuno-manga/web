@@ -13,6 +13,9 @@ const indexHtml = join(serverDistFolder, 'index.server.html');
 
 const app = express();
 const allowedHosts = parseAllowedHosts(process.env['ALLOWED_HOSTS']);
+// CommonEngine prefers NG_ALLOWED_HOSTS over options.allowedHosts, which would
+// bypass the validation in parseAllowedHosts, so ALLOWED_HOSTS stays authoritative.
+delete process.env['NG_ALLOWED_HOSTS'];
 const commonEngine = new CommonEngine({ allowedHosts });
 app.use(cookieParser());
 
