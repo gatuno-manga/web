@@ -1,59 +1,106 @@
-# Front
+<p align="center">
+  <img alt="Gatuno" src="public/assets/icons/logo.svg" width="160" />
+</p>
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 19.2.3.
+<p align="center"><b>Português (BR)</b> · <a href="README.en.md">English</a></p>
 
-## Development server
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/stars/gatuno-manga/web.svg?variant=secondary&size=sm&mode=dark" /><img alt="GitHub Stars" src="https://shieldcn.dev/github/stars/gatuno-manga/web.svg?variant=secondary&size=sm&mode=light" /></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/forks/gatuno-manga/web.svg?variant=secondary&size=sm&mode=dark" /><img alt="GitHub Forks" src="https://shieldcn.dev/github/forks/gatuno-manga/web.svg?variant=secondary&size=sm&mode=light" /></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/watchers/gatuno-manga/web.svg?variant=secondary&size=sm&mode=dark" /><img alt="Watchers" src="https://shieldcn.dev/github/watchers/gatuno-manga/web.svg?variant=secondary&size=sm&mode=light" /></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/contributors/gatuno-manga/web.svg?theme=emerald&size=sm&mode=dark" /><img alt="Contributors" src="https://shieldcn.dev/github/contributors/gatuno-manga/web.svg?theme=emerald&size=sm&mode=light" /></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/github/license/gatuno-manga/web.svg?variant=ghost&size=sm&mode=dark" /><img alt="License" src="https://shieldcn.dev/github/license/gatuno-manga/web.svg?variant=ghost&size=sm&mode=light" /></picture>
+</p>
 
-To start a local development server, run:
+<p align="center">
+  <img alt="Angular" src="https://shieldcn.dev/badge/Framework-Angular-0F0F11.svg?logo=angular&variant=branded&size=sm" />
+  <img alt="TypeScript" src="https://shieldcn.dev/badge/Language-TypeScript-3178C6.svg?logo=typescript&variant=branded&size=sm" />
+  <img alt="Node.js" src="https://shieldcn.dev/badge/Runtime-Node.js-5FA04E.svg?logo=nodedotjs&variant=branded&size=sm" />
+  <img alt="Express" src="https://shieldcn.dev/badge/Server-Express-0A0A0A.svg?logo=express&variant=branded&size=sm" />
+  <img alt="Sass" src="https://shieldcn.dev/badge/Style-Sass-CC6699.svg?logo=sass&variant=branded&size=sm" />
+  <img alt="Docker" src="https://shieldcn.dev/badge/Tool-Docker-6172FF.svg?logo=docker&variant=branded&size=sm" />
+</p>
 
-```bash
-ng serve
-```
+# 📖 Sobre
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+Este repositório é o frontend web do **Gatuno**, um sistema para organizar e compartilhar uma coleção pessoal de mangás e e-books em uma rede local. Ele consome a [API do Gatuno](https://github.com/gatuno-manga/api) e oferece a biblioteca, a página de cada obra, o leitor de capítulos, o histórico de leitura, perfis públicos e um dashboard de administração e monitoramento.
 
-## Code scaffolding
+A aplicação é feita em **Angular 22** com renderização no servidor (SSR) servida por **Express**, componentes standalone e Signals. Entre os recursos principais estão:
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+- leitura offline: download de capítulos para o IndexedDB (`idb`) e Service Worker;
+- atualizações em tempo real via MQTT sobre WebSocket (`mqtt`), como o status de processamento dos livros;
+- sincronização do progresso de leitura entre abas e dispositivos;
+- login sem senha com passkeys (WebAuthn, `@simplewebauthn/browser`);
+- visualização de PDF (`ng2-pdf-viewer`), Markdown (`ngx-markdown`) e gráficos (`echarts`).
 
-```bash
-ng generate component component-name
-```
+# 📋 Motivo
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Vivemos em uma era onde o acesso à informação digital é fundamental, porém volátil. Plataformas online podem desaparecer, o conteúdo pode ser removido e o que está disponível hoje pode não estar amanhã. Essa dependência de fontes externas representa uma fragilidade constante, um risco de perdermos o acesso a obras que julgamos importantes.
 
-```bash
-ng generate --help
-```
+# 💻 Como iniciar
 
-## Building
+### Requisitos
 
-To build the project run:
+- [Node.js](https://nodejs.org/en/download) ^24.15.0 (execução local)
+- [Docker](https://docs.docker.com/get-started/get-docker/) com Docker Compose (opção Docker)
+- [API do Gatuno](https://github.com/gatuno-manga/api) em execução (por padrão em `http://localhost:3000`)
 
-```bash
-ng build
-```
+### Instalação
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+1. Clone o repositório:
 
-## Running unit tests
+   ```sh
+   git clone https://github.com/gatuno-manga/web.git
+   ```
 
-To execute unit tests with the [Karma](https://karma-runner.github.io) test runner, use the following command:
+2. Entre no diretório do projeto e crie o arquivo de ambiente:
 
-```bash
-ng test
-```
+   ```sh
+   cd web
+   cp .env.example .env
+   ```
 
-## Running end-to-end tests
+#### Opção 1: Docker
 
-For end-to-end (e2e) testing, run:
+3. Suba o container de desenvolvimento (a rede externa `gatuno-net` é compartilhada com os outros serviços do Gatuno):
 
-```bash
-ng e2e
-```
+   ```sh
+   docker network create gatuno-net
+   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+   ```
 
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
+   A aplicação fica disponível em `http://localhost:4200`. Se a rede `gatuno-net` já existir, pule o primeiro comando.
 
-## Additional Resources
+#### Opção 2: Execução local
 
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+3. Instale as dependências e inicie:
+
+   ```sh
+   npm ci
+   npm start
+   ```
+
+   O servidor de desenvolvimento sobe em `http://localhost:4200`.
+
+# ⚙️ Variáveis de Ambiente
+
+| Variável | Descrição | Padrão |
+| :--- | :--- | :--- |
+| `NODE_ENV` | Ambiente da aplicação (`development`, `production` ou `test`) | `development` |
+| `APP_PORT` | Porta exposta pelo Docker Compose | `4200` |
+| `PUBLIC_URL` | URL pública do frontend, gravada no build de produção | vazio |
+| `API_URL` | URL da API do Gatuno usada pelo navegador | `http://localhost:3000` |
+| `API_HOST` | Host da API usado para montar `API_URL` no `docker-compose.prod.yml` | `localhost:3000` |
+| `APP_HOST` | Host do frontend | `localhost:4200` |
+| `ALLOWED_HOSTS` | Hosts aceitos pelo servidor SSR, separados por vírgula; obrigatório em produção | `localhost,127.0.0.1` |
+| `MQTT_BROKER_URL` | URL WebSocket do broker MQTT para atualizações em tempo real | `ws://localhost:8083/mqtt` |
+
+# 🤝 Contribuidores
+
+<a href="https://github.com/gatuno-manga/web/graphs/contributors">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/contributors/gatuno-manga/web.svg?title=false&preset=transparent&border=false&mode=dark" /><img alt="Contribuidores" src="https://shieldcn.dev/contributors/gatuno-manga/web.svg?title=false&preset=transparent&border=false&mode=light" /></picture>
+</a>
+
+# 📄 Licença
+
+Distribuído sob a licença [MIT](LICENSE).
