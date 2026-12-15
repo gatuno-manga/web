@@ -4,6 +4,7 @@ import { APP_BASE_HREF } from '@angular/common';
 import { CommonEngine, isMainModule } from '@angular/ssr/node';
 import cookieParser from 'cookie-parser';
 import express from 'express';
+import { parseAllowedHosts, validateRequestHost } from './allowed-hosts';
 import bootstrap from './main.server';
 
 const serverDistFolder = dirname(fileURLToPath(import.meta.url));
@@ -11,7 +12,11 @@ const browserDistFolder = resolve(serverDistFolder, '../browser');
 const indexHtml = join(serverDistFolder, 'index.server.html');
 
 const app = express();
-const commonEngine = new CommonEngine();
+const allowedHosts = parseAllowedHosts(process.env['ALLOWED_HOSTS']);
+// CommonEngine prefers NG_ALLOWED_HOSTS over options.allowedHosts, which would
+// bypass the validation in parseAllowedHosts, so ALLOWED_HOSTS stays authoritative.
+delete process.env['NG_ALLOWED_HOSTS'];
+const commonEngine = new CommonEngine({ allowedHosts });
 app.use(cookieParser());
 
 /**
@@ -20,7 +25,7 @@ app.use(cookieParser());
  *
  * Example:
  * ```ts
- * app.get('/api/**', (req, res) => {
+ * app.get('/api/{*splat}', (req, res) => {
  *   // Handle API request
  * });
  * ```
@@ -30,7 +35,7 @@ app.use(cookieParser());
  * Serve static files from /browser
  */
 app.get(
-	'**',
+	'/{*splat}',
 	express.static(browserDistFolder, {
 		maxAge: '1y',
 		index: 'index.html',
@@ -40,13 +45,17 @@ app.get(
 /**
  * Handle all other requests by rendering the Angular application.
  */
-app.get('/api/**', (_req, res) => {
+app.get('/api/{*splat}', (_req, res) => {
 	res.status(404).send('API endpoint not handled by frontend server');
 });
 
-app.get('**', (req, res, next) => {
+app.get('/{*splat}', (req, res, next) => {
 	const { protocol, originalUrl, baseUrl, headers } = req;
-	const host = headers.host || 'localhost:4000';
+	const host = validateRequestHost(headers.host);
+	if (!host) {
+		res.status(400).send('Invalid Host header');
+		return;
+	}
 	const requestUrl = `${protocol}://${host}${originalUrl}`;
 
 	commonEngine

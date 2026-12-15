@@ -6,6 +6,7 @@ import {
 import {
 	ApplicationConfig,
 	importProvidersFrom,
+	inject,
 	isDevMode,
 	LOCALE_ID,
 	provideZonelessChangeDetection,
@@ -14,8 +15,8 @@ import {
 	provideClientHydration,
 	withEventReplay,
 	withHttpTransferCacheOptions,
+	withNoIncrementalHydration,
 } from '@angular/platform-browser';
-import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import {
 	PreloadAllModules,
 	provideRouter,
@@ -25,6 +26,8 @@ import {
 import { provideServiceWorker } from '@angular/service-worker';
 import { HttpClientRequestInterceptor } from '@core/interceptors/http-client-request.interceptor';
 import { httpClientResponseInterceptor } from '@core/interceptors/http-client-response.interceptor';
+import { NOTIFICATIONS_ENABLED } from '@core/tokens/notifications-enabled.token';
+import { NotificationSettingsService } from '@features/user/services/notification-settings.service';
 import { NgxEchartsModule } from 'ngx-echarts';
 import { provideMarkdown } from 'ngx-markdown';
 import { routes } from './app.routes';
@@ -40,8 +43,8 @@ export const appConfig: ApplicationConfig = {
 		provideClientHydration(
 			withEventReplay(),
 			withHttpTransferCacheOptions({ includePostRequests: false }),
+			withNoIncrementalHydration(),
 		),
-		provideAnimationsAsync(),
 		provideHttpClient(
 			withFetch(),
 			withInterceptors([
@@ -59,6 +62,11 @@ export const appConfig: ApplicationConfig = {
 			}),
 		),
 		{ provide: LOCALE_ID, useValue: 'pt-BR' },
+		{
+			provide: NOTIFICATIONS_ENABLED,
+			useFactory: () =>
+				inject(NotificationSettingsService).enableAllNotifications,
+		},
 		provideMarkdown(),
 	],
 };
