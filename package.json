@@ -44,7 +44,7 @@
 		"idb": "^8.0.3",
 		"jwt-decode": "^4.0.0",
 		"mqtt": "^5.17.0",
-		"ng2-pdf-viewer": "^10.4.0",
+		"ng2-pdf-viewer": "^11.1.0",
 		"ngx-cookie-service": "^22.2.0",
 		"ngx-echarts": "^22.0.0",
 		"ngx-markdown": "^22.1.1",
