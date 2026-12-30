@@ -9,6 +9,7 @@ import { parseAllowedHosts, validateRequestHost } from './allowed-hosts';
 import { compressedHashedFiles } from './compressed-files';
 import bootstrap from './main.server';
 import { cacheControlFor, looksLikeFile } from './static-files';
+import { withThemeFromCookie } from './theme-cookie';
 
 const serverDistFolder = dirname(fileURLToPath(import.meta.url));
 const browserDistFolder = resolve(serverDistFolder, '../browser');
@@ -81,11 +82,7 @@ app.get('/{*splat}', (req, res, next) => {
 			providers: [{ provide: APP_BASE_HREF, useValue: baseUrl }],
 		})
 		.then((html) => {
-			const theme = req.cookies?.theme === 'dark' ? 'dark' : 'light';
-			const themedHtml = html.replace(
-				'<html lang="pt-BR">',
-				`<html lang="pt-BR" data-theme="${theme}">`,
-			);
+			const themedHtml = withThemeFromCookie(html, req.cookies?.theme);
 			res.set('Cache-Control', 'no-cache').send(themedHtml);
 		})
 		.catch((err) => next(err));
