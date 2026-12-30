@@ -139,7 +139,7 @@ describe('ReadingProgressSyncService', () => {
 		expect(service.syncStatus().connected).toBe(true);
 	});
 
-	it('should save progress locally and then via HTTP', fakeAsync(() => {
+	it('should send progress in the same task, with a request that outlives the page', () => {
 		const progressData = {
 			chapterId: 'c1',
 			bookId: 'b1',
@@ -148,20 +148,14 @@ describe('ReadingProgressSyncService', () => {
 		};
 
 		service.saveProgress(progressData);
-		tick();
-
-		expect(localProgressServiceSpy.saveProgress).toHaveBeenCalledWith(
-			'c1',
-			'b1',
-			5,
-		);
 
 		const req = httpMock.expectOne('users/me/reading-progress');
 		expect(req.request.method).toBe('POST');
+		expect(req.request.keepalive).toBeTrue();
 		req.flush({ data: progressData });
-	}));
+	});
 
-	it('should save progress locally and register background sync when HTTP fails', fakeAsync(() => {
+	it('should register background sync when HTTP fails', fakeAsync(() => {
 		const progressData = {
 			chapterId: 'c2',
 			bookId: 'b1',
@@ -170,13 +164,6 @@ describe('ReadingProgressSyncService', () => {
 		};
 
 		service.saveProgress(progressData);
-		tick();
-
-		expect(localProgressServiceSpy.saveProgress).toHaveBeenCalledWith(
-			'c2',
-			'b1',
-			10,
-		);
 
 		const req = httpMock.expectOne('users/me/reading-progress');
 		req.error(new ProgressEvent('Network error'));

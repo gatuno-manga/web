@@ -185,15 +185,12 @@ export class ReadingProgressSyncService implements OnDestroy {
 		return this.mqttService.isConnected();
 	}
 
+	/**
+	 * Envia um progresso que o chamador já gravou localmente. Nada pode ser
+	 * aguardado antes do POST: ao fechar a aba, só o trecho síncrono roda.
+	 */
 	async saveProgress(progressData: SaveProgressDto): Promise<void> {
-		const { chapterId, bookId, pageIndex } = progressData;
-
-		// Salva localmente primeiro (offline-first)
-		await this.localProgressService.saveProgress(
-			chapterId,
-			bookId,
-			pageIndex,
-		);
+		const { chapterId } = progressData;
 
 		// Adiciona à fila de pendentes em memória
 		this.pendingChanges.set(chapterId, progressData);
@@ -495,6 +492,7 @@ export class ReadingProgressSyncService implements OnDestroy {
 					.post<{ data: RemoteReadingProgress }>(
 						this.baseUrl,
 						payload,
+						{ keepalive: true },
 					)
 					.pipe(map((res) => res.data)),
 			);

@@ -14,8 +14,8 @@ import {
 } from '@models/reading-progress-events.model';
 import { payloadToken } from '@models/user.models';
 import { jwtDecode } from 'jwt-decode';
-import { Subject } from 'rxjs';
-import { takeUntil } from 'rxjs/operators';
+import { fromEvent, merge, Subject } from 'rxjs';
+import { filter, takeUntil } from 'rxjs/operators';
 import {
 	ReadingProgress,
 	ReadingProgressService,
@@ -51,6 +51,7 @@ export class UnifiedReadingProgressService implements OnDestroy {
 	) {
 		this.isBrowser = isPlatformBrowser(platformId);
 		this.setupSyncListener();
+		this.flushPendingSyncOnPageExit();
 		this.initializeUser();
 
 		if (typeof this.userTokenService?.userIdSignal === 'function') {
@@ -135,10 +136,8 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		// Garante que o índice da página nunca seja negativo
 		const safePageIndex = Math.max(0, pageIndex);
 
-		// Salva localmente INSTANTANEAMENTE
-		await this.localService.saveProgress(chapterId, bookId, safePageIndex);
-
-		// Se usuário está autenticado, sincroniza com DEBOUNCE
+		// Se usuário está autenticado, sincroniza com DEBOUNCE. Agenda antes de
+		// esperar o IndexedDB, porque a página pode ser fechada nesse intervalo.
 		if (this.userTokenService.hasValidAccessToken) {
 			this.debounceSyncToApi({
 				chapterId,
@@ -149,6 +148,9 @@ export class UnifiedReadingProgressService implements OnDestroy {
 				completed,
 			});
 		}
+
+		// Salva localmente INSTANTANEAMENTE
+		await this.localService.saveProgress(chapterId, bookId, safePageIndex);
 	}
 
 	/**
@@ -165,7 +167,8 @@ export class UnifiedReadingProgressService implements OnDestroy {
 
 		const safePageIndex = Math.max(0, pageIndex);
 
-		// Cancela qualquer sync pendente
+		// Substitui o sync pendente deste capítulo
+		this.flushPendingSyncOfOtherChapter(chapterId);
 		this.cancelPendingSync();
 
 		// Salva localmente
@@ -188,6 +191,8 @@ export class UnifiedReadingProgressService implements OnDestroy {
 	 * Agenda a sincronização com a API usando debounce
 	 */
 	private debounceSyncToApi(progressData: SaveProgressDto): void {
+		this.flushPendingSyncOfOtherChapter(progressData.chapterId);
+
 		// Atualiza os dados pendentes
 		this.pendingSyncData = progressData;
 
@@ -197,12 +202,22 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		}
 
 		// Agenda novo sync
-		this.syncTimeout = setTimeout(async () => {
-			if (this.pendingSyncData) {
-				await this.syncService.saveProgress(this.pendingSyncData);
-				this.pendingSyncData = null;
-			}
-		}, this.SYNC_DEBOUNCE_MS);
+		this.syncTimeout = setTimeout(
+			() => this.flushPendingSync(),
+			this.SYNC_DEBOUNCE_MS,
+		);
+	}
+
+	private flushPendingSync(): void {
+		const pending = this.pendingSyncData;
+		this.cancelPendingSync();
+		if (pending) void this.syncService.saveProgress(pending);
+	}
+
+	private flushPendingSyncOfOtherChapter(chapterId: string): void {
+		if (this.pendingSyncData?.chapterId !== chapterId) {
+			this.flushPendingSync();
+		}
 	}
 
 	/**
@@ -360,6 +375,20 @@ export class UnifiedReadingProgressService implements OnDestroy {
 	}
 
 	// ==================== MÉTODOS PRIVADOS ====================
+
+	private flushPendingSyncOnPageExit(): void {
+		if (!this.isBrowser) return;
+
+		// No celular o sistema encerra a aba em segundo plano sem pagehide.
+		merge(
+			fromEvent(window, 'pagehide'),
+			fromEvent(document, 'visibilitychange').pipe(
+				filter(() => document.visibilityState === 'hidden'),
+			),
+		)
+			.pipe(takeUntil(this.destroy$))
+			.subscribe(() => this.flushPendingSync());
+	}
 
 	private setupSyncListener(): void {
 		if (!this.isBrowser) return;

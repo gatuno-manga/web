@@ -25,7 +25,11 @@ import { Role } from '@models/user.models';
 import { Subject } from 'rxjs';
 import { CookieService } from './cookie.service';
 import { CsrfService } from './csrf.service';
-import { REFRESH_ERROR_CODES } from './refresh-error.util';
+import {
+	isDeadSessionRefreshError,
+	REFRESH_ERROR_CODES,
+} from './refresh-error.util';
+import { RefreshLockService } from './refresh-lock.service';
 import { UserTokenService } from './user-token.service';
 
 describe('UserTokenService', () => {
@@ -149,6 +153,10 @@ describe('UserTokenService', () => {
 				{ provide: Router, useValue: routerSpy },
 				{ provide: NotificationService, useValue: notificationSpy },
 				{ provide: CrossTabSyncService, useValue: crossTabSyncSpy },
+				{
+					provide: RefreshLockService,
+					useValue: { run: <T>(task: () => T) => task() },
+				},
 			],
 		});
 
@@ -724,63 +732,6 @@ describe('UserTokenService', () => {
 
 			expect(result.accessToken).toBe(newAccessToken);
 		}));
-
-		it('deve respeitar o bloqueio de localStorage para evitar thundering herd (multi-tab)', fakeAsync(() => {
-			const _token = createValidToken();
-			// Simula que outra aba já iniciou o refresh e definiu o lock
-			localStorage.setItem(
-				'gatuno-refresh-lock',
-				(Date.now() - 1000).toString(),
-			);
-
-			// Tenta disparar o refresh via timer do auto-refresh
-			(service as any).scheduleAutoRefresh();
-			tick(10000); // Avança tempo suficiente para disparar o timer (incluindo jitter)
-
-			// Não deve ter disparado nenhuma requisição HTTP porque o lock estava ativo
-			const requests = httpMock.match((r) =>
-				r.url.endsWith('/auth/refresh'),
-			);
-			expect(requests.length).toBe(0);
-
-			discardPeriodicTasks();
-		}));
-
-		it('deve limpar o lock do localStorage após sucesso do refresh', fakeAsync(() => {
-			const token = createValidToken();
-			service.setTokens(token);
-			// Avança o tempo para disparar o auto-refresh agendado no setTokens
-			tick(3600 * 1000);
-
-			const requests = httpMock.match((r) =>
-				r.url.endsWith('/auth/refresh'),
-			);
-			expect(requests.length).toBe(1);
-			expect(localStorage.getItem('gatuno-refresh-lock')).toBeTruthy();
-
-			requests[0].flush({ accessToken: createValidToken() });
-			tick();
-			discardPeriodicTasks();
-
-			expect(localStorage.getItem('gatuno-refresh-lock')).toBeNull();
-		}));
-
-		it('deve limpar o lock do localStorage após falha do refresh', fakeAsync(() => {
-			const token = createValidToken();
-			service.setTokens(token);
-			tick(3600 * 1000);
-
-			const requests = httpMock.match((r) =>
-				r.url.endsWith('/auth/refresh'),
-			);
-			expect(requests.length).toBe(1);
-
-			requests[0].error(new ProgressEvent('error'));
-			tick();
-			discardPeriodicTasks();
-
-			expect(localStorage.getItem('gatuno-refresh-lock')).toBeNull();
-		}));
 	});
 
 	describe('Tratamento de erros de refresh (api#170)', () => {
@@ -910,11 +861,11 @@ describe('UserTokenService', () => {
 		it('409 REFRESH_IN_PROGRESS deve abortar retry se outra aba enviar TOKEN_REMOVE durante Retry-After', fakeAsync(() => {
 			const initialToken = createValidToken();
 			service.setTokens(initialToken);
-			let capturedStatus: number | undefined;
+			let capturedError: unknown;
 
 			service.refreshTokens().subscribe({
 				error: (err) => {
-					capturedStatus = err.status;
+					capturedError = err;
 				},
 			});
 			tick();
@@ -942,7 +893,8 @@ describe('UserTokenService', () => {
 			expect(
 				httpMock.match((r) => r.url.endsWith('/auth/refresh')).length,
 			).toBe(0);
-			expect(capturedStatus).toBe(409);
+			expect(capturedError).toBeInstanceOf(Error);
+			expect(isDeadSessionRefreshError(capturedError)).toBeFalse();
 			expect(service.hasValidRefreshToken).toBeFalse();
 			expect(service.accessToken).toBeNull();
 		}));

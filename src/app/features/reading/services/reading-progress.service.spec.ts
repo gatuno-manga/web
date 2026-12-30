@@ -50,3 +50,53 @@ describe('ReadingProgressService pending read marks', () => {
 		expect(remainingUserB.map((m) => m.chapterId)).toEqual(['ch-1']);
 	});
 });
+
+describe('ReadingProgressService local storage', () => {
+	let service: ReadingProgressService;
+	const chapters = ['save-1', 'save-2'];
+
+	beforeEach(async () => {
+		TestBed.configureTestingModule({
+			providers: [
+				ReadingProgressService,
+				{ provide: PLATFORM_ID, useValue: 'browser' },
+			],
+		});
+		service = TestBed.inject(ReadingProgressService);
+		for (const chapter of chapters) {
+			await service.deleteProgress(chapter, 'guest');
+			await service.deleteProgress(chapter, 'user-a');
+		}
+	});
+
+	it('should have the page stored when saveProgress resolves, because the tab may close right after', async () => {
+		service.setCurrentUser('user-a');
+		await service.saveProgress('save-1', 'book-1', 7);
+
+		expect((await service.getProgress('save-1'))?.pageIndex).toBe(7);
+	});
+
+	it('should keep the last page of each chapter when saves overlap', async () => {
+		service.setCurrentUser('user-a');
+		await Promise.all([
+			service.saveProgress('save-1', 'book-1', 3),
+			service.saveProgress('save-2', 'book-1', 1),
+			service.saveProgress('save-1', 'book-1', 4),
+		]);
+
+		expect((await service.getProgress('save-1'))?.pageIndex).toBe(4);
+		expect((await service.getProgress('save-2'))?.pageIndex).toBe(1);
+	});
+
+	it('should have guest progress under the user as soon as the migration resolves', async () => {
+		service.setCurrentUser(null);
+		await service.saveProgress('save-1', 'book-1', 5);
+
+		await service.migrateGuestProgressToUser('user-a');
+
+		expect((await service.getProgress('save-1', 'user-a'))?.pageIndex).toBe(
+			5,
+		);
+		expect(await service.getProgress('save-1', 'guest')).toBeUndefined();
+	});
+});
