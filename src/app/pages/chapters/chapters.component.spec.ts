@@ -502,6 +502,26 @@ describe('ChaptersComponent', () => {
 			expect(markSpy).toHaveBeenCalledWith('ch-text');
 		});
 
+		it('should not discard progress still waiting to be sent when completing a chapter', async () => {
+			const readingProgressService = TestBed.inject(
+				UnifiedReadingProgressService,
+			);
+			const cancelSpy = spyOn(
+				readingProgressService,
+				'cancelPendingSync',
+			);
+			spyOn(readingProgressService, 'markChapterRead').and.resolveTo();
+			spyOn(
+				readingProgressService,
+				'saveProgressImmediate',
+			).and.resolveTo();
+			component.chapter.set(mockChapter);
+
+			await (component as any).markChapterAsCompleted();
+
+			expect(cancelSpy).not.toHaveBeenCalled();
+		});
+
 		it('should not mark chapter read for guest / anonymous users', async () => {
 			const userTokenService = TestBed.inject(UserTokenService);
 			const chapterService = TestBed.inject(ChapterService);

@@ -920,7 +920,6 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	}
 
 	private async markChapterAsCompleted() {
-		this.readingProgressService.cancelPendingSync();
 		await this.markCurrentChapterAsRead();
 
 		const current = this.chapter();
