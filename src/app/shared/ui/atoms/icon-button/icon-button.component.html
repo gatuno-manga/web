@@ -1,10 +1,15 @@
 <!-- biome-ignore lint/a11y/useButtonType: dynamic type is bound via attr.type -->
 <button
+	#button
 	[attr.type]="type()"
 	class="icon-button"
 	[disabled]="disabled()"
 	[class]="variant()"
+	[class.square]="shape() === 'square'"
 	[class.hover-only]="hoverOnly()"
+	[attr.aria-label]="ariaLabel()"
+	[attr.aria-expanded]="ariaExpanded()"
+	[attr.aria-controls]="ariaControls()"
 	(mousedown)="createRipple($event)"
 >
 	<app-icons [name]="name()" [size]="size()" [color]="color()" />
