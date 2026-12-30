@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import {
 	authTokensResponse,
@@ -8,8 +8,8 @@ import {
 	registerRequest,
 } from '@models/user.models';
 import { AuthenticationResponseJSON } from '@simplewebauthn/browser';
-import { of } from 'rxjs';
-import { catchError, tap } from 'rxjs/operators';
+import { Observable, of, TimeoutError, throwError } from 'rxjs';
+import { catchError, switchMap, tap, timeout } from 'rxjs/operators';
 import { CsrfService } from './csrf.service';
 import { retryOnInvalidCsrf } from './refresh-error.util';
 import { RefreshLockService } from './refresh-lock.service';
@@ -23,6 +23,8 @@ export class AuthService {
 	private readonly userTokenService = inject(UserTokenService);
 	private readonly csrfService = inject(CsrfService);
 	private readonly refreshLock = inject(RefreshLockService);
+
+	private readonly LOGOUT_STEP_LIMIT_MS = 5_000;
 
 	login(payload: loginRequest) {
 		return this.http
@@ -66,18 +68,46 @@ export class AuthService {
 	logout() {
 		// Na vez do refresh: um refresh em andamento em outra aba trocaria o token
 		// que o servidor acabou de encerrar por um novo, e a sessão continuaria.
-		return this.refreshLock.run(() =>
-			retryOnInvalidCsrf(() =>
-				this.executeLogout(
-					this.csrfService.csrfToken?.trim() || undefined,
-				),
-			).pipe(
-				catchError(() => of(undefined)),
-				tap(() => {
-					this.userTokenService.removeTokens(false);
-				}),
+		// Se a vez não chega, sai assim mesmo: o refresh que a prende é cancelado
+		// quando os tokens são removidos.
+		return this.endServerSessionInTurn().pipe(
+			catchError((err) =>
+				err instanceof HttpErrorResponse && err.status === 401
+					? this.renewAndEndServerSession()
+					: throwError(() => err),
 			),
+			catchError(() => of(undefined)),
+			tap(() => {
+				this.userTokenService.removeTokens(false);
+			}),
 		);
+	}
+
+	/** O servidor recusa o logout com o token de acesso vencido. */
+	private renewAndEndServerSession(): Observable<void> {
+		return this.userTokenService.refreshTokens().pipe(
+			timeout(this.LOGOUT_STEP_LIMIT_MS),
+			switchMap(() => this.endServerSessionInTurn()),
+		);
+	}
+
+	private endServerSessionInTurn(): Observable<void> {
+		return this.refreshLock
+			.run(() => this.endServerSession(), this.LOGOUT_STEP_LIMIT_MS)
+			.pipe(
+				catchError((err) =>
+					err instanceof HttpErrorResponse ||
+					err instanceof TimeoutError
+						? throwError(() => err)
+						: this.endServerSession(),
+				),
+			);
+	}
+
+	private endServerSession(): Observable<void> {
+		return retryOnInvalidCsrf(() =>
+			this.executeLogout(this.csrfService.csrfToken?.trim() || undefined),
+		).pipe(timeout(this.LOGOUT_STEP_LIMIT_MS));
 	}
 
 	private executeLogout(csrfToken?: string) {

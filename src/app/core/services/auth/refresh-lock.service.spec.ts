@@ -1,5 +1,13 @@
 import { TestBed } from '@angular/core/testing';
-import { firstValueFrom, Observable, of, throwError, timer } from 'rxjs';
+import {
+	firstValueFrom,
+	NEVER,
+	Observable,
+	of,
+	TimeoutError,
+	throwError,
+	timer,
+} from 'rxjs';
 import { finalize, map } from 'rxjs/operators';
 import { RefreshLockService } from './refresh-lock.service';
 
@@ -64,6 +72,41 @@ describe('RefreshLockService', () => {
 				);
 				expect(result).toBe('ok');
 			});
+
+			it('deve passar a vez adiante quando a tarefa nunca termina', async () => {
+				const stuckTab = createTab();
+				(stuckTab as any).TURN_LIMIT_MS = 100;
+				let cancelled = false;
+				const stuck = firstValueFrom(
+					stuckTab.run(() =>
+						NEVER.pipe(
+							finalize(() => {
+								cancelled = true;
+							}),
+						),
+					),
+				);
+				const next = firstValueFrom(createTab().run(() => of('ok')));
+
+				await expectAsync(stuck).toBeRejectedWithError(TimeoutError);
+				expect(cancelled).toBeTrue();
+				expect(await next).toBe('ok');
+			});
+
+			it('deve desistir da espera no limite pedido, sem executar a tarefa', async () => {
+				const holder = firstValueFrom(
+					createTab().run(() => timer(600)),
+				);
+				const task = jasmine.createSpy('task').and.returnValue(of(1));
+
+				await expectAsync(
+					firstValueFrom(createTab().run(task, 100)),
+				).toBeRejected();
+				await holder;
+				await firstValueFrom(createTab().run(() => of('ok')));
+
+				expect(task).not.toHaveBeenCalled();
+			});
 		});
 	}
 
@@ -75,7 +118,7 @@ describe('RefreshLockService', () => {
 		});
 
 		it('deve assumir a vez de uma aba que fechou sem soltar a trava', async () => {
-			localStorage.setItem(LOCK_KEY, `${Date.now() - 10_001}:morta`);
+			localStorage.setItem(LOCK_KEY, `${Date.now() - 25_001}:morta`);
 
 			const result = await firstValueFrom(
 				createTab().run(() => of('ok')),
@@ -83,6 +126,13 @@ describe('RefreshLockService', () => {
 
 			expect(result).toBe('ok');
 			expect(localStorage.getItem(LOCK_KEY)).toBeNull();
+		});
+
+		it('não deve vencer a trava antes do limite da vez de quem a segura', () => {
+			const { STORAGE_LOCK_EXPIRY_MS, TURN_LIMIT_MS } =
+				createTab() as any;
+
+			expect(STORAGE_LOCK_EXPIRY_MS).toBeGreaterThan(TURN_LIMIT_MS);
 		});
 
 		it('não deve soltar a trava que outra aba assumiu', async () => {

@@ -25,7 +25,10 @@ import { Role } from '@models/user.models';
 import { Subject } from 'rxjs';
 import { CookieService } from './cookie.service';
 import { CsrfService } from './csrf.service';
-import { REFRESH_ERROR_CODES } from './refresh-error.util';
+import {
+	isDeadSessionRefreshError,
+	REFRESH_ERROR_CODES,
+} from './refresh-error.util';
 import { RefreshLockService } from './refresh-lock.service';
 import { UserTokenService } from './user-token.service';
 
@@ -858,11 +861,11 @@ describe('UserTokenService', () => {
 		it('409 REFRESH_IN_PROGRESS deve abortar retry se outra aba enviar TOKEN_REMOVE durante Retry-After', fakeAsync(() => {
 			const initialToken = createValidToken();
 			service.setTokens(initialToken);
-			let capturedStatus: number | undefined;
+			let capturedError: unknown;
 
 			service.refreshTokens().subscribe({
 				error: (err) => {
-					capturedStatus = err.status;
+					capturedError = err;
 				},
 			});
 			tick();
@@ -890,7 +893,8 @@ describe('UserTokenService', () => {
 			expect(
 				httpMock.match((r) => r.url.endsWith('/auth/refresh')).length,
 			).toBe(0);
-			expect(capturedStatus).toBe(409);
+			expect(capturedError).toBeInstanceOf(Error);
+			expect(isDeadSessionRefreshError(capturedError)).toBeFalse();
 			expect(service.hasValidRefreshToken).toBeFalse();
 			expect(service.accessToken).toBeNull();
 		}));

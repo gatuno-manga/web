@@ -18,8 +18,15 @@ import {
 } from '@core/services/storage/cross-tab-sync.service';
 import { payloadToken, Role } from '@models/user.models';
 import { jwtDecode } from 'jwt-decode';
-import { Observable, of, Subscription, throwError, timer } from 'rxjs';
-import { catchError, finalize, shareReplay, switchMap } from 'rxjs/operators';
+import { Observable, of, Subject, Subscription, throwError, timer } from 'rxjs';
+import {
+	catchError,
+	finalize,
+	shareReplay,
+	switchMap,
+	takeUntil,
+	throwIfEmpty,
+} from 'rxjs/operators';
 import { CookieService } from './cookie.service';
 import { CsrfService } from './csrf.service';
 import {
@@ -68,6 +75,7 @@ export class UserTokenService {
 
 	private refreshObservable: Observable<RefreshTokenResponse> | null = null;
 	private refreshSubscription?: Subscription;
+	private readonly sessionEnd$ = new Subject<void>();
 
 	private _accessToken = signal<string | null>(null);
 
@@ -160,6 +168,7 @@ export class UserTokenService {
 	}
 
 	private forgetSession(): void {
+		this.sessionEnd$.next();
 		this.stopAutoRefresh();
 		this.sessionMayExist = false;
 		if (isPlatformBrowser(this.platformId)) {
@@ -187,6 +196,7 @@ export class UserTokenService {
 	}
 
 	removeTokens(notifyUser = false): void {
+		this.sessionEnd$.next();
 		this.stopAutoRefresh();
 		this.cookieService.delete(this.ACCESSKEY, false);
 
@@ -393,6 +403,10 @@ export class UserTokenService {
 			rejectedToken,
 			hadSession,
 		).pipe(
+			// A resposta atrasada de uma sessão encerrada não pode trocar os
+			// tokens de um login feito depois.
+			takeUntil(this.sessionEnd$),
+			throwIfEmpty(() => new Error('Sessão encerrada durante o refresh')),
 			catchError((err) => {
 				// Um login em outra aba durante o refresh também invalida o
 				// refresh token enviado; a sessão nova não pode cair por isso.

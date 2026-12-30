@@ -55,6 +55,18 @@ describe('httpClientResponseInterceptor', () => {
 		authQueue.reset();
 	});
 
+	it('não deve renovar o token por um 401 do logout, que já segura a vez do refresh', () => {
+		const errorSpy = jasmine.createSpy('error');
+		httpClient.get('/auth/logout').subscribe({ error: errorSpy });
+
+		httpMock
+			.expectOne('/auth/logout')
+			.flush({}, { status: 401, statusText: 'Unauthorized' });
+
+		expect(tokenServiceSpy.refreshTokens).not.toHaveBeenCalled();
+		expect(errorSpy).toHaveBeenCalledTimes(1);
+	});
+
 	it('deve permitir requisições normais passarem', () => {
 		httpClient.get('/data').subscribe((response) => {
 			expect(response).toEqual({ data: 'ok' });

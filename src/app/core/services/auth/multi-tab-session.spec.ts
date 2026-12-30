@@ -35,6 +35,14 @@ describe('Sessão com várias abas abertas', () => {
 	let cookies: Map<string, string>;
 	let tabs: Tab[];
 
+	const limit = (tab: Tab, name: string, ms: number) => {
+		const target =
+			name === 'LOGOUT_STEP_LIMIT_MS'
+				? tab.auth
+				: tab.injector.get(RefreshLockService);
+		(target as any)[name] = ms;
+	};
+
 	const createToken = (id: string, expiresInSec: number) => {
 		const exp = Math.floor(Date.now() / 1000) + expiresInSec;
 		const payload = btoa(JSON.stringify({ sub: 'user-1', jti: id, exp }));
@@ -199,8 +207,100 @@ describe('Sessão com várias abas abertas', () => {
 					expect(tokens.hasValidRefreshToken).toBeFalse();
 				}
 			});
+
+			it('deve renovar na aba seguinte, sem deslogar, quando o refresh da primeira nunca responde', async () => {
+				signIn(createToken('expirado', -10));
+				const [stuck, waiting] = [openTab(), openTab()];
+				limit(stuck, 'TURN_LIMIT_MS', 150);
+				const stuckResult = refresh(stuck);
+				const stuckRequest = await nextRequest('/auth/refresh');
+				const waitingResult = refresh(waiting);
+
+				expect(await stuckResult).toBeInstanceOf(Error);
+				expect(stuckRequest.cancelled).toBeTrue();
+				expect(stuck.tokens.hasValidRefreshToken).toBeTrue();
+
+				const renewed = createToken('novo', 900);
+				(await nextRequest('/auth/refresh')).flush({
+					accessToken: renewed,
+				});
+				expect(await waitingResult).toBe(renewed);
+				await settle();
+				expect(stuck.tokens.accessToken).toBe(renewed);
+			});
+
+			it('deve sair mesmo com o refresh de outra aba sem resposta', async () => {
+				signIn(createToken('atual', 900));
+				const [stuck, leaving] = [openTab(), openTab()];
+				limit(leaving, 'LOGOUT_STEP_LIMIT_MS', 150);
+				const stuckResult = refresh(stuck);
+				const stuckRequest = await nextRequest('/auth/refresh');
+
+				const loggedOut = firstValueFrom(leaving.auth.logout());
+				(await nextRequest('/auth/logout')).flush({});
+				await loggedOut;
+
+				expect(await stuckResult).toBeInstanceOf(Error);
+				expect(stuckRequest.cancelled).toBeTrue();
+				expect(cookies.has('accessToken')).toBeFalse();
+				for (const { tokens } of tabs) {
+					expect(tokens.accessToken).toBeNull();
+					expect(tokens.hasValidRefreshToken).toBeFalse();
+				}
+			});
 		});
 	}
+
+	it('deve sair neste aparelho mesmo que o servidor nunca responda', async () => {
+		signIn(createToken('atual', 900));
+		const [leaving, other] = [openTab(), openTab()];
+		limit(leaving, 'LOGOUT_STEP_LIMIT_MS', 100);
+
+		const loggedOut = firstValueFrom(leaving.auth.logout());
+		const request = await nextRequest('/auth/logout');
+		await loggedOut;
+		await settle();
+
+		expect(request.cancelled).toBeTrue();
+		expect(cookies.has('accessToken')).toBeFalse();
+		expect(other.tokens.accessToken).toBeNull();
+	});
+
+	it('deve renovar o token vencido e repetir o logout, para não deixar a sessão viva no servidor', async () => {
+		signIn(createToken('expirado', -10));
+		const tab = openTab();
+		const loggedOut = firstValueFrom(tab.auth.logout());
+
+		(await nextRequest('/auth/logout')).flush(
+			{},
+			{ status: 401, statusText: 'Unauthorized' },
+		);
+		(await nextRequest('/auth/refresh')).flush({
+			accessToken: createToken('novo', 900),
+			csrfToken: 'csrf-2',
+		});
+		const logout = await nextRequest('/auth/logout');
+		expect(logout.request.headers.get('x-csrf-token')).toBe('csrf-2');
+		logout.flush({});
+		await loggedOut;
+
+		expect(tab.tokens.accessToken).toBeNull();
+	});
+
+	it('não deve trocar um login novo pela resposta atrasada do refresh da sessão encerrada', async () => {
+		signIn(createToken('expirado', -10));
+		const tab = openTab();
+		const result = refresh(tab);
+		const request = await nextRequest('/auth/refresh');
+
+		tab.tokens.removeTokens();
+		const newSession = createToken('login', 900);
+		tab.tokens.setTokens(newSession, 'csrf-login');
+
+		expect(await result).toBeInstanceOf(Error);
+		expect(request.cancelled).toBeTrue();
+		expect(tab.tokens.accessToken).toBe(newSession);
+	});
 
 	it('não deve renovar de novo por um 401 atrasado do token que outra aba já trocou', async () => {
 		const old = createToken('antigo', 30);
@@ -274,7 +374,7 @@ describe('Sessão com várias abas abertas', () => {
 	});
 
 	it('não deve renovar depois que outra aba saiu enquanto esta esperava a vez', async () => {
-		signIn(createToken('expirado', -10));
+		signIn(createToken('atual', 900));
 		const [leaving, waiting] = [openTab(), openTab()];
 		const loggedOut = firstValueFrom(leaving.auth.logout());
 		const logout = await nextRequest('/auth/logout');

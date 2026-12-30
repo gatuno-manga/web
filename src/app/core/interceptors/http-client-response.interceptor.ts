@@ -21,7 +21,13 @@ import {
 export const httpClientResponseInterceptor: HttpInterceptorFn = (req, next) => {
 	const userTokenService = inject(UserTokenService);
 	const authQueue = inject(AuthQueueService);
-	const excludedUrls = ['/auth/refresh', '/auth/signup', '/auth/signin'];
+	// O logout segura a vez do refresh: renovar por um 401 dele esperaria por si.
+	const excludedUrls = [
+		'/auth/refresh',
+		'/auth/signup',
+		'/auth/signin',
+		'/auth/logout',
+	];
 
 	return next(req).pipe(
 		catchError((error) => {
