@@ -26,7 +26,7 @@ import {
 } from '@models/book.models';
 import { BookTitleCheckResult } from '@models/book-admin.models';
 import { Paginated } from '@models/miscellaneous.models';
-import { firstValueFrom, from, Observable, of } from 'rxjs';
+import { firstValueFrom, forkJoin, from, Observable, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
 import { DownloadService } from './download.service';
 import { SensitiveContentService } from './sensitive-content.service';
@@ -55,7 +55,12 @@ interface HomeBooksResponse {
 		latestUpdated?: { data: HomeBookNode[] };
 		recentlyAdded?: { data: HomeBookNode[] };
 		continueReading?: { data: HomeBookNode[] };
-		readStates?: { chapters: { data: ChapterReadState[] } } | null;
+	} | null;
+}
+
+interface ReadStatesResponse {
+	data: {
+		book: { chapters: { data: ChapterReadState[] } } | null;
 	} | null;
 }
 
@@ -160,7 +165,7 @@ export class BookService {
 		const { includeShelves, continueReadingIds, readStatesOf } = request;
 
 		const query = `
-			query GetHomeBooks($includeShelves: Boolean!, $filterUpdated: BookFilterInput, $filterAdded: BookFilterInput, $hasContinueReading: Boolean!, $filterContinue: BookFilterInput, $hasReadStates: Boolean!, $readStatesOf: ID!, $readStatesLimit: Int) {
+			query GetHomeBooks($includeShelves: Boolean!, $filterUpdated: BookFilterInput, $filterAdded: BookFilterInput, $hasContinueReading: Boolean!, $filterContinue: BookFilterInput) {
 				latestUpdated: books(filter: $filterUpdated) @include(if: $includeShelves) {
 					data { ...BookSummary }
 				}
@@ -170,11 +175,6 @@ export class BookService {
 				continueReading: books(filter: $filterContinue) @include(if: $hasContinueReading) {
 					data { ...BookSummary }
 				}
-				readStates: book(id: $readStatesOf) @include(if: $hasReadStates) {
-					chapters(filter: { languageCode: "all", limit: $readStatesLimit }) {
-						data { languageCode read }
-					}
-				}
 			}
 			fragment BookSummary on Book {
 				id title description originalLanguageCode totalChapters updatedAt
@@ -183,7 +183,7 @@ export class BookService {
 			}
 		`;
 
-		return this.http
+		const books = this.http
 			.post<HomeBooksResponse>(
 				'graphql',
 				{
@@ -206,9 +206,6 @@ export class BookService {
 							limit: Math.max(continueReadingIds.length, 1),
 							ids: continueReadingIds,
 						},
-						hasReadStates: !!readStatesOf,
-						readStatesOf: readStatesOf ?? '',
-						readStatesLimit: READ_STATES_LIMIT,
 					},
 				},
 				{ transferCache: false },
@@ -221,7 +218,6 @@ export class BookService {
 					const continueReading = (
 						data.continueReading?.data ?? []
 					).map(toBookSummary);
-					const readStates = data.readStates?.chapters.data ?? [];
 
 					return {
 						shelves: includeShelves
@@ -240,13 +236,46 @@ export class BookService {
 									(book) => book.id === id,
 								) ?? [],
 						),
-						// The API cuts the list without saying so.
-						readStates:
-							readStates.length < READ_STATES_LIMIT
-								? readStates
-								: [],
 					};
 				}),
+			);
+
+		return forkJoin({
+			books,
+			readStates: readStatesOf
+				? this.getReadStates(readStatesOf)
+				: of([]),
+		}).pipe(map(({ books, readStates }) => ({ ...books, readStates })));
+	}
+
+	/**
+	 * Apart from the books, because an API without `read` refuses the whole
+	 * operation. The home does without the read chapters, not without the books.
+	 */
+	private getReadStates(bookId: string): Observable<ChapterReadState[]> {
+		const query = `
+			query GetReadStates($id: ID!, $limit: Int) {
+				book(id: $id) {
+					chapters(filter: { languageCode: "all", limit: $limit }) {
+						data { languageCode read }
+					}
+				}
+			}
+		`;
+
+		return this.http
+			.post<ReadStatesResponse>(
+				'graphql',
+				{ query, variables: { id: bookId, limit: READ_STATES_LIMIT } },
+				{ transferCache: false },
+			)
+			.pipe(
+				map(({ data }) => {
+					const states = data?.book?.chapters.data ?? [];
+					// The API cuts the list without saying so.
+					return states.length < READ_STATES_LIMIT ? states : [];
+				}),
+				catchError(() => of([])),
 			);
 	}
 

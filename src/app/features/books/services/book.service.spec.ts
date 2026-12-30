@@ -223,10 +223,14 @@ describe('BookService', () => {
 					...options,
 				})
 				.subscribe({ next: (data) => (result = data), error: failed });
-			const http = TestBed.inject(HttpTestingController).expectOne(
-				'graphql',
+			const controller = TestBed.inject(HttpTestingController);
+			const http = controller.expectOne((req) =>
+				req.body.query.includes('GetHomeBooks'),
 			);
-			return { http, failed, result: () => result };
+			const [readStates] = controller.match((req) =>
+				req.body.query.includes('GetReadStates'),
+			);
+			return { http, readStates, failed, result: () => result };
 		};
 
 		it('returns the books being read in the order they were asked for', () => {
@@ -279,17 +283,43 @@ describe('BookService', () => {
 		});
 
 		it('does not trust a list of read chapters that may be cut short', () => {
-			const { http, result } = request({ readStatesOf: 'a' });
+			const { http, readStates, result } = request({ readStatesOf: 'a' });
 			const chapter = { languageCode: 'pt-BR', read: true };
-			http.flush({
+			http.flush({ data: {} });
+			readStates.flush({
 				data: {
-					readStates: {
-						chapters: { data: Array(2000).fill(chapter) },
-					},
+					book: { chapters: { data: Array(2000).fill(chapter) } },
 				},
 			});
 
 			expect(result()?.readStates).toEqual([]);
+		});
+
+		it('returns the read chapters of the book being read', () => {
+			const { http, readStates, result } = request({ readStatesOf: 'a' });
+			const chapter = { languageCode: 'pt-BR', read: true };
+			http.flush({ data: {} });
+			readStates.flush({
+				data: { book: { chapters: { data: [chapter] } } },
+			});
+
+			expect(result()?.readStates).toEqual([chapter]);
+		});
+
+		it('shows the books when the API does not know the read chapters', () => {
+			const { http, readStates, result } = request({ readStatesOf: 'a' });
+			http.flush({ data: { latestUpdated: { data: [node('a')] } } });
+			readStates.flush(
+				{ errors: [{ message: 'Cannot query field "read"' }] },
+				{ status: 400, statusText: 'Bad Request' },
+			);
+
+			expect(result()?.shelves?.latestUpdated.length).toBe(1);
+			expect(result()?.readStates).toEqual([]);
+		});
+
+		it('does not ask for read chapters without a book', () => {
+			expect(request({}).readStates).toBeUndefined();
 		});
 
 		it('fails when the API answers without data, instead of looking empty', () => {
