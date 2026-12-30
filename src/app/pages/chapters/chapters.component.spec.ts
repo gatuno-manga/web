@@ -269,6 +269,127 @@ describe('ChaptersComponent', () => {
 		expect(newComponent.bookBlurHash()).toBe('test-hash');
 	});
 
+	describe('restoring the saved position', () => {
+		const openChapterSavedAt = async (
+			pageIndex: number,
+			chapter: { contentType: string; pages: unknown[] },
+		) => {
+			spyOn(
+				TestBed.inject(UnifiedReadingProgressService),
+				'getProgress',
+			).and.resolveTo({ pageIndex } as any);
+			spyOn<any>(component, 'resolveChapterData').and.resolveTo({
+				id: 'ch-1',
+				bookId: 'book-1',
+				bookTitle: 'Test Book',
+				index: 1,
+				totalChapters: 10,
+				...chapter,
+			});
+			await component.loadChapter('ch-1');
+		};
+		const pages = Array.from({ length: 10 }, (_, i) => ({
+			index: String(i),
+			path: `/p/${i}.jpg`,
+		}));
+
+		const useReader = (name: string, textContent = 'texto') => {
+			const reader = {
+				scrollToPage: jasmine.createSpy('scrollToPage'),
+				contentRef: () => ({ nativeElement: { textContent } }),
+			};
+			Object.defineProperty(component, name, {
+				value: reader,
+				configurable: true,
+				writable: true,
+			});
+			return reader.scrollToPage;
+		};
+		const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+		for (const { contentType, reader } of [
+			{ contentType: 'text', reader: 'textReader' },
+			{ contentType: 'document', reader: 'documentReader' },
+		]) {
+			it(`should return to the saved position of a ${contentType} chapter, which has no pages`, async () => {
+				const scrollSpy = useReader(reader);
+				await openChapterSavedAt(4, { contentType, pages: [] });
+				await settle(250);
+				expect(scrollSpy).toHaveBeenCalledOnceWith(4);
+			});
+		}
+
+		it('should wait for a reader that takes longer to load', async () => {
+			await openChapterSavedAt(4, { contentType: 'text', pages: [] });
+			await settle(250);
+			const scrollSpy = useReader('textReader');
+			await settle(250);
+			expect(scrollSpy).toHaveBeenCalledOnceWith(4);
+		});
+
+		it('should wait for the text to be rendered, because an empty reader cannot scroll', async () => {
+			const emptyScrollSpy = useReader('textReader', ' ');
+			await openChapterSavedAt(4, { contentType: 'text', pages: [] });
+			await settle(250);
+			expect(emptyScrollSpy).not.toHaveBeenCalled();
+
+			const scrollSpy = useReader('textReader');
+			await settle(250);
+			expect(scrollSpy).toHaveBeenCalledOnceWith(4);
+		});
+
+		it('should not give a text chapter a position measured in a tenth of the text', async () => {
+			await openChapterSavedAt(4, { contentType: 'text', pages: [] });
+			expect(component.savedPageIndex()).toBe(0);
+		});
+
+		it('should not move a chapter opened while the previous position was loading', async () => {
+			const scrollSpy = useReader('imageReader');
+			await openChapterSavedAt(4, { contentType: 'image', pages });
+			(component as any).currentLoadRequestId += 1;
+			await settle(250);
+			expect(scrollSpy).not.toHaveBeenCalled();
+		});
+
+		it('should start over an image chapter that was read to the last page', async () => {
+			await openChapterSavedAt(9, { contentType: 'image', pages });
+			expect(component.savedPageIndex()).toBe(0);
+		});
+	});
+
+	describe('double click on the pages', () => {
+		const doubleClick = (contentType: string, selection: string) => {
+			component.chapter.set({ contentType } as any);
+			spyOn(window, 'getSelection').and.returnValue({
+				toString: () => selection,
+			} as Selection);
+			const nextPageSpy = spyOn(component, 'nextPage').and.resolveTo();
+			component.onPagesDoubleClick({
+				currentTarget: {
+					getBoundingClientRect: () => ({ top: 0, height: 100 }),
+				},
+				clientY: 80,
+			} as unknown as MouseEvent);
+			return nextPageSpy;
+		};
+
+		for (const contentType of ['text', 'document']) {
+			it(`should select the word instead of leaving a ${contentType} chapter`, () => {
+				expect(
+					doubleClick(contentType, 'palavra'),
+				).not.toHaveBeenCalled();
+			});
+		}
+
+		it('should advance on an image even when the browser selects text around it', () => {
+			expect(doubleClick('image', '1')).toHaveBeenCalledTimes(1);
+		});
+
+		it('should advance on an empty area of a text chapter', () => {
+			expect(doubleClick('text', '')).toHaveBeenCalledTimes(1);
+		});
+	});
+
 	describe('explicit chapter read marking', () => {
 		const mockChapter = {
 			id: 'ch-1',
