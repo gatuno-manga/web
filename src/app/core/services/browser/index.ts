@@ -5,4 +5,5 @@ export * from './icon-registry.service';
 export * from './meta-data.service';
 export * from './ongoing-work.service';
 export * from './scroll-restoration.service';
+export * from './update.service';
 export * from './wake-lock.service';

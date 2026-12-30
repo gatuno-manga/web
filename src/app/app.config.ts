@@ -32,6 +32,7 @@ import { writeTrackingInterceptor } from '@core/interceptors/write-tracking.inte
 import { scrollToTopOnNewPage } from '@core/routing/scroll-to-top';
 import { SelectivePreloadingStrategy } from '@core/routing/selective-preloading.strategy';
 import { reloadOnStaleChunk } from '@core/routing/stale-chunk.handler';
+import { UpdateService } from '@core/services/browser/update.service';
 import { NOTIFICATIONS_ENABLED } from '@core/tokens/notifications-enabled.token';
 import { NotificationSettingsService } from '@features/user/services/notification-settings.service';
 import { routes } from './app.routes';
@@ -47,6 +48,7 @@ export const appConfig: ApplicationConfig = {
 			withInMemoryScrolling(),
 		),
 		provideEnvironmentInitializer(scrollToTopOnNewPage),
+		provideEnvironmentInitializer(() => inject(UpdateService).start()),
 		provideClientHydration(
 			withEventReplay(),
 			withHttpTransferCacheOptions({
