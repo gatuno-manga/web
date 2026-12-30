@@ -1,74 +1,107 @@
-@if (showPage()) {
-	<section [class.list-view]="isListView()">
-		@if (!isListView()) {
-			<h1>Perfil</h1>
-			<p class="subtitle">Gerencie suas informações pessoais e configurações de visualização do seu perfil.</p>
+<app-settings-page
+	heading="Perfil"
+	description="Como as outras pessoas veem você"
+	[embedded]="isListView()"
+>
+	<app-settings-section heading="Foto, banner e nome" [hideHeading]="true">
+		<div class="images">
+			<app-file-input
+				#banner
+				class="banner"
+				id="banner-input"
+				label="Adicionar banner"
+				variant="banner"
+				[initialPreviewUrl]="profileSignal()?.profileBannerUrl ?? null"
+				[isLoading]="isBannerLoading()"
+				(fileSelected)="onBannerSelected($event, banner)"
+				(error)="imageError.set($event)"
+				[maxSize]="5"
+			/>
+			<app-file-input
+				#avatar
+				class="avatar"
+				id="avatar-input"
+				label="Adicionar foto"
+				variant="avatar"
+				[initialPreviewUrl]="profileSignal()?.profileImageUrl ?? null"
+				[isLoading]="isAvatarLoading()"
+				(fileSelected)="onAvatarSelected($event, avatar)"
+				(error)="imageError.set($event)"
+				[maxSize]="2"
+			/>
+		</div>
+
+		<div class="actions">
+			<button
+				type="button"
+				class="action"
+				[disabled]="isAvatarLoading()"
+				(click)="avatar.triggerInput()"
+				(paste)="avatar.onPaste($event)"
+			>
+				{{ isAvatarLoading() ? 'Enviando…' : 'Trocar foto' }}
+			</button>
+			<button
+				type="button"
+				class="action"
+				[disabled]="isBannerLoading()"
+				(click)="banner.triggerInput()"
+				(paste)="banner.onPaste($event)"
+			>
+				{{ isBannerLoading() ? 'Enviando…' : 'Trocar banner' }}
+			</button>
+		</div>
+
+		<p class="hint">
+			Foto de até 2 MB e banner de até 5 MB. Também dá para arrastar ou colar a imagem.
+		</p>
+		@if (imageError(); as error) {
+			<div class="notice notice--error" role="alert">
+				<app-icons name="alert-circle" size="18px" />
+				{{ error }}
+			</div>
 		}
 
-		<div class="profile-editor">
-			<form [formGroup]="profileForm" (ngSubmit)="saveProfile()">
-				
-				<div class="form-section">
-					<h3>Banner do Perfil</h3>
-					<app-file-input
-						id="banner-input"
-						label="Alterar Banner"
-						variant="banner"
-						[initialPreviewUrl]="profileSignal()?.profileBannerUrl ?? null"
-						[isLoading]="isBannerLoading()"
-						(fileSelected)="onBannerSelected($event)"
-						[maxSize]="5"
-					/>
+		<form [formGroup]="profileForm" (ngSubmit)="saveProfile()">
+			<app-input
+				type="text"
+				appearance="outlined"
+				id="userName"
+				formControlName="userName"
+				label="Nome de usuário"
+				autocomplete="username"
+				[errors]="profileForm.controls['userName'].errors"
+				[touched]="profileForm.controls['userName'].touched"
+			/>
+			<app-input
+				type="text"
+				appearance="outlined"
+				id="name"
+				formControlName="name"
+				label="Nome completo"
+				autocomplete="name"
+				[errors]="profileForm.controls['name'].errors"
+				[touched]="profileForm.controls['name'].touched"
+			/>
+			@if (saveFailed()) {
+				<div class="notice notice--error" role="alert">
+					<app-icons name="alert-circle" size="18px" />
+					Não foi possível salvar o perfil. Confira os dados e tente de novo.
 				</div>
+			}
+			<button
+				type="submit"
+				class="action action--primary"
+				[disabled]="profileForm.invalid || profileForm.pristine || isLoading()"
+			>
+				{{ isLoading() ? 'Salvando…' : 'Salvar alterações' }}
+			</button>
+		</form>
+	</app-settings-section>
 
-				<div class="form-section">
-					<h3>Foto de Perfil</h3>
-					<app-file-input
-						id="avatar-input"
-						label="Alterar Avatar"
-						variant="avatar"
-						[initialPreviewUrl]="profileSignal()?.profileImageUrl ?? null"
-						[isLoading]="isAvatarLoading()"
-						(fileSelected)="onAvatarSelected($event)"
-						[maxSize]="2"
-					/>
-				</div>
+	@if (profileSignal()?.id; as userId) {
+		<app-profile-visibility [userId]="userId" [embedded]="isListView()" />
+	}
 
-				<div class="form-section">
-					<h3>Informações Básicas</h3>
-					<div class="form-group">
-						<app-input
-							type="text"
-							id="userName"
-							formControlName="userName"
-							label="Nome de Usuário"
-							placeholder="Ex: john_doe"
-							[errors]="$safeNavigationMigration(profileForm.get('userName')?.errors)"
-							[touched]="profileForm.get('userName')?.touched || false"
-						/>
-					</div>
-
-					<div class="form-group">
-						<app-input
-							type="text"
-							id="name"
-							formControlName="name"
-							label="Nome Completo"
-							placeholder="Ex: John Doe"
-							[errors]="$safeNavigationMigration(profileForm.get('name')?.errors)"
-							[touched]="profileForm.get('name')?.touched || false"
-						/>
-					</div>
-				</div>
-
-				<div class="form-actions">
-					<app-button type="submit" [disabled]="profileForm.invalid || profileForm.pristine || isLoading">
-						{{ isLoading ? 'Salvando...' : 'Salvar Alterações' }}
-					</app-button>
-					
-					<app-button variant="outline" (click)="logout()">Sair</app-button>
-				</div>
-			</form>
-		</div>
-	</section>
-}
+	<button type="button" class="action logout" (click)="logout()">Sair da conta</button>
+</app-settings-page>
