@@ -163,6 +163,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	private suppressChapterLoadErrorOnClose = true;
 	private currentChapterRouteId: string | null = null;
 	private currentLoadRequestId = 0;
+	private readonly READER_WAIT_LIMIT_MS = 20_000;
 
 	private pageObjectUrls: string[] = [];
 	private destroyRef = inject(DestroyRef);
@@ -858,7 +859,11 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		}
 	}
 
-	private scrollToPageWhenReady(pageIndex: number, requestId: number) {
+	private scrollToPageWhenReady(
+		pageIndex: number,
+		requestId: number,
+		deadline = Date.now() + this.READER_WAIT_LIMIT_MS,
+	) {
 		// Delay to ensure readers are rendered and ready
 		setTimeout(() => {
 			if (
@@ -879,9 +884,11 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 				reader.scrollToPage(pageIndex);
 				return;
 			}
+			// Um capítulo vazio ou que falhou ao renderizar nunca fica pronto.
+			if (Date.now() >= deadline) return;
 			// O @defer que cria o leitor não atualiza o @ViewChild desta tela.
 			this.cdr.markForCheck();
-			this.scrollToPageWhenReady(pageIndex, requestId);
+			this.scrollToPageWhenReady(pageIndex, requestId, deadline);
 		}, 200);
 	}
 

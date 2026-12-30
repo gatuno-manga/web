@@ -338,6 +338,17 @@ describe('ChaptersComponent', () => {
 			expect(scrollSpy).toHaveBeenCalledOnceWith(4);
 		});
 
+		it('should stop waiting for a chapter whose text never shows up', async () => {
+			(component as any).READER_WAIT_LIMIT_MS = 400;
+			useReader('textReader', '');
+			await openChapterSavedAt(4, { contentType: 'text', pages: [] });
+			await settle(700);
+
+			const scrollSpy = useReader('textReader');
+			await settle(300);
+			expect(scrollSpy).not.toHaveBeenCalled();
+		});
+
 		it('should not give a text chapter a position measured in a tenth of the text', async () => {
 			await openChapterSavedAt(4, { contentType: 'text', pages: [] });
 			expect(component.savedPageIndex()).toBe(0);
