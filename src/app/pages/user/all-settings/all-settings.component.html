@@ -1,15 +1,27 @@
-<div class="all-settings-container">
-	<h1>Todas as configurações</h1>
-	
-	<div class="settings-list">
-		<app-filter [isListView]="true" />
-		<app-appearance [isListView]="true" />
-		<app-readings [isListView]="true" />
-		<app-user-notifications [isListView]="true" />
-		
-		@if (userTokenService.hasValidAccessTokenSignal()) {
-			<app-profile [isListView]="true" />
-			<app-security [isListView]="true" />
-		}
-	</div>
+@if (query(); as query) {
+	<h1>Resultados para “{{ query }}”</h1>
+} @else {
+	<h1 class="page-title">Todas as configurações</h1>
+}
+
+<div
+	[class.searching]="query()"
+	[appSettingsSearch]="query()"
+	#search="settingsSearch"
+>
+	<app-filter [isListView]="true" />
+	<app-appearance [isListView]="true" />
+	<app-readings [isListView]="true" />
+	<app-user-notifications [isListView]="true" />
+
+	@if (userTokenService.hasValidAccessTokenSignal()) {
+		<app-profile [isListView]="true" />
+		<app-security [isListView]="true" />
+	}
 </div>
+
+<p class="empty" role="status">
+	@if (!search.hasMatches()) {
+		Nenhum ajuste encontrado. Tente outra palavra.
+	}
+</p>

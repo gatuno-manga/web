@@ -1,78 +1,77 @@
-@if (networkStatus.isOffline()) {
-	<div class="offline-banner">
-		<span class="offline-icon">📡</span>
-		<span
-			>Você está offline. Alguns recursos podem estar indisponíveis.</span
-		>
-	</div>
-}
+@let signedIn = userTokenService.hasValidAccessTokenSignal();
 
-<div class="user-layout">
-	<aside>
-		<nav>
-			<a routerLink="all" routerLinkActive="active">
-				<app-icons name="grid" size="24" />
-				<span>Todos</span>
+<div class="menu" [attr.data-page]="page()">
+	<p class="title">Configurações</p>
+
+	<label class="search">
+		<app-icons name="search" size="16px" />
+		<input
+			type="search"
+			placeholder="Buscar ajuste"
+			aria-label="Buscar ajuste"
+			autocomplete="off"
+			[value]="searchService.query()"
+			(input)="updateSearch($event)"
+		/>
+	</label>
+
+	<nav #nav aria-label="Configurações">
+		<ng-template #link let-item>
+			<a
+				#anchor
+				[routerLink]="item.path"
+				routerLinkActive="active"
+				ariaCurrentWhenActive="page"
+				(isActiveChange)="$event && revealTab(nav, anchor)"
+			>
+				<app-icons [name]="item.icon" size="20px" />
+				<span>{{ item.label }}</span>
 			</a>
+		</ng-template>
 
+		@for (item of generalLinks; track item.path) {
+			<ng-container [ngTemplateOutlet]="link" [ngTemplateOutletContext]="{ $implicit: item }" />
+		}
+		@if (signedIn) {
 			<hr />
-
-			<a routerLink="filter" routerLinkActive="active">
-				<app-icons name="filter" size="24" />
-				<span>Filtro</span>
-			</a>
-			<a routerLink="appearance" routerLinkActive="active">
-				<app-icons name="image" size="24" />
-				<span>Aparencia</span>
-			</a>
-			<a routerLink="readings" routerLinkActive="active">
-				<app-icons name="book" size="24" />
-				<span>Leituras</span>
-			</a>
-			<a routerLink="notifications" routerLinkActive="active">
-				<app-icons name="bell" size="24" />
-				<span>Notificações</span>
-			</a>
-
-			@if (userTokenService.hasValidAccessTokenSignal()) {
-				<hr />
-
-				<a routerLink="profile" routerLinkActive="active">
-					<app-icons name="user" size="24" />
-					<span>Perfil</span>
-				</a>
-				<a routerLink="security" routerLinkActive="active">
-					<app-icons name="lock" size="24" />
-					<span>Seguranca</span>
-				</a>
+			@for (item of accountLinks; track item.path) {
+				<ng-container [ngTemplateOutlet]="link" [ngTemplateOutletContext]="{ $implicit: item }" />
 			}
-		</nav>
-
-		<div class="footer">
-			@if (userTokenService.hasValidAccessTokenSignal()) {
-				<app-button (click)="logout()" rounded="large">
-					<span>Sair</span>
-					<app-icons name="arrow-right" size="24" />
-				</app-button>
-			} @else {
-				<app-button routerLink="/auth/login" rounded="large">
-					<span>Entrar</span>
-					<app-icons name="user" size="24" />
-				</app-button>
-			}
-		</div>
-	</aside>
-
-	<main>
-		<div class="search-bar">
-			<app-input
-				type="text"
-				placeholder="Pesquisa"
-				leftIcon="lock"
-				[showLabel]="false"
-				(input)="updateSearch($event)"
-			/>
-		</div>
-		<router-outlet />
-	</main>
+		}
+		<hr />
+		@if (signedIn) {
+			<button type="button" (click)="logout()">
+				<app-icons name="arrow-right" size="20px" />
+				<span>Sair</span>
+			</button>
+		} @else {
+			<a class="sign-in" routerLink="/auth/login">
+				<app-icons name="user" size="20px" />
+				<span>Entrar</span>
+			</a>
+		}
+	</nav>
 </div>
+
+<main>
+	@if (networkStatus.isOffline()) {
+		<div class="notice" role="status">
+			<app-icons name="alert-circle" size="18px" />
+			Você está offline. Alguns ajustes podem não carregar.
+		</div>
+	}
+
+	@if (needsAccount() && !signedIn) {
+		@if (isBrowser) {
+			<div class="notice">
+				<app-icons name="lock" size="18px" />
+				<span>
+					Entre na sua conta para ver esta página.
+					<a routerLink="/auth/login">Entrar</a>
+				</span>
+			</div>
+		}
+	} @else {
+		<router-outlet />
+	}
+</main>

@@ -1,0 +1,40 @@
+@use '../../styles/settings';
+
+:host {
+	display: flex;
+	align-items: center;
+	gap: 24px;
+	padding: 16px 0;
+	border-bottom: 1px solid var(--border-color);
+}
+
+:host(.disabled) .text {
+	opacity: 0.5;
+}
+
+.icon {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	margin-right: -8px;
+	border-radius: 8px;
+	background-color: var(--secondary-color);
+	color: var(--app-text-color);
+}
+
+.text {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.label {
+	@include settings.label;
+}
+
+.description {
+	@include settings.description;
+}

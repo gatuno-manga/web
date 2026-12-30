@@ -38,7 +38,7 @@ export interface PasskeySummary {
 	createdAt: string;
 }
 
-export interface AuditLogItem {
+interface AuditLogItem {
 	id: string;
 	event: string;
 	success: boolean;

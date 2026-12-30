@@ -1,0 +1,36 @@
+@use '../../styles/settings';
+
+:host {
+	display: block;
+}
+
+header {
+	margin-bottom: 40px;
+
+	h1 {
+		@include settings.title(36px, 700, 44px);
+	}
+
+	p {
+		margin-top: 4px;
+		color: var(--app-text-color-secondary);
+		font-family: var(--font-body);
+		font-size: 16px;
+		line-height: 1.6;
+	}
+
+	// The tabs already say which page this is.
+	@media (max-width: 899px) {
+		@include settings.visually-hidden;
+	}
+}
+
+:host(.embedded) {
+	padding-top: 40px;
+	border-top: 1px solid var(--border-color);
+
+	h2 {
+		margin-bottom: 32px;
+		@include settings.title(24px, 600, 32px);
+	}
+}

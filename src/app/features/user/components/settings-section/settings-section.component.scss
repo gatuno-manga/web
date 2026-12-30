@@ -1,0 +1,36 @@
+@use '../../styles/settings';
+
+:host {
+	display: block;
+}
+
+:host:not(:last-child) {
+	margin-bottom: 48px;
+}
+
+.heading {
+	padding-bottom: 4px;
+
+	&:has(p) {
+		padding-bottom: 16px;
+	}
+
+	&.hidden {
+		@include settings.visually-hidden;
+	}
+
+	h2,
+	h3 {
+		@include settings.title(20px, 500, 1.4);
+	}
+
+	&.large :is(h2, h3) {
+		font-size: 24px;
+		font-weight: 600;
+	}
+
+	p {
+		margin-top: 4px;
+		@include settings.description;
+	}
+}
