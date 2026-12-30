@@ -39,10 +39,14 @@ describe('MqttService', () => {
 		};
 	};
 
+	const isOnline = signal(true);
 	const offline$ = new Subject<void>();
 	const online$ = new Subject<void>();
 
+	const settleLibraryLoad = () => new Promise<void>((r) => setTimeout(r));
+
 	beforeEach(() => {
+		isOnline.set(true);
 		mockEnv = {
 			production: false,
 			apiURL: 'http://localhost:3000/api',
@@ -75,7 +79,7 @@ describe('MqttService', () => {
 			{
 				wentOffline$: offline$.asObservable(),
 				wentOnline$: online$.asObservable(),
-				isOnline: true,
+				isOnline,
 			},
 		);
 
@@ -113,6 +117,11 @@ describe('MqttService', () => {
 
 		_httpMock = TestBed.inject(HttpTestingController);
 		service = TestBed.inject(MqttService);
+		spyOn<any>(service, 'loadMqttLibrary').and.resolveTo({
+			connect: () => {
+				throw new Error('createMqttClient must be stubbed');
+			},
+		});
 	});
 
 	afterEach(() => {
@@ -168,6 +177,40 @@ describe('MqttService', () => {
 		});
 	});
 
+	function createMockMqttClient(): {
+		client: jasmine.SpyObj<MqttClient>;
+		emit: (event: string, ...args: unknown[]) => void;
+	} {
+		const handlers = new Map<string, Array<(...args: unknown[]) => void>>();
+		const client = jasmine.createSpyObj<MqttClient>('MqttClient', [
+			'on',
+			'end',
+			'subscribe',
+			'unsubscribe',
+			'publish',
+		]);
+		client.on.and.callFake(((
+			event: string,
+			cb: (...args: unknown[]) => void,
+		) => {
+			const list = handlers.get(event) ?? [];
+			list.push(cb);
+			handlers.set(event, list);
+			return client;
+		}) as MqttClient['on']);
+		client.subscribe.and.returnValue(client);
+		client.unsubscribe.and.returnValue(client);
+
+		return {
+			client,
+			emit: (event: string, ...args: unknown[]) => {
+				for (const cb of handlers.get(event) ?? []) {
+					cb(...args);
+				}
+			},
+		};
+	}
+
 	describe('Connection Lifecycle', () => {
 		let fakeClient: jasmine.SpyObj<MqttClient>;
 
@@ -184,7 +227,7 @@ describe('MqttService', () => {
 			fakeClient.unsubscribe.and.returnValue(fakeClient);
 		});
 
-		it('should connect using resolved broker config and credentials', () => {
+		it('should connect using resolved broker config and credentials', async () => {
 			mockWindow.location.protocol = 'https:';
 			mockEnv.mqttBrokerUrl = 'wss://gatuno.canto.internal/mqtt/';
 
@@ -194,8 +237,10 @@ describe('MqttService', () => {
 			).and.returnValue(fakeClient);
 
 			service.connect();
+			await settleLibraryLoad();
 
 			expect(mqttConnectSpy).toHaveBeenCalledWith(
+				jasmine.any(Function),
 				'wss://gatuno.canto.internal/mqtt/',
 				jasmine.objectContaining({
 					protocol: 'wss',
@@ -208,13 +253,14 @@ describe('MqttService', () => {
 			);
 		});
 
-		it('should not connect if token is missing', () => {
+		it('should not connect if token is missing', async () => {
 			Object.defineProperty(userTokenServiceSpy, 'accessToken', {
 				get: () => null,
 			});
 			const mqttConnectSpy = spyOn<any>(service, 'createMqttClient');
 
 			service.connect();
+			await settleLibraryLoad();
 
 			expect(mqttConnectSpy).not.toHaveBeenCalled();
 			expect(service.connectionState()).toBe(
@@ -222,9 +268,10 @@ describe('MqttService', () => {
 			);
 		});
 
-		it('should disconnect cleanly and reset state', () => {
+		it('should disconnect cleanly and reset state', async () => {
 			spyOn<any>(service, 'createMqttClient').and.returnValue(fakeClient);
 			service.connect();
+			await settleLibraryLoad();
 
 			service.disconnect();
 
@@ -237,50 +284,14 @@ describe('MqttService', () => {
 	});
 
 	describe('Dynamic Topics & Reconnect Ref-Counting', () => {
-		function createMockMqttClient(): {
-			client: jasmine.SpyObj<MqttClient>;
-			emit: (event: string, ...args: unknown[]) => void;
-		} {
-			const handlers = new Map<
-				string,
-				Array<(...args: unknown[]) => void>
-			>();
-			const client = jasmine.createSpyObj<MqttClient>('MqttClient', [
-				'on',
-				'end',
-				'subscribe',
-				'unsubscribe',
-				'publish',
-			]);
-			client.on.and.callFake(((
-				event: string,
-				cb: (...args: unknown[]) => void,
-			) => {
-				const list = handlers.get(event) ?? [];
-				list.push(cb);
-				handlers.set(event, list);
-				return client;
-			}) as MqttClient['on']);
-			client.subscribe.and.returnValue(client);
-			client.unsubscribe.and.returnValue(client);
-
-			return {
-				client,
-				emit: (event: string, ...args: unknown[]) => {
-					for (const cb of handlers.get(event) ?? []) {
-						cb(...args);
-					}
-				},
-			};
-		}
-
-		it('should not inflate subscribedTopics ref-counts when connect fires multiple times', () => {
+		it('should not inflate subscribedTopics ref-counts when connect fires multiple times', async () => {
 			const mock = createMockMqttClient();
 			spyOn<any>(service, 'createMqttClient').and.returnValue(
 				mock.client,
 			);
 
 			service.connect();
+			await settleLibraryLoad();
 			mock.emit('connect');
 			_httpMock.expectOne('/interactions/mqtt-topics').flush({
 				data: { topics: ['user/123/notifications', 'books/global'] },
@@ -319,7 +330,7 @@ describe('MqttService', () => {
 			).toBe(1);
 		});
 
-		it('should preserve dynamicTopics without inflating ref-counts across offline/online reconnect', () => {
+		it('should preserve dynamicTopics without inflating ref-counts across offline/online reconnect', async () => {
 			const firstMock = createMockMqttClient();
 			const secondMock = createMockMqttClient();
 			const createSpy = spyOn<any>(
@@ -328,6 +339,7 @@ describe('MqttService', () => {
 			).and.returnValues(firstMock.client, secondMock.client);
 
 			service.connect();
+			await settleLibraryLoad();
 			firstMock.emit('connect');
 			_httpMock.expectOne('/interactions/mqtt-topics').flush({
 				data: { topics: ['user/123/notifications'] },
@@ -339,6 +351,7 @@ describe('MqttService', () => {
 			);
 
 			online$.next();
+			await settleLibraryLoad();
 			expect(createSpy).toHaveBeenCalledTimes(2);
 			secondMock.emit('connect');
 			_httpMock.expectOne('/interactions/mqtt-topics').flush({
@@ -352,7 +365,7 @@ describe('MqttService', () => {
 			).toBe(1);
 		});
 
-		it('should clear dynamicTopics on manual disconnect so a fresh connect re-subscribes', () => {
+		it('should clear dynamicTopics on manual disconnect so a fresh connect re-subscribes', async () => {
 			const firstMock = createMockMqttClient();
 			const secondMock = createMockMqttClient();
 			spyOn<any>(service, 'createMqttClient').and.returnValues(
@@ -361,6 +374,7 @@ describe('MqttService', () => {
 			);
 
 			service.connect();
+			await settleLibraryLoad();
 			firstMock.emit('connect');
 			_httpMock.expectOne('/interactions/mqtt-topics').flush({
 				data: { topics: ['user/123/notifications'] },
@@ -370,6 +384,7 @@ describe('MqttService', () => {
 			expect((service as any).subscribedTopics.size).toBe(0);
 
 			service.connect();
+			await settleLibraryLoad();
 			secondMock.emit('connect');
 			_httpMock.expectOne('/interactions/mqtt-topics').flush({
 				data: { topics: ['user/123/notifications'] },
@@ -385,7 +400,7 @@ describe('MqttService', () => {
 			).toBe(1);
 		});
 
-		it('should ignore stale /interactions/mqtt-topics response if disconnected before it settles', () => {
+		it('should ignore stale /interactions/mqtt-topics response if disconnected before it settles', async () => {
 			const firstMock = createMockMqttClient();
 			const secondMock = createMockMqttClient();
 			spyOn<any>(service, 'createMqttClient').and.returnValues(
@@ -394,12 +409,14 @@ describe('MqttService', () => {
 			);
 
 			service.connect();
+			await settleLibraryLoad();
 			firstMock.emit('connect');
 			const staleReq = _httpMock.expectOne('/interactions/mqtt-topics');
 
 			// Disconnect before the in-flight HTTP response arrives, then reconnect
 			service.disconnect();
 			service.connect();
+			await settleLibraryLoad();
 			secondMock.emit('connect');
 
 			staleReq.flush({
@@ -434,7 +451,7 @@ describe('MqttService', () => {
 			).toBe(1);
 		});
 
-		it('should clear dynamicTopics and subscribedTopics when disconnect is called while OFFLINE_PAUSED', () => {
+		it('should clear dynamicTopics and subscribedTopics when disconnect is called while OFFLINE_PAUSED', async () => {
 			const firstMock = createMockMqttClient();
 			const secondMock = createMockMqttClient();
 			spyOn<any>(service, 'createMqttClient').and.returnValues(
@@ -443,6 +460,7 @@ describe('MqttService', () => {
 			);
 
 			service.connect();
+			await settleLibraryLoad();
 			firstMock.emit('connect');
 			_httpMock.expectOne('/interactions/mqtt-topics').flush({
 				data: { topics: ['user/123/notifications'] },
@@ -461,6 +479,7 @@ describe('MqttService', () => {
 			expect((service as any).dynamicTopics.size).toBe(0);
 
 			service.connect();
+			await settleLibraryLoad();
 			secondMock.emit('connect');
 			_httpMock.expectOne('/interactions/mqtt-topics').flush({
 				data: { topics: ['user/123/notifications'] },
@@ -476,13 +495,14 @@ describe('MqttService', () => {
 			).toBe(1);
 		});
 
-		it('should allow subsequent reconnect to subscribe if /interactions/mqtt-topics fails with HTTP error', () => {
+		it('should allow subsequent reconnect to subscribe if /interactions/mqtt-topics fails with HTTP error', async () => {
 			const mock = createMockMqttClient();
 			spyOn<any>(service, 'createMqttClient').and.returnValue(
 				mock.client,
 			);
 
 			service.connect();
+			await settleLibraryLoad();
 			mock.emit('connect');
 			_httpMock
 				.expectOne('/interactions/mqtt-topics')
@@ -509,13 +529,14 @@ describe('MqttService', () => {
 			).toBe(1);
 		});
 
-		it('should unsubscribe both chapterTopic and bookTopic on watchChapter teardown when no other watcher is active', () => {
+		it('should unsubscribe both chapterTopic and bookTopic on watchChapter teardown when no other watcher is active', async () => {
 			const mock = createMockMqttClient();
 			spyOn<any>(service, 'createMqttClient').and.returnValue(
 				mock.client,
 			);
 
 			service.connect();
+			await settleLibraryLoad();
 			mock.emit('connect');
 			_httpMock.expectOne('/interactions/mqtt-topics').flush({
 				data: { topics: [] },
@@ -553,13 +574,14 @@ describe('MqttService', () => {
 			).toBeFalse();
 		});
 
-		it('should keep bookTopic subscribed while concurrent watchBook is active and unsubscribe when both tear down', () => {
+		it('should keep bookTopic subscribed while concurrent watchBook is active and unsubscribe when both tear down', async () => {
 			const mock = createMockMqttClient();
 			spyOn<any>(service, 'createMqttClient').and.returnValue(
 				mock.client,
 			);
 
 			service.connect();
+			await settleLibraryLoad();
 			mock.emit('connect');
 			_httpMock.expectOne('/interactions/mqtt-topics').flush({
 				data: { topics: [] },
@@ -605,6 +627,183 @@ describe('MqttService', () => {
 					'books/events/book/book-1',
 				),
 			).toBeFalse();
+		});
+	});
+
+	describe('Lazy library load races', () => {
+		interface PendingLoad {
+			resolve: () => void;
+			reject: (error: Error) => void;
+		}
+		let loads: PendingLoad[];
+		let createSpy: jasmine.Spy;
+		let clients: {
+			client: jasmine.SpyObj<MqttClient>;
+			emit: (event: string, ...args: unknown[]) => void;
+		}[];
+
+		beforeEach(() => {
+			loads = [];
+			clients = [];
+			((service as any).loadMqttLibrary as jasmine.Spy).and.callFake(
+				() =>
+					new Promise((resolve, reject) => {
+						loads.push({
+							resolve: () => resolve({ connect: () => {} }),
+							reject,
+						});
+					}),
+			);
+			createSpy = spyOn<any>(service, 'createMqttClient').and.callFake(
+				() => {
+					const mock = createMockMqttClient();
+					clients.push(mock);
+					return mock.client;
+				},
+			);
+		});
+
+		it('should not open a connection when disconnected before the library arrives', async () => {
+			service.connect();
+			service.disconnect();
+			loads[0].resolve();
+			await settleLibraryLoad();
+
+			expect(createSpy).not.toHaveBeenCalled();
+			expect(service.connectionState()).toBe(
+				WebSocketConnectionState.DISCONNECTED,
+			);
+		});
+
+		it('should not open a connection when destroyed before the library arrives', async () => {
+			service.connect();
+			service.ngOnDestroy();
+			loads[0].resolve();
+			await settleLibraryLoad();
+
+			expect(createSpy).not.toHaveBeenCalled();
+		});
+
+		it('should open a single client when connect is called again while loading', async () => {
+			service.connect();
+			service.connect();
+			for (const load of loads) load.resolve();
+			await settleLibraryLoad();
+
+			expect(createSpy).toHaveBeenCalledTimes(1);
+		});
+
+		it('should let only the latest attempt open a client after disconnect and reconnect', async () => {
+			service.connect();
+			service.disconnect();
+			service.connect();
+			loads[0].resolve();
+			await settleLibraryLoad();
+			expect(createSpy).not.toHaveBeenCalled();
+
+			loads[1].resolve();
+			await settleLibraryLoad();
+			expect(createSpy).toHaveBeenCalledTimes(1);
+			expect(service.connectionState()).toBe(
+				WebSocketConnectionState.CONNECTING,
+			);
+		});
+
+		it('should pause when the network drops while loading and connect once it returns', async () => {
+			service.connect();
+			offline$.next();
+			loads[0].resolve();
+			await settleLibraryLoad();
+			expect(createSpy).not.toHaveBeenCalled();
+			expect(service.connectionState()).toBe(
+				WebSocketConnectionState.OFFLINE_PAUSED,
+			);
+
+			online$.next();
+			loads[1].resolve();
+			await settleLibraryLoad();
+			expect(createSpy).toHaveBeenCalledTimes(1);
+		});
+
+		it('should wait for the network instead of loading the library while offline', async () => {
+			isOnline.set(false);
+			service.connect();
+			expect(loads.length).toBe(0);
+			expect(service.connectionState()).toBe(
+				WebSocketConnectionState.OFFLINE_PAUSED,
+			);
+
+			isOnline.set(true);
+			online$.next();
+			loads[0].resolve();
+			await settleLibraryLoad();
+			expect(createSpy).toHaveBeenCalledTimes(1);
+		});
+
+		it('should report a failed load and retry when the network returns', async () => {
+			const errors: string[] = [];
+			service.error$.subscribe(({ message }) => errors.push(message));
+
+			service.connect();
+			loads[0].reject(new Error('chunk unavailable'));
+			await settleLibraryLoad();
+			expect(errors).toEqual(['chunk unavailable']);
+			expect(service.connectionState()).toBe(
+				WebSocketConnectionState.ERROR,
+			);
+
+			online$.next();
+			loads[1].resolve();
+			await settleLibraryLoad();
+			expect(createSpy).toHaveBeenCalledTimes(1);
+		});
+
+		it('should connect with the token that is current when the library arrives', async () => {
+			let token: string | null = 'old-token';
+			Object.defineProperty(userTokenServiceSpy, 'accessToken', {
+				get: () => token,
+			});
+
+			service.connect();
+			token = 'refreshed-token';
+			loads[0].resolve();
+			await settleLibraryLoad();
+
+			expect(createSpy.calls.mostRecent().args[2].password).toBe(
+				'refreshed-token',
+			);
+		});
+
+		it('should subscribe topics that were watched while the library was loading', async () => {
+			service.connect();
+			service.watchBook('book-1').subscribe();
+			loads[0].resolve();
+			await settleLibraryLoad();
+			clients[0].emit('connect');
+
+			expect(clients[0].client.subscribe).toHaveBeenCalledOnceWith(
+				'books/events/book/book-1',
+				{ qos: 1 },
+				jasmine.any(Function),
+			);
+		});
+
+		it('should ignore late events from a client that was already replaced', async () => {
+			service.connect();
+			loads[0].resolve();
+			await settleLibraryLoad();
+			clients[0].emit('connect');
+
+			service.disconnect();
+			service.connect();
+			clients[0].emit('error', new Error('Not authorized'));
+			clients[0].emit('close');
+			loads[1].resolve();
+			await settleLibraryLoad();
+			clients[1].emit('connect');
+
+			expect(service.connected()).toBeTrue();
+			expect(clients[1].client.end).not.toHaveBeenCalled();
 		});
 	});
 });

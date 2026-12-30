@@ -1,6 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { SettingsService } from '@features/user/services/settings.service';
-import { provideMarkdown } from 'ngx-markdown';
 import { TextReaderComponent } from './text-reader.component';
 
 describe('TextReaderComponent', () => {
@@ -11,7 +10,6 @@ describe('TextReaderComponent', () => {
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
 			imports: [TextReaderComponent],
-			providers: [provideMarkdown()],
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(TextReaderComponent);

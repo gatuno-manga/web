@@ -62,7 +62,7 @@ export const routes: Routes = [
 					import('./pages/books/books.component').then(
 						(m) => m.BooksComponent,
 					),
-				data: SERVER_RENDER_CONFIG('books-list'),
+				data: { ...SERVER_RENDER_CONFIG('books-list'), preload: true },
 			},
 			{
 				path: 'library',
@@ -70,7 +70,10 @@ export const routes: Routes = [
 					import('./pages/library/library.component').then(
 						(m) => m.LibraryComponent,
 					),
-				data: { ssr: { renderMode: RenderMode.Client } },
+				data: {
+					ssr: { renderMode: RenderMode.Client },
+					preload: true,
+				},
 			},
 			{
 				path: 'books/:id',
@@ -78,7 +81,7 @@ export const routes: Routes = [
 					import('./pages/book/book.component').then(
 						(m) => m.BookComponent,
 					),
-				data: SERVER_RENDER_CONFIG('book'),
+				data: { ...SERVER_RENDER_CONFIG('book'), preload: true },
 			},
 			{
 				path: 'books/:id/:chapter',
@@ -87,7 +90,10 @@ export const routes: Routes = [
 						(m) => m.ChaptersComponent,
 					),
 				// Client-side only: requires user auth/state and images may be on external servers
-				data: { ssr: { renderMode: RenderMode.Client } },
+				data: {
+					ssr: { renderMode: RenderMode.Client },
+					preload: true,
+				},
 			},
 			{
 				path: 'users/:userId',

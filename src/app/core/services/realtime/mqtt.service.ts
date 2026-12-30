@@ -35,9 +35,11 @@ import {
 	logStateTransition,
 	logWebSocketError,
 } from '@shared/utils/websocket-logger.utils';
-import mqtt, { MqttClient } from 'mqtt';
+import type { connect, IClientOptions, MqttClient } from 'mqtt';
 import { Observable, Subject, Subscription } from 'rxjs';
 import { NetworkStatusService } from './network-status.service';
+
+type MqttConnect = typeof connect;
 
 export type MqttPayloadData =
 	| BookEvent
@@ -77,6 +79,8 @@ export interface MqttWatchEvent {
 export class MqttService implements OnDestroy {
 	private http = inject(HttpClient);
 	private client: MqttClient | null = null;
+	/** Tentativa que ainda carrega a biblioteca; trocá-la ou zerá-la descarta a anterior. */
+	private pendingConnection: symbol | null = null;
 	private destroyRef = inject(DestroyRef);
 
 	private readonly _connected = signal<boolean>(false);
@@ -207,9 +211,12 @@ export class MqttService implements OnDestroy {
 		this.networkStatusService.wentOnline$
 			.pipe(takeUntilDestroyed(this.destroyRef))
 			.subscribe(() => {
+				const state = this._connectionState();
+				const libraryFailedToLoad =
+					state === WebSocketConnectionState.ERROR && !this.client;
 				if (
-					this._connectionState() ===
-					WebSocketConnectionState.OFFLINE_PAUSED
+					state === WebSocketConnectionState.OFFLINE_PAUSED ||
+					libraryFailedToLoad
 				) {
 					logConnectionEvent(
 						this.serviceName,
@@ -233,15 +240,20 @@ export class MqttService implements OnDestroy {
 	}
 
 	private disconnectForOffline(): void {
-		if (this.client) {
-			this.client.end(true);
-			this.client = null;
+		if (this.client || this.pendingConnection) {
+			this.dropConnection();
 			this.transitionTo(
 				WebSocketConnectionState.OFFLINE_PAUSED,
 				'Rede offline',
 			);
 			this._connected.set(false);
 		}
+	}
+
+	private dropConnection(): void {
+		this.pendingConnection = null;
+		this.client?.end(true);
+		this.client = null;
 	}
 
 	connect(): void {
@@ -269,10 +281,67 @@ export class MqttService implements OnDestroy {
 			'Iniciando conexão MQTT',
 		);
 
+		// Sem rede o import() só falharia; quem retoma é o evento de volta da rede.
+		if (!this.networkStatusService.isOnline()) {
+			this.transitionTo(
+				WebSocketConnectionState.OFFLINE_PAUSED,
+				'Rede offline',
+			);
+			return;
+		}
+
+		void this.loadLibraryAndOpenClient();
+	}
+
+	private async loadLibraryAndOpenClient(): Promise<void> {
+		this.dropConnection();
+		const attempt = Symbol('mqtt-connection');
+		this.pendingConnection = attempt;
+
+		try {
+			const { connect } = await this.loadMqttLibrary();
+			if (this.pendingConnection === attempt) this.openClient(connect);
+		} catch (error) {
+			if (this.pendingConnection === attempt) {
+				this.handleLoadFailure(error);
+			}
+		} finally {
+			if (this.pendingConnection === attempt) {
+				this.pendingConnection = null;
+			}
+		}
+	}
+
+	protected loadMqttLibrary(): Promise<{ connect: MqttConnect }> {
+		return import('mqtt');
+	}
+
+	private handleLoadFailure(error: unknown): void {
+		const message = error instanceof Error ? error.message : String(error);
+		logWebSocketError(
+			this.serviceName,
+			error,
+			'Falha ao carregar o cliente MQTT',
+		);
+		this.errorSubject.next({ message });
+		this.transitionTo(WebSocketConnectionState.ERROR, message);
+	}
+
+	private openClient(connect: MqttConnect): void {
+		// O token pode ter sido renovado ou removido enquanto a biblioteca carregava.
+		const token = this.userTokenService.accessToken;
+		if (!token) {
+			this.transitionTo(
+				WebSocketConnectionState.DISCONNECTED,
+				'Token não encontrado',
+			);
+			return;
+		}
+
 		const { brokerUrl, protocol } = this.getBrokerConfig();
 		const userId = this.userTokenService.userIdSignal();
 
-		this.client = this.createMqttClient(brokerUrl, {
+		this.client = this.createMqttClient(connect, brokerUrl, {
 			protocolId: 'MQTT',
 			protocolVersion: 4,
 			clientId: `gatuno_web_${Math.random().toString(16).substring(2, 8)}`,
@@ -288,10 +357,11 @@ export class MqttService implements OnDestroy {
 	}
 
 	protected createMqttClient(
+		connect: MqttConnect,
 		brokerUrl: string,
-		options: mqtt.IClientOptions,
+		options: IClientOptions,
 	): MqttClient {
-		return mqtt.connect(brokerUrl, options);
+		return connect(brokerUrl, options);
 	}
 
 	/**
@@ -326,6 +396,7 @@ export class MqttService implements OnDestroy {
 		const client = this.client;
 
 		client.on('connect', () => {
+			if (this.client !== client) return;
 			logConnectionEvent(
 				this.serviceName,
 				'connected',
@@ -385,11 +456,13 @@ export class MqttService implements OnDestroy {
 			}
 		});
 
-		this.client.on('message', (topic, payload) => {
+		client.on('message', (topic, payload) => {
+			if (this.client !== client) return;
 			this.handleMessage(topic, payload.toString());
 		});
 
-		this.client.on('close', () => {
+		client.on('close', () => {
+			if (this.client !== client) return;
 			if (
 				this._connectionState() !==
 				WebSocketConnectionState.OFFLINE_PAUSED
@@ -402,7 +475,8 @@ export class MqttService implements OnDestroy {
 			this._connected.set(false);
 		});
 
-		this.client.on('error', (err) => {
+		client.on('error', (err) => {
+			if (this.client !== client) return;
 			logWebSocketError(this.serviceName, err, 'Erro MQTT');
 			this.errorSubject.next({ message: err.message });
 			this.transitionTo(WebSocketConnectionState.ERROR, err.message);
@@ -418,7 +492,8 @@ export class MqttService implements OnDestroy {
 			}
 		});
 
-		this.client.on('reconnect', () => {
+		client.on('reconnect', () => {
+			if (this.client !== client) return;
 			this.reconnectAttempts += 1;
 			if (this.reconnectAttempts > this.maxReconnectAttempts) {
 				logConnectionEvent(
@@ -577,10 +652,7 @@ export class MqttService implements OnDestroy {
 	}
 
 	disconnect(): void {
-		if (this.client) {
-			this.client.end(true);
-			this.client = null;
-		}
+		this.dropConnection();
 		this.transitionTo(
 			WebSocketConnectionState.DISCONNECTED,
 			'Desconexão manual',

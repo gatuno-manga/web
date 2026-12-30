@@ -1,4 +1,8 @@
-import { PLATFORM_ID } from '@angular/core';
+import {
+	ApplicationRef,
+	PLATFORM_ID,
+	provideZonelessChangeDetection,
+} from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ReadingProgressService } from './reading-progress.service';
 
@@ -48,5 +52,29 @@ describe('ReadingProgressService pending read marks', () => {
 
 		const remainingUserB = await service.getPendingReadMarks('user-b');
 		expect(remainingUserB.map((m) => m.chapterId)).toEqual(['ch-1']);
+	});
+});
+
+describe('ReadingProgressService and hydration', () => {
+	it('should keep the app unstable until a caller can act on the history', async () => {
+		TestBed.configureTestingModule({
+			providers: [
+				provideZonelessChangeDetection(),
+				{ provide: PLATFORM_ID, useValue: 'browser' },
+			],
+		});
+		const service = TestBed.inject(ReadingProgressService);
+		let hydrationFinished = false;
+
+		const history = service.getAllProgress();
+		const stable = TestBed.inject(ApplicationRef)
+			.whenStable()
+			.then(() => {
+				hydrationFinished = true;
+			});
+		await history;
+
+		expect(hydrationFinished).toBeFalse();
+		await stable;
 	});
 });
