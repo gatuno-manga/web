@@ -15,7 +15,13 @@ import {
 	OfflineChapter,
 } from '@models/offline.models';
 import { DBSchema, IDBPDatabase, openDB } from 'idb';
-import { BehaviorSubject, firstValueFrom, map, Observable } from 'rxjs';
+import {
+	BehaviorSubject,
+	distinctUntilChanged,
+	firstValueFrom,
+	map,
+	Observable,
+} from 'rxjs';
 
 interface GatunoOfflineDB extends DBSchema {
 	books: {
@@ -72,6 +78,11 @@ export class DownloadService {
 					(p) => p.bookId === bookId,
 				);
 			}),
+			distinctUntilChanged(
+				(previous, current) =>
+					previous.length === current.length &&
+					previous.every((p, i) => p === current[i]),
+			),
 		);
 	}
 
@@ -173,8 +184,8 @@ export class DownloadService {
 
 	async isBookDownloaded(bookId: string): Promise<boolean> {
 		if (!this.dbPromise) return false;
-		const chapters = await this.getChaptersByBook(bookId);
-		return chapters.length > 0;
+		const db = await this.dbPromise;
+		return (await db.countFromIndex('chapters', 'by-book', bookId)) > 0;
 	}
 
 	/**
