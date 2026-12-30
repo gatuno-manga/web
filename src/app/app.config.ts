@@ -8,6 +8,7 @@ import {
 	inject,
 	isDevMode,
 	LOCALE_ID,
+	provideEnvironmentInitializer,
 	provideZonelessChangeDetection,
 } from '@angular/core';
 import {
@@ -18,6 +19,7 @@ import {
 } from '@angular/platform-browser';
 import {
 	provideRouter,
+	withInMemoryScrolling,
 	withNavigationErrorHandler,
 	withPreloading,
 	withRouterConfig,
@@ -26,6 +28,7 @@ import { provideServiceWorker } from '@angular/service-worker';
 import { HttpClientRequestInterceptor } from '@core/interceptors/http-client-request.interceptor';
 import { httpClientResponseInterceptor } from '@core/interceptors/http-client-response.interceptor';
 import { isTransferable } from '@core/interceptors/transfer-cache';
+import { scrollToTopOnNewPage } from '@core/routing/scroll-to-top';
 import { SelectivePreloadingStrategy } from '@core/routing/selective-preloading.strategy';
 import { reloadOnStaleChunk } from '@core/routing/stale-chunk.handler';
 import { NOTIFICATIONS_ENABLED } from '@core/tokens/notifications-enabled.token';
@@ -40,7 +43,9 @@ export const appConfig: ApplicationConfig = {
 			withRouterConfig({ onSameUrlNavigation: 'reload' }),
 			withPreloading(SelectivePreloadingStrategy),
 			withNavigationErrorHandler(reloadOnStaleChunk),
+			withInMemoryScrolling(),
 		),
+		provideEnvironmentInitializer(scrollToTopOnNewPage),
 		provideClientHydration(
 			withEventReplay(),
 			withHttpTransferCacheOptions({
