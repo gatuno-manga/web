@@ -3,6 +3,7 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	input,
+	linkedSignal,
 	signal,
 	viewChild,
 } from '@angular/core';
@@ -26,44 +27,59 @@ export class PromptModalComponent implements AfterViewInit {
 	initialValue = input<string>('', { alias: 'value' });
 	showIsPublicToggle = input<boolean>(false);
 
+	fieldLabel = input<string>('');
+	maxLength = input<number | null>(null);
+	confirmLabel = input<string>('Confirmar');
+	pendingLabel = input<string>('Salvando…');
+
+	/**
+	 * Called with the text on confirm and with null on cancel. A returned
+	 * promise keeps the dialog, and the text in it, until it settles; when it
+	 * resolves to a message, the message is shown and the user can try again.
+	 */
 	close =
-		input.required<(value: string | null, isPublic?: boolean) => void>();
+		input.required<
+			(
+				value: string | null,
+				isPublic?: boolean,
+				// biome-ignore lint/suspicious/noConfusingVoidType: most callers return nothing
+			) => void | Promise<string | null>
+		>();
 
 	textArea = viewChild(TextAreaComponent);
 
-	inputValue = signal<string>('');
+	inputValue = linkedSignal(() => this.initialValue());
 	isPublic = signal<boolean>(false);
-
-	constructor() {
-		// Initialize local signal with initial value
-		this.inputValue.set(this.initialValue());
-	}
+	pending = signal<boolean>(false);
+	error = signal<string | null>(null);
 
 	ngAfterViewInit(): void {
-		setTimeout(() => {
-			const textAreaComponent = this.textArea();
-			if (textAreaComponent) {
-				// Correctly calling the signal textareaRef()
-				textAreaComponent.textareaRef()?.nativeElement?.focus();
-			}
-		}, 100);
+		setTimeout(() => this.focusText(), 100);
 	}
 
-	confirm(): void {
-		const closeFn = this.close();
-		if (closeFn) {
-			if (this.showIsPublicToggle()) {
-				closeFn(this.inputValue(), this.isPublic());
-			} else {
-				closeFn(this.inputValue());
-			}
+	async confirm(): Promise<void> {
+		if (this.pending()) return;
+
+		const result = this.showIsPublicToggle()
+			? this.close()(this.inputValue(), this.isPublic())
+			: this.close()(this.inputValue());
+		if (!result) return;
+
+		this.pending.set(true);
+		this.error.set(null);
+		const error = await result;
+		this.pending.set(false);
+		if (error) {
+			this.error.set(error);
+			this.focusText();
 		}
 	}
 
 	cancel(): void {
-		const closeFn = this.close();
-		if (closeFn) {
-			closeFn(null);
-		}
+		this.close()(null);
+	}
+
+	private focusText(): void {
+		this.textArea()?.textareaRef()?.nativeElement.focus();
 	}
 }

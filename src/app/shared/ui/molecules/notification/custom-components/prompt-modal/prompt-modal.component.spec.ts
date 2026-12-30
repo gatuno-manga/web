@@ -41,25 +41,55 @@ describe('PromptModalComponent', () => {
 		fixture.detectChanges();
 
 		const titleEl = fixture.debugElement.query(
-			By.css('.settings-header h2'),
+			By.css('.prompt-header h2'),
 		).nativeElement;
 		const messageEl = fixture.debugElement.query(
-			By.css('.settings-header p'),
+			By.css('.prompt-header p'),
 		).nativeElement;
 
 		expect(titleEl.textContent).toContain('Test Title');
 		expect(messageEl.textContent).toContain('Test Message');
 	});
 
-	it('should bind input value', async () => {
-		fixture.componentRef.setInput('value', 'Initial Value');
-		// We need to re-initialize since constructor already ran
-		component.inputValue.set('Initial Value');
+	it('should start with the value it receives', async () => {
+		fixture.componentRef.setInput('value', 'Nota atual');
 		fixture.detectChanges();
 		await fixture.whenStable();
 
 		const textArea = fixture.debugElement.query(By.css('app-text-area'));
-		expect(textArea.componentInstance.value()).toBe('Initial Value');
+		expect(textArea.componentInstance.value()).toBe('Nota atual');
+	});
+
+	it('should keep the text and show the reason when saving fails', async () => {
+		closeSpy.and.resolveTo('Não foi possível salvar.');
+		component.inputValue.set('Minha nota');
+
+		await component.confirm();
+		fixture.detectChanges();
+
+		const alert = fixture.nativeElement.querySelector('[role="alert"]');
+		expect(alert.textContent).toContain('Não foi possível salvar.');
+		expect(component.inputValue()).toBe('Minha nota');
+		expect(component.pending()).toBeFalse();
+	});
+
+	it('should not save twice while the first save is pending', () => {
+		closeSpy.and.returnValue(new Promise(() => {}));
+
+		component.confirm();
+		component.confirm();
+
+		expect(closeSpy).toHaveBeenCalledTimes(1);
+	});
+
+	it('should cancel on Escape', () => {
+		fixture.nativeElement
+			.querySelector('textarea')
+			.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+			);
+
+		expect(closeSpy).toHaveBeenCalledOnceWith(null);
 	});
 
 	it('should call close with null on cancel', () => {
