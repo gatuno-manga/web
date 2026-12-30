@@ -45,7 +45,7 @@ import {
 	BookEditModalComponent,
 	BookEditSaveEvent,
 } from '@ui/molecules/notification/custom-components/book-edit-modal/book-edit-modal.component';
-import { MarkdownComponent } from 'ngx-markdown';
+import { MarkdownComponent, provideMarkdown } from 'ngx-markdown';
 import { firstValueFrom, Subscription } from 'rxjs';
 
 @Component({
@@ -63,6 +63,7 @@ import { firstValueFrom, Subscription } from 'rxjs';
 		HasPermissionDirective,
 		ImageFallbackDirective,
 	],
+	providers: [provideMarkdown()],
 	templateUrl: './book.component.html',
 	styleUrl: './book.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,

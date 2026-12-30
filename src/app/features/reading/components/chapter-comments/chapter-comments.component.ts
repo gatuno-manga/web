@@ -20,7 +20,7 @@ import { ChapterCommentNode } from '@models/book.models';
 import { Paginated as PaginatedResponse } from '@models/miscellaneous.models';
 import { CommentInitialsPipe } from '@shared/utils/pipes/comment-initials-pipe';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
-import { MarkdownComponent } from 'ngx-markdown';
+import { MarkdownComponent, provideMarkdown } from 'ngx-markdown';
 import { filter, switchMap } from 'rxjs/operators';
 
 type FlattenedComment = {
@@ -40,6 +40,7 @@ type FlattenedComment = {
 		MarkdownComponent,
 		CommentInitialsPipe,
 	],
+	providers: [provideMarkdown()],
 	templateUrl: './chapter-comments.component.html',
 	styleUrl: './chapter-comments.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,

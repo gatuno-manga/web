@@ -22,7 +22,7 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { HighlightService } from '@features/reading/services/highlight.service';
 import { SettingsService } from '@features/user/services/settings.service';
 import { ContentFormat } from '@models/book.models';
-import { MarkdownComponent } from 'ngx-markdown';
+import { MarkdownComponent, provideMarkdown } from 'ngx-markdown';
 import { fromEvent } from 'rxjs';
 import { throttleTime } from 'rxjs/operators';
 
@@ -40,6 +40,7 @@ const WORDS_PER_PAGE = 300;
 	standalone: true,
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [MarkdownComponent],
+	providers: [provideMarkdown()],
 	templateUrl: './text-reader.component.html',
 	styleUrl: './text-reader.component.scss',
 })

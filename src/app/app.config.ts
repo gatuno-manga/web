@@ -5,7 +5,6 @@ import {
 } from '@angular/common/http';
 import {
 	ApplicationConfig,
-	importProvidersFrom,
 	inject,
 	isDevMode,
 	LOCALE_ID,
@@ -28,8 +27,6 @@ import { HttpClientRequestInterceptor } from '@core/interceptors/http-client-req
 import { httpClientResponseInterceptor } from '@core/interceptors/http-client-response.interceptor';
 import { NOTIFICATIONS_ENABLED } from '@core/tokens/notifications-enabled.token';
 import { NotificationSettingsService } from '@features/user/services/notification-settings.service';
-import { NgxEchartsModule } from 'ngx-echarts';
-import { provideMarkdown } from 'ngx-markdown';
 import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
@@ -56,17 +53,11 @@ export const appConfig: ApplicationConfig = {
 			enabled: !isDevMode(),
 			registrationStrategy: 'registerWhenStable:30000',
 		}),
-		importProvidersFrom(
-			NgxEchartsModule.forRoot({
-				echarts: () => import('echarts'),
-			}),
-		),
 		{ provide: LOCALE_ID, useValue: 'pt-BR' },
 		{
 			provide: NOTIFICATIONS_ENABLED,
 			useFactory: () =>
 				inject(NotificationSettingsService).enableAllNotifications,
 		},
-		provideMarkdown(),
 	],
 };
