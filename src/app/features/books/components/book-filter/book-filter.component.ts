@@ -1,4 +1,3 @@
-import { CommonModule } from '@angular/common';
 import {
 	ChangeDetectionStrategy,
 	Component,
@@ -21,6 +20,7 @@ import {
 	TagResponse,
 	TypeBook,
 } from '@models/book.models';
+import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
 import { SelectComponent } from '@ui/atoms/inputs/select/select.component';
@@ -43,12 +43,12 @@ interface ActiveFilter {
 	selector: 'app-book-filter',
 	standalone: true,
 	imports: [
-		CommonModule,
 		FormsModule,
 		ButtonComponent,
 		TextInputComponent,
 		SelectComponent,
 		IconsComponent,
+		IconButtonComponent,
 		MultiSelectTagsComponent,
 	],
 	templateUrl: './book-filter.component.html',

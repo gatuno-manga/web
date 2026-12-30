@@ -11,6 +11,7 @@ export interface BookList {
 	totalChapters?: number;
 	blurHash?: string;
 	dominantColor?: string;
+	originalLanguageCode?: string | null;
 
 	coverMetadata?: ImageMetadata;
 	sensitiveContent?: SensitiveContentResponse[];

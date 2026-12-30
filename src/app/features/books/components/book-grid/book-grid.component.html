@@ -1,36 +1,35 @@
-<div class="books-container" [class]="type()">
-	@if (isLoading() && books().length === 0) {
+@if (isLoading() && books().length === 0) {
+	<p class="visually-hidden" role="status">Carregando livros…</p>
+	<div class="books" [class]="type()" aria-hidden="true">
 		@for (skeleton of skeletons(); track $index) {
-			<div class="book-card-skeleton" [class]="type()">
-				<div class="cover-skeleton placeholder"></div>
-				<div class="info-skeleton">
-					<div class="skeleton-text title"></div>
-					<div class="skeleton-text subtitle"></div>
-				</div>
-			</div>
-		}
-	} @else {
-		@for (book of books(); track book.id; let i = $index) {
-			@defer (on viewport) {
-				<app-item-book 
-					[book]="book" 
-					[type]="type()" 
-					[priority]="i < 2" 
-				/>
-			} @placeholder {
-				<div class="book-card-skeleton" [class]="type()">
-					<div class="cover-skeleton placeholder"></div>
-					<div class="info-skeleton">
-						<div class="skeleton-text title"></div>
-						<div class="skeleton-text subtitle"></div>
+			<div class="skeleton">
+				<div class="skeleton-cover placeholder"></div>
+				@if (type() !== 'cover') {
+					<div class="skeleton-texts">
+						<div class="placeholder"></div>
+						<div class="placeholder"></div>
 					</div>
-				</div>
-			}
-		} @empty {
-			<div class="no-books">
-				<app-icons name="book-open" size="48" color="var(--app-text-color-muted)" />
-				<p>Nenhum livro disponível.</p>
+				}
 			</div>
 		}
-	}
-</div>
+	</div>
+} @else if (books().length > 0) {
+	<ul class="books" [class]="type()">
+		@for (book of books(); track book.id) {
+			<li>
+				<app-book-card
+					[book]="book"
+					[layout]="type()"
+					[downloadStatus]="true"
+					[coverLoading]="$first ? 'priority' : $index < eagerCount ? 'eager' : 'lazy'"
+				/>
+			</li>
+		}
+	</ul>
+} @else {
+	<div class="empty">
+		<app-icons name="book-open" size="48" />
+		<p class="empty-title">Nenhum livro disponível.</p>
+		<p class="empty-hint">{{ emptyHint() }}</p>
+	</div>
+}

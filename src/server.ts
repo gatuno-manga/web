@@ -6,6 +6,7 @@ import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { parseAllowedHosts, validateRequestHost } from './allowed-hosts';
+import { BOOKS_LAYOUT_COOKIE } from './app/core/tokens/books-layout-cookie.token';
 import { compressedHashedFiles } from './compressed-files';
 import bootstrap from './main.server';
 import { cacheControlFor, looksLikeFile } from './static-files';
@@ -79,7 +80,13 @@ app.get('/{*splat}', (req, res, next) => {
 			documentFilePath: indexHtml,
 			url: requestUrl,
 			publicPath: browserDistFolder,
-			providers: [{ provide: APP_BASE_HREF, useValue: baseUrl }],
+			providers: [
+				{ provide: APP_BASE_HREF, useValue: baseUrl },
+				{
+					provide: BOOKS_LAYOUT_COOKIE,
+					useValue: req.cookies?.['books-layout'],
+				},
+			],
 		})
 		.then((html) => {
 			const themedHtml = withThemeFromCookie(html, req.cookies?.theme);

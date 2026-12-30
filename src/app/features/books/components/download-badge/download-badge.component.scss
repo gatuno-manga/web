@@ -1,0 +1,28 @@
+:host {
+	display: block;
+}
+
+.badge {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	box-shadow: 0 2px 4px var(--shadow-color);
+}
+
+.badge--downloaded {
+	background-color: var(--black);
+	color: var(--beige);
+}
+
+.badge--downloading {
+	background-image: radial-gradient(
+		closest-side,
+		var(--secondary-color) 80%,
+		transparent 82%
+	),
+	conic-gradient(var(--primary-color) var(--percent), var(--border-color) 0);
+	background-color: var(--secondary-color);
+	color: var(--app-text-color);
+}

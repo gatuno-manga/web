@@ -325,32 +325,6 @@ export class BookService {
 					});
 					return books;
 				}),
-				catchError((err) => {
-					if (!isPlatformBrowser(this.platformId)) {
-						return of({
-							data: [],
-							page: 1,
-							lastPage: 0,
-							total: 0,
-						} as PaginatedBookResponse);
-					}
-					console.warn(
-						'GraphQL fetch failed, falling back to REST/Offline',
-						err,
-					);
-					return this.getBooks({
-						page: filter.page,
-						limit: filter.limit,
-						search: filter.search,
-					}).pipe(
-						map((res) => ({
-							data: res.data,
-							page: res.metadata.page,
-							lastPage: res.metadata.lastPage,
-							total: res.metadata.total,
-						})),
-					);
-				}),
 			);
 	}
 
