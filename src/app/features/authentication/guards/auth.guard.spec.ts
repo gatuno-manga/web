@@ -135,6 +135,30 @@ describe('AuthGuards', () => {
 		}
 	});
 
+	it('isLoggedGuard should redirect to login when the session ended in another tab during the refresh', async () => {
+		hasValidRefreshToken = true;
+		tokenServiceSpy.refreshTokens.and.returnValue(
+			throwError(() => {
+				hasValidRefreshToken = false;
+				return new Error('session ended');
+			}),
+		);
+
+		const resultOrObs = TestBed.runInInjectionContext(() =>
+			isLoggedGuard(
+				{} as ActivatedRouteSnapshot,
+				{ url: '/library' } as RouterStateSnapshot,
+			),
+		);
+		const result = isObservable(resultOrObs)
+			? await firstValueFrom(resultOrObs)
+			: resultOrObs;
+
+		expect(router.serializeUrl(result as UrlTree)).toBe(
+			'/auth/login?returnUrl=%2Flibrary',
+		);
+	});
+
 	it('isLoggedMatchGuard should sign out on 401 and allow navigation on non-401 refresh error', async () => {
 		hasValidRefreshToken = true;
 

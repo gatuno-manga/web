@@ -18,6 +18,10 @@ function tryRefreshOrRedirect(
 		return true;
 	}
 
+	const loginUrl = router.createUrlTree(['/auth/login'], {
+		queryParams: returnUrl !== undefined ? { returnUrl } : undefined,
+	});
+
 	if (tokenService.hasValidRefreshToken) {
 		return tokenService.refreshTokens().pipe(
 			map(() => true),
@@ -37,14 +41,13 @@ function tryRefreshOrRedirect(
 						}),
 					);
 				}
-				return of(true);
+				// A sessão pode ter terminado em outra aba durante a espera.
+				return of(tokenService.hasValidRefreshToken ? true : loginUrl);
 			}),
 		);
 	}
 
-	return router.createUrlTree(['/auth/login'], {
-		queryParams: returnUrl !== undefined ? { returnUrl } : undefined,
-	});
+	return loginUrl;
 }
 
 export const isLoggedGuard: CanActivateFn = (_route, state) =>

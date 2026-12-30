@@ -1,0 +1,155 @@
+@mixin title($size, $weight, $line-height) {
+	font-family: var(--font-display);
+	font-size: $size;
+	font-weight: $weight;
+	line-height: $line-height;
+	color: var(--app-text-color);
+}
+
+@mixin description {
+	font-family: var(--font-body);
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--app-text-color-secondary);
+}
+
+@mixin label {
+	font-family: var(--font-ui);
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 20px;
+	color: var(--app-text-color);
+}
+
+@mixin visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+@mixin focus-ring {
+	&:focus-visible {
+		outline: 2px solid var(--app-text-color);
+		outline-offset: 2px;
+	}
+}
+
+// Buttons and links of the settings: app-button has neither these variants nor links.
+@mixin action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 48px;
+	padding: 8px 20px;
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	background-color: transparent;
+	color: var(--app-text-color);
+	font-family: var(--font-ui);
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.2;
+	cursor: pointer;
+	transition: background-color 0.2s ease;
+
+	@include focus-ring;
+
+	&:hover:not(:disabled) {
+		background-color: var(--hover-color);
+	}
+
+	&:disabled {
+		opacity: 0.5;
+		cursor: not-allowed;
+	}
+
+	&--primary {
+		border-color: transparent;
+		background-color: var(--primary-color);
+		// The primary colour is a mid tone in every theme: only black passes AA on all of them.
+		color: var(--black);
+
+		&:hover:not(:disabled) {
+			background-color: var(--primary-color);
+			filter: brightness(1.1);
+		}
+	}
+
+	&--danger {
+		border-color: var(--danger-color);
+		color: var(--danger-text-color);
+	}
+}
+
+@mixin actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+@mixin search-field {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 44px;
+	padding: 0 12px;
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	background-color: var(--secondary-color);
+
+	&:focus-within {
+		border-color: var(--primary-color);
+	}
+
+	input {
+		flex: 1;
+		min-width: 0;
+		height: 100%;
+		border: none;
+		outline: none;
+		background: transparent;
+		color: var(--app-text-color);
+		font-family: var(--font-body);
+		font-size: 14px;
+		line-height: 20px;
+
+		&::placeholder {
+			color: var(--app-text-color-secondary);
+			opacity: 1;
+		}
+
+		&::-webkit-search-cancel-button {
+			appearance: none;
+		}
+	}
+}
+
+@mixin notice {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 12px 14px;
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	background-color: var(--hover-color);
+	color: var(--app-text-color);
+	font-family: var(--font-body);
+	font-size: 14px;
+	line-height: 1.5;
+
+	app-icons {
+		flex-shrink: 0;
+	}
+
+	&--error {
+		border-color: rgb(from var(--danger-color) r g b / 0.4);
+		background-color: rgb(from var(--danger-color) r g b / 0.1);
+
+		app-icons {
+			color: var(--danger-color);
+		}
+	}
+}

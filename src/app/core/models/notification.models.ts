@@ -21,6 +21,7 @@ export interface ModalNotification extends NotificationBase {
 	title: string;
 	description: string;
 	buttons: ModalButton[];
+	closeButton?: boolean;
 }
 
 interface NotificationText extends NotificationBase {

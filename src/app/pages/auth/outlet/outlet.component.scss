@@ -1,306 +1,309 @@
-@use 'mixins' as *;
-// ─── Host ────────────────────────────────────────────────────────────────────
+@use 'mixins';
+
+// Height of the side panels in the design; they grow on taller screens.
+$scene-height: 1024px;
+// Below this distance from the centre a panel would slide under the card.
+$panel-reach: 545px;
+
+@mixin ink($file, $position, $size) {
+	background-color: var(--app-text-color);
+	mask: url('/assets/auth/#{$file}.svg') $position / $size no-repeat;
+}
+
 :host {
+	--field-secondary-color: var(--app-text-color-secondary);
+	--field-danger-color: var(--danger-color);
+	--auth-link-color: var(--primary-color);
+	--card-top: clamp(172px, 27.35dvh, 280px);
+
+	position: relative;
+	isolation: isolate;
 	display: flex;
 	flex-direction: column;
 	min-height: 100dvh;
+	overflow: hidden;
 	background-color: var(--app-background-color);
-	overflow: hidden;
+	color: var(--app-text-color);
 }
 
-// ─── Aurora Background ───────────────────────────────────────────────────────
-.aurora-scene {
-	position: fixed;
-	inset: 0;
-	z-index: 0;
-	pointer-events: none;
-	overflow: hidden;
-}
-
-.aurora-orb {
-	position: absolute;
-	border-radius: 50%;
-	filter: blur(90px);
-	will-change: transform;
-	&--warm {
-		width: 700px;
-		height: 500px;
-		background: radial-gradient(
-			circle,
-			rgba(241, 133, 34, 0.22) 0%,
-			rgba(241, 133, 34, 0.08) 60%,
-			transparent 100%
-		);
-		top: -15%;
-		right: -10%;
-		animation: orb-float-a 22s ease-in-out infinite;
-	}
-
-	&--cold {
-		width: 500px;
-		height: 500px;
-		background: radial-gradient(
-			circle,
-			rgba(169, 114, 255, 0.18) 0%,
-			rgba(169, 114, 255, 0.06) 60%,
-			transparent 100%
-		);
-		bottom: 5%;
-		left: -8%;
-		animation: orb-float-b 28s ease-in-out infinite;
-		animation-delay: -10s;
-	}
-
-	&--accent {
-		width: 350px;
-		height: 350px;
-		background: radial-gradient(
-			circle,
-			rgba(23, 162, 184, 0.12) 0%,
-			transparent 70%
-		);
-		top: 55%;
-		right: 20%;
-		animation: orb-float-a 18s ease-in-out infinite;
-		animation-delay: -5s;
-	}
-}
-
-.aurora-mesh {
-	position: absolute;
-	inset: 0;
-	background:
-		radial-gradient(
-			ellipse at 15% 40%,
-			rgba(241, 133, 34, 0.06) 0%,
-			transparent 55%
-		),
-		radial-gradient(
-			ellipse at 85% 15%,
-			rgba(169, 114, 255, 0.08) 0%,
-			transparent 50%
-		),
-		radial-gradient(
-			ellipse at 50% 90%,
-			rgba(23, 162, 184, 0.05) 0%,
-			transparent 50%
-		);
-}
-
-.aurora-grid {
-	position: absolute;
-	inset: 0;
-	background-image:
-		linear-gradient(
-			rgba(255, 255, 255, 0.015) 1px,
-			transparent 1px
-		),
-		linear-gradient(
-			90deg,
-			rgba(255, 255, 255, 0.015) 1px,
-			transparent 1px
-		);
-	background-size: 60px 60px;
-	mask-image: radial-gradient(
-		ellipse at 50% 50%,
-		rgba(0, 0, 0, 0.4) 0%,
-		transparent 70%
-	);
-}
-
-// ─── Header ──────────────────────────────────────────────────────────────────
-.auth-header {
-	position: relative;
-	z-index: 10;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	padding: 0 2rem;
-	height: 64px;
-	flex-shrink: 0;
-	background: color-mix(
+// The tokens of these two themes stay below 4.5:1 on small text.
+:host-context([data-theme='true-dark']),
+:host-context([data-theme='light']),
+:host-context(html:not([data-theme])) {
+	--field-secondary-color: color-mix(
 		in srgb,
-		var(--app-background-color) 60%,
+		var(--app-text-color) 70%,
 		transparent
 	);
-	@include glass-overlay;
-	border-bottom: 1px solid var(--border-color);
 }
 
-.back-btn {
+:host-context([data-theme='light']),
+:host-context(html:not([data-theme])) {
+	--field-danger-color: color-mix(
+		in srgb,
+		var(--danger-color) 75%,
+		var(--app-text-color)
+	);
+	--auth-link-color: color-mix(
+		in srgb,
+		var(--primary-color) 75%,
+		var(--app-text-color)
+	);
+}
+
+// ─── Background ──────────────────────────────────────────────────────────────
+.scene {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.scene-panels,
+.wall-moon {
+	position: absolute;
+	inset-block: 0;
+	width: 50%;
+}
+
+.scene-panels--left {
+	left: min(0px, 50vw - #{$panel-reach});
+	@include ink('scene-left', left top, auto max(100%, #{$scene-height}));
+}
+
+.scene-panels--right,
+.wall-moon {
+	right: min(0px, 50vw - #{$panel-reach});
+}
+
+.scene-panels--right {
+	@include ink('scene-right', right top, auto max(100%, #{$scene-height}));
+}
+
+.wall-moon {
+	@include ink('scene-wall-moon', right top, auto max(100%, #{$scene-height}));
+	background-color: var(--secondary-color);
+}
+
+// ─── Back ────────────────────────────────────────────────────────────────────
+.back {
+	position: absolute;
+	top: 16px;
+	left: 28px;
+	z-index: 1;
 	display: flex;
 	align-items: center;
-	gap: 6px;
-	font-size: 14px;
-	color: var(--app-text-color-muted);
-	padding: 6px 10px;
+	gap: 8px;
+	height: 44px;
+	padding: 12px;
+	background: none;
+	border: none;
 	border-radius: 8px;
-	transition: color 0.2s ease, background 0.2s ease;
-
-	&:hover {
-		color: var(--app-text-color);
-		background: var(--hover-color);
-	}
+	cursor: pointer;
 
 	span {
-		font-family: var(--font-ui, 'Plus Jakarta Sans', sans-serif);
+		font-family: var(--font-ui);
+		font-size: 14px;
+		font-weight: 600;
+		line-height: 1.2;
+	}
+
+	&:hover {
+		background-color: var(--hover-color);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--app-text-color);
 	}
 }
 
-.logo-link {
+// ─── Card with the cat behind it ─────────────────────────────────────────────
+.stage {
+	position: relative;
+	width: min(466px, 100% - 32px);
+	margin: var(--card-top) auto 0;
+}
+
+.card {
+	position: relative;
+	padding: 32px;
+	background-color: var(--app-background-color);
+	border: 1px solid var(--border-color);
+	border-radius: 16px;
+}
+
+.moon,
+.cat {
 	position: absolute;
 	left: 50%;
-	transform: translateX(-50%);
-	display: flex;
-	align-items: center;
-
-	.logo-icon {
-		filter: drop-shadow(0 0 12px rgb(from var(--primary-color) r g b / 0.5));
-		transition: filter 0.3s ease;
-	}
-
-	&:hover .logo-icon {
-		filter: drop-shadow(0 0 20px rgb(from var(--primary-color) r g b / 0.8));
-	}
+	translate: -50%;
 }
 
-.header-spacer {
-	// Espelha o back-btn para manter o logo centralizado
-	width: 100px;
-}
-
-// ─── Main ─────────────────────────────────────────────────────────────────────
-.auth-main {
-	position: relative;
-	z-index: 1;
-	flex: 1;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 2rem 1rem;
-}
-
-// ─── Auth Card ────────────────────────────────────────────────────────────────
-.auth-card {
-	position: relative;
-	width: 100%;
-	max-width: 440px;
-	border-radius: 20px;
+.moon {
+	top: -236px;
+	width: 340px;
+	height: 340px;
 	overflow: hidden;
+	background-color: var(--secondary-color);
+	border-radius: 50%;
 
-	// Glass base
-	background: color-mix(
-		in srgb,
-		var(--secondary-color) 60%,
-		transparent
-	);
-	@include glass-panel;
-
-	border: 1px solid var(--border-color);
-	box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
-
-	animation: card-appear 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+	&::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		@include ink('moon', 0 0, 100%);
+	}
 }
 
-// Linha de glow removida — mantido apenas como espaço reservado para o elemento HTML
-.card-glow-line {
-	display: none;
+.cat {
+	top: -131px;
+	width: 168px;
+
+	img {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
 }
 
-// Reflexo de luz no topo
-.card-shimmer {
+.cat-closed {
 	position: absolute;
-	top: 0;
-	left: 0;
-	right: 0;
-	height: 60px;
-	background: linear-gradient(
-		180deg,
-		rgba(255, 255, 255, 0.03) 0%,
-		transparent 100%
-	);
-	pointer-events: none;
-	z-index: 1;
+	inset: 0;
+	visibility: hidden;
 }
 
-.card-content {
-	position: relative;
-	z-index: 2;
-	padding: 2.5rem 2rem;
+.cat--eyes-closed {
+	.cat-open {
+		visibility: hidden;
+	}
+
+	.cat-closed {
+		visibility: visible;
+	}
 }
 
-// ─── Footer ───────────────────────────────────────────────────────────────────
-.auth-footer {
-	position: relative;
-	z-index: 10;
+.paw {
+	position: absolute;
+	top: -15px;
+	left: 50%;
+	width: 44px;
+	height: 30px;
+	// The cat keeps the colours of the logo in every theme.
+	background:
+		linear-gradient(rgb(from var(--beige) r g b / 0.35) 0 0) 13px 14px / 1.5px 10px no-repeat,
+		linear-gradient(rgb(from var(--beige) r g b / 0.35) 0 0) 26px 14px / 1.5px 10px no-repeat,
+		var(--black);
+	border: 1px solid var(--border-color);
+	border-radius: 15px;
+}
+
+.paw--left {
+	margin-left: -134px;
+}
+
+.paw--right {
+	margin-left: 90px;
+}
+
+.footer {
+	margin-top: auto;
+	padding: 32px 16px;
+	color: var(--field-secondary-color);
+	font-family: var(--font-ui);
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.3;
 	text-align: center;
-	padding: 1rem;
-	font-size: 11px;
-	color: var(--app-text-color-muted);
-	font-family: var(--font-ui, 'Plus Jakarta Sans', sans-serif);
-	letter-spacing: 0.02em;
 }
 
-// ─── Animations ───────────────────────────────────────────────────────────────
-@keyframes orb-float-a {
-	0%, 100% { transform: translate(0, 0) scale(1); }
-	33%       { transform: translate(-30px, 40px) scale(1.06); }
-	66%       { transform: translate(20px, -20px) scale(0.96); }
-}
-
-@keyframes orb-float-b {
-	0%, 100% { transform: translate(0, 0) scale(1); }
-	25%       { transform: translate(40px, -30px) scale(1.04); }
-	75%       { transform: translate(-20px, 30px) scale(0.98); }
-}
-
-@keyframes card-appear {
-	from {
-		opacity: 0;
-		transform: translateY(20px) scale(0.97);
+@include mixins.mobile {
+	:host {
+		--card-top: 172px;
 	}
-	to {
-		opacity: 1;
-		transform: translateY(0) scale(1);
+
+	.scene {
+		height: 300px;
 	}
-}
 
-// ─── Responsive ──────────────────────────────────────────────────────────────
-@media (max-width: 480px) {
-	.auth-header {
-		padding: 0 1rem;
+	.scene-panels--left {
+		left: 0;
+		@include ink('scene-left-mobile', left top, auto 300px);
+	}
 
-		.back-btn span {
+	.scene-panels--right {
+		right: 0;
+		@include ink('scene-right-mobile', right top, auto 300px);
+	}
+
+	.wall-moon {
+		display: none;
+	}
+
+	.back {
+		top: 12px;
+		left: 12px;
+
+		span {
 			display: none;
 		}
 	}
 
-	.card-content {
-		padding: 2rem 1.25rem;
+	.stage {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		width: 100%;
 	}
 
-	.auth-card {
-		border-radius: 16px;
+	.card {
+		flex: 1;
+		padding: 32px 24px 24px;
+		border-bottom: none;
+		border-radius: 20px 20px 0 0;
 	}
 
-	.aurora-orb--warm {
-		width: 350px;
-		height: 300px;
+	.moon {
+		top: -132px;
+		width: 164px;
+		height: 164px;
+
+		&::after {
+			@include ink('moon-mobile', 0 0, 100%);
+		}
 	}
 
-	.aurora-orb--cold {
-		width: 280px;
-		height: 280px;
-	}
-}
-
-// ─── Reduced motion ──────────────────────────────────────────────────────────
-@media (prefers-reduced-motion: reduce) {
-	.aurora-orb {
-		animation: none;
+	.cat {
+		top: -94px;
+		width: 120px;
 	}
 
-	.auth-card {
-		animation: none;
+	.paw {
+		top: -12px;
+		width: 35px;
+		height: 24px;
+		background-size:
+			1.2px 8px,
+			1.2px 8px,
+			auto;
+		background-position:
+			10px 11px,
+			21px 11px,
+			0 0;
+		border-radius: 12px;
+	}
+
+	.paw--left {
+		margin-left: -100px;
+	}
+
+	.paw--right {
+		margin-left: 64px;
+	}
+
+	.footer {
+		margin-top: 0;
+		padding: 8px 16px 20px;
+		background-color: var(--app-background-color);
 	}
 }

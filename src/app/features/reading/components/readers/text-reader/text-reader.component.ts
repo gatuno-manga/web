@@ -5,6 +5,7 @@ import {
 	computed,
 	DestroyRef,
 	ElementRef,
+	effect,
 	inject,
 	input,
 	NgZone,
@@ -20,9 +21,13 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { HighlightService } from '@features/reading/services/highlight.service';
+import {
+	countWords,
+	readingMinutes,
+} from '@features/reading/utils/reading-time';
 import { SettingsService } from '@features/user/services/settings.service';
 import { ContentFormat } from '@models/book.models';
-import { MarkdownComponent } from 'ngx-markdown';
+import { MarkdownComponent, provideMarkdown } from 'ngx-markdown';
 import { fromEvent } from 'rxjs';
 import { throttleTime } from 'rxjs/operators';
 
@@ -34,22 +39,29 @@ export interface TextProgressEvent {
 
 // Constants for virtual page calculation
 const WORDS_PER_PAGE = 300;
+const MAX_FONT_WAIT = 400;
 
 @Component({
 	selector: 'app-text-reader',
 	standalone: true,
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	imports: [MarkdownComponent],
+	providers: [provideMarkdown()],
 	templateUrl: './text-reader.component.html',
 	styleUrl: './text-reader.component.scss',
 })
 export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 	content = input('');
 	format = input<ContentFormat>('markdown');
-	initialScrollPercentage = input(0);
+	title = input('');
+	/** Such as "Capítulo 12". */
+	chapterLabel = input('');
+	languageCode = input<string>();
 	progressChange = output<TextProgressEvent>();
+	dyslexiaModeOff = output<void>();
 
 	contentRef = viewChild<ElementRef>('contentRef');
+	private rulerRef = viewChild<ElementRef<HTMLElement>>('ruler');
 
 	private platformId = inject(PLATFORM_ID);
 	private destroyRef = inject(DestroyRef);
@@ -81,13 +93,33 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 				currentSettings.letterSpacing != null
 					? `${currentSettings.letterSpacing}px`
 					: null,
+			'word-spacing':
+				currentSettings.wordSpacing != null
+					? `${currentSettings.wordSpacing}px`
+					: null,
 			'text-align': currentSettings.textAlign ?? null,
 		};
 	});
 
+	protected fontReady = signal(false);
+	private lateFont = signal<string | null>(null);
+	protected fontFamily = computed(() => {
+		const chosen = this.settings().fontFamily;
+		return chosen && chosen === this.lateFont()
+			? chosen.split(',').at(-1)?.trim()
+			: chosen;
+	});
 	private wordCount = signal(0);
+	protected minutes = computed(() => readingMinutes(this.wordCount()));
 	private virtualPages = signal(1);
 	private lastReportedPage = 0;
+	private rulerY = 200;
+
+	constructor() {
+		effect(() => {
+			if (this.rulerRef()) this.placeRuler();
+		});
+	}
 
 	// Keep compatibility with stale/cached templates that still call textStyle().
 	textStyle(): Record<string, string | null> {
@@ -106,19 +138,34 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 		this.calculateWordCount();
 
 		if (isPlatformBrowser(this.platformId)) {
+			void this.waitForFont();
 			this.setupScrollListener();
 			this.setupSelectionListener();
+			this.setupRulerListeners();
 			setTimeout(() => this.setupIntersectionObserver(), 500);
-
-			// Restore initial position after render
-			if (this.initialScrollPercentage() > 0) {
-				setTimeout(
-					() =>
-						this.scrollToPercentage(this.initialScrollPercentage()),
-					100,
-				);
-			}
 		}
+	}
+
+	/**
+	 * Text that changes font under the reader's eyes moves every line, so a
+	 * font that misses the wait is only used from the next chapter on.
+	 */
+	private async waitForFont() {
+		const fontFamily = this.settings().fontFamily ?? 'serif';
+		const timeout = new Promise<boolean>((resolve) =>
+			setTimeout(() => resolve(false), MAX_FONT_WAIT),
+		);
+		const loading = Promise.all([
+			document.fonts.load(`1em ${fontFamily}`),
+			document.fonts.load(`italic 1em ${fontFamily}`),
+		]).then(
+			() => true,
+			() => true,
+		);
+		if (!(await Promise.race([loading, timeout]))) {
+			this.lateFont.set(fontFamily);
+		}
+		this.fontReady.set(true);
 	}
 
 	private updateSafeContent() {
@@ -138,14 +185,7 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 	}
 
 	private calculateWordCount() {
-		// Strip HTML/markdown and count words
-		const plainText = this.content()
-			.replace(/<[^>]*>/g, ' ') // Remove HTML tags
-			.replace(/[#*_~`]/g, '') // Remove markdown symbols
-			.replace(/\s+/g, ' ') // Normalize whitespace
-			.trim();
-
-		const words = plainText.split(' ').filter((w) => w.length > 0).length;
+		const words = countWords(this.content());
 		this.wordCount.set(words);
 		this.virtualPages.set(Math.max(1, Math.ceil(words / WORDS_PER_PAGE)));
 	}
@@ -179,6 +219,73 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 					);
 				}
 			});
+	}
+
+	private setupRulerListeners() {
+		this.ngZone.runOutsideAngular(() => {
+			for (const type of ['pointermove', 'pointerdown'] as const) {
+				fromEvent<PointerEvent>(window, type)
+					.pipe(
+						throttleTime(16, undefined, {
+							leading: true,
+							trailing: true,
+						}),
+						takeUntilDestroyed(this.destroyRef),
+					)
+					.subscribe((event) => {
+						if (!this.settings().readingRuler) return;
+						this.rulerY = event.clientY;
+						this.placeRuler(event.clientX);
+					});
+			}
+		});
+	}
+
+	/** Moves the reading ruler by whole lines, scrolling the text near the edges of the screen. */
+	moveRuler(lines: number) {
+		const { fontSize = 18, lineHeight = 1.8 } = this.settings();
+		const distance = lines * fontSize * lineHeight;
+		const target = this.rulerY + distance;
+		if (
+			target < window.innerHeight * 0.2 ||
+			target > window.innerHeight * 0.7
+		) {
+			window.scrollBy({ top: distance, behavior: 'instant' });
+		} else {
+			this.rulerY = target;
+		}
+		this.placeRuler();
+	}
+
+	private placeRuler(x?: number) {
+		const ruler = this.rulerRef()?.nativeElement;
+		const area = ruler?.parentElement;
+		if (!ruler || !area) return;
+
+		const rect = area.getBoundingClientRect();
+		const line = this.lineAt(x ?? rect.left + rect.width / 3);
+		const center = line ? line.top + line.height / 2 : this.rulerY;
+		const top = center - rect.top - ruler.offsetHeight / 2;
+		ruler.style.transform = `translateY(${Math.round(top)}px)`;
+	}
+
+	private lineAt(x: number): DOMRect | undefined {
+		// Older Safari only has the second function.
+		const position = document.caretPositionFromPoint?.(x, this.rulerY);
+		const range = document.caretRangeFromPoint?.(x, this.rulerY);
+		const node = position?.offsetNode ?? range?.startContainer;
+		const offset = position?.offset ?? range?.startOffset ?? 0;
+		if (
+			!(node instanceof Text) ||
+			!this.contentRef()?.nativeElement.contains(node)
+		) {
+			return undefined;
+		}
+
+		const letter = document.createRange();
+		letter.setStart(node, Math.max(0, Math.min(offset, node.length - 1)));
+		letter.setEnd(node, Math.min(node.length, letter.startOffset + 1));
+		return letter.getClientRects()[0];
 	}
 
 	private setupIntersectionObserver() {
@@ -226,6 +333,7 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 		const container = this.contentRef()?.nativeElement;
 		if (!container || !isPlatformBrowser(this.platformId)) return;
 
+		if (this.settings().readingRuler) this.placeRuler();
 		const rect = container.getBoundingClientRect();
 		const containerHeight = rect.height;
 		const windowHeight = window.innerHeight;

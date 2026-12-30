@@ -4,7 +4,6 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
-import { ThemeService } from '@core/services/theme/theme.service';
 import { BookService } from '@features/books/services/book.service';
 import { UserService } from '@features/user/services/user.service';
 import { of } from 'rxjs';
@@ -14,18 +13,12 @@ describe('HeaderComponent', () => {
 	let component: HeaderComponent;
 	let fixture: ComponentFixture<HeaderComponent>;
 	const mockLocation = { back: jasmine.createSpy('back') };
-	const mockThemeService = {
-		currentTheme: signal('dark'),
-		hasUserSelectedTheme: signal(true),
-	};
 	const mockUserTokenService = {
-		hasValidAccessToken: true,
-		isAdmin: true,
 		hasValidAccessTokenSignal: signal(true),
 		isAdminSignal: signal(true),
 	};
 	const mockUserService = {
-		profileSignal: signal({ profileImageUrl: 'test-url' }),
+		profileSignal: signal<{ profileImageUrl?: string } | null>(null),
 	};
 	const mockBookService = {
 		getBooks: jasmine
@@ -34,13 +27,14 @@ describe('HeaderComponent', () => {
 	};
 
 	beforeEach(async () => {
+		mockUserTokenService.hasValidAccessTokenSignal.set(true);
+		mockUserService.profileSignal.set({ profileImageUrl: 'test-url' });
 		await TestBed.configureTestingModule({
 			imports: [HeaderComponent],
 			providers: [
 				provideRouter([]),
 				provideHttpClientTesting(),
 				{ provide: Location, useValue: mockLocation },
-				{ provide: ThemeService, useValue: mockThemeService },
 				{ provide: UserTokenService, useValue: mockUserTokenService },
 				{ provide: UserService, useValue: mockUserService },
 				{ provide: BookService, useValue: mockBookService },
@@ -52,6 +46,9 @@ describe('HeaderComponent', () => {
 		fixture.detectChanges();
 	});
 
+	const query = <T extends Element>(selector: string) =>
+		(fixture.nativeElement as HTMLElement).querySelector<T>(selector);
+
 	it('should create', () => {
 		expect(component).toBeTruthy();
 	});
@@ -61,15 +58,43 @@ describe('HeaderComponent', () => {
 		expect(mockLocation.back).toHaveBeenCalled();
 	});
 
-	it('isDarkTheme/isLoggedIn/isAdmin rely on services', () => {
-		expect(component.isDarkTheme()).toBeTrue();
+	it('isLoggedIn/isAdmin rely on services', () => {
 		expect(component.isLoggedIn()).toBeTrue();
 		expect(component.isAdmin()).toBeTrue();
 	});
 
-	it('should display user avatar when profileImageUrl is present', () => {
-		const avatar = fixture.nativeElement.querySelector('.avatar');
-		expect(avatar).toBeTruthy();
-		expect(avatar.src).toContain('test-url');
+	it('should show notifications and the avatar when logged in', () => {
+		expect(query('app-notification-menu')).toBeTruthy();
+		expect(query('.user-btn-avatar')?.getAttribute('src')).toBe('test-url');
+	});
+
+	it('should show the user icon when the profile has no image', () => {
+		mockUserService.profileSignal.set({});
+		fixture.detectChanges();
+
+		expect(query('.user-btn-avatar')).toBeNull();
+		expect(query('.user-btn-icon')).toBeTruthy();
+	});
+
+	it('should hide notifications but reserve their space when logged out', () => {
+		mockUserTokenService.hasValidAccessTokenSignal.set(false);
+		fixture.detectChanges();
+
+		expect(query('app-notification-menu')).toBeNull();
+		expect(query('.notification-slot')).toBeTruthy();
+		expect(query('.user-btn-icon')).toBeTruthy();
+	});
+
+	it('should ask to open the menu, and drop button and logo once it is open', () => {
+		const opened = jasmine.createSpy('toggleMenu');
+		component.toggleMenu.subscribe(opened);
+
+		query<HTMLButtonElement>('[aria-label="Abrir menu"]')?.click();
+		expect(opened).toHaveBeenCalledTimes(1);
+
+		fixture.componentRef.setInput('hideLogo', true);
+		fixture.detectChanges();
+		expect(query('[aria-label="Abrir menu"]')).toBeNull();
+		expect(query('.logo')).toBeNull();
 	});
 });

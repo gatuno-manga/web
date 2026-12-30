@@ -207,7 +207,7 @@
 	--overlay-bg: rgba(0, 0, 0, 0.75);
 	--shadow-color: rgba(0, 0, 0, 0.5);
 
-	--app-text-color-secondary: var(--dracula-text-sec);
+	--app-text-color-secondary: color-mix(in srgb, var(--dracula-text) 65%, transparent);
 	--app-text-color-muted: color-mix(in srgb, var(--dracula-text) 45%, transparent);
 	--border-color: color-mix(in srgb, var(--dracula-text) 15%, transparent);
 	--hover-color: color-mix(in srgb, var(--dracula-text) 8%, transparent);

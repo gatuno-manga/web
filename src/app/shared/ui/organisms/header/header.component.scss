@@ -1,85 +1,105 @@
+@use 'mixins' as *;
+
 :host {
 	display: block;
 	width: 100%;
-	top: 0;
-	left: 0;
-	z-index: 1000;
 }
 
 header {
-	width: 100%;
-	height: 60px;
+	position: relative;
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	padding: 0 40px;
-	border-bottom: 2px solid var(--app-text-color);
-	background-image: var(--degrader);
+	gap: 16px;
+	width: 100%;
+	height: var(--header-height);
+	padding: 0 24px;
+	border-bottom: 1px solid var(--border-color);
+	color: var(--app-text-color);
 
-
-	#logo {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		transition: transform 0.3s;
-
-		&.dark-theme {
-			transform: translateY(-4px);
-		}
+	// O vidro fica num pseudo-elemento porque `backdrop-filter` no próprio header
+	// viraria o bloco de contenção dos menus `position: fixed` e anularia o blur
+	// dos dropdowns.
+	&::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		@include glass-light;
+		transition: background-color 0.2s ease;
 	}
 
-	.user-actions {
-		display: flex;
-		align-items: center;
-		position: relative;
-		gap: 15px;
-
-		.user-btn {
-			background: none;
-			border: none;
-			cursor: pointer;
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			padding: 0;
-			color: var(--app-text-color);
-			transition: opacity 0.2s;
-
-			&:hover {
-				opacity: 0.7;
-			}
-
-			.avatar-container {
-				width: 36px;
-				height: 36px;
-				border-radius: 50%;
-				overflow: hidden;
-				border: 2px solid var(--primary-color);
-				display: flex;
-				align-items: center;
-				justify-content: center;
-
-				.avatar {
-					width: 100%;
-					height: 100%;
-					object-fit: cover;
-				}
-			}
-		}
-	}
-
-	nav {
-		display: flex;
-		align-items: center;
-		gap: 20px;
+	&.solid::before {
+		background-color: var(--context-menu-bg);
 	}
 }
 
+.logo {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+	border-radius: 8px;
 
+	&:focus-visible {
+		outline: 2px solid var(--primary-color);
+		outline-offset: 2px;
+	}
+}
 
-@media (max-width: 600px) {
+app-search {
+	flex: 0 1 380px;
+	min-width: 0;
+	margin-left: auto;
+}
+
+// Reserva o lugar do sino: o login só é conhecido no navegador, e sem isso a
+// busca se deslocaria depois da hidratação.
+.notification-slot {
+	flex-shrink: 0;
+	width: 44px;
+}
+
+app-user-menu {
+	margin: 0 -4px;
+}
+
+@include mobile {
 	header {
-		padding: 0 15px;
+		gap: 2px;
+		padding: 0 6px;
+	}
+
+	.logo {
+		width: 44px;
+		height: 44px;
+
+		app-icons {
+			width: 40px;
+			height: 40px;
+		}
+	}
+
+	app-search {
+		flex: none;
 	}
 }
 
+// ─── Firefox Mobile Performance Overrides ─────────────────────────────────────
+// O header fixo refaz o readback do backdrop a cada frame de rolagem.
+@supports (-moz-appearance: none) {
+	@media (pointer: coarse), (max-width: 768px) {
+		header::before {
+			backdrop-filter: none;
+		}
+
+		header.solid::before {
+			background-color: rgb(from var(--app-background-color) r g b / 0.95);
+		}
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	header::before {
+		transition: none;
+	}
+}

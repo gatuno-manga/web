@@ -13,6 +13,7 @@ import { AuthenticationResponseJSON } from '@simplewebauthn/browser';
 import { AuthService } from './auth.service';
 import { CsrfService } from './csrf.service';
 import { REFRESH_ERROR_CODES } from './refresh-error.util';
+import { RefreshLockService } from './refresh-lock.service';
 import { UserTokenService } from './user-token.service';
 
 describe('AuthService', () => {
@@ -56,6 +57,10 @@ describe('AuthService', () => {
 				AuthService,
 				{ provide: UserTokenService, useValue: userTokenSpy },
 				{ provide: CsrfService, useValue: csrfServiceSpy },
+				{
+					provide: RefreshLockService,
+					useValue: { run: <T>(task: () => T) => task() },
+				},
 			],
 		});
 

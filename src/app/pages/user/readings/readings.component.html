@@ -1,10 +1,7 @@
-<section [class.list-view]="isListView()">
-	@if (!isListView()) {
-		<h1>Configurações de Leitura</h1>
-		<p class="subtitle">Personalize sua experiência global de leitura</p>
-	}
-
-	<div class="settings-container">
-		<app-reader-settings-form contentType="all" [flatMode]="isListView()" />
-	</div>
-</section>
+<app-settings-page
+	heading="Leitura"
+	description="Os ajustes do leitor, valendo para todos os livros"
+	[embedded]="isListView()"
+>
+	<app-reader-settings-form contentType="all" />
+</app-settings-page>

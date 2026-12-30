@@ -1,51 +1,48 @@
 <div class="input-container">
-  <div
-    class="input"
-		[ngClass]="{
-			label: isFocused || touched() || value(),
-			focused: isFocused,
-			'has-left-icon': leftIcon()
-		}"
-    >
+	@if (label()) {
+		<label [for]="id()">{{ label() }}</label>
+	}
+	<div class="input" [class.has-left-icon]="leftIcon()">
 		@if (leftIcon()) {
 			<app-icons [name]="leftIcon()!" class="left-icon" />
 		}
 
-    <div class="input-wrapper">
-      <textarea
-        #textarea
-        [id]="id()"
-        [value]="value()"
-        [rows]="rows()"
-        [placeholder]="(isFocused || value()) ? placeholder() : ''"
-				[attr.maxlength]="maxLength()"
-        (input)="onInput($event)"
-        (blur)="onBlur(value()); isFocused = false"
-        (focus)="onFocus()"
-				[style.maxHeight]="maxHeight()"
-				[style.resize]="allowResize() ? 'vertical' : 'none'"
-				[cdkTextareaAutosize]="autoExpand()"
-      ></textarea>
-      <label
-        [for]="id()"
-        [ngClass]="{ ative: touched() || value(), icons: leftIcon() }"
-        >
-        {{ label() || placeholder() }}
-      </label>
+		<textarea
+			#textarea
+			[id]="id()"
+			[value]="value()"
+			[rows]="rows()"
+			[placeholder]="placeholder()"
+			[readOnly]="readonly()"
+			[attr.aria-label]="label() ? null : ariaLabel() || placeholder()"
+			[attr.aria-describedby]="describedBy()"
+			[attr.aria-invalid]="invalid() || null"
+			[attr.maxlength]="maxLength()"
+			(input)="onInput($event)"
+			(blur)="onBlur(value())"
+			(focus)="onFocus()"
+			[style.maxHeight]="maxHeight()"
+			[style.resize]="allowResize() ? 'vertical' : 'none'"
+			[cdkTextareaAutosize]="autoExpand()"
+		></textarea>
 
-			@if (clearable() && value()) {
-				<div class="clear-btn" (click)="clear($event)">
-					<app-icons name="close" size="14px" />
-				</div>
-			}
-    </div>
+		@if (clearable() && value()) {
+			<button
+				type="button"
+				class="clear-btn"
+				aria-label="Limpar texto"
+				(click)="clear($event)"
+			>
+				<app-icons name="close" size="14px" />
+			</button>
+		}
 
 		@if (showCounter() && maxLength()) {
 			<div class="char-counter">
 				{{ characterCount() }} / {{ maxLength() }}
 			</div>
 		}
-  </div>
+	</div>
   <div class="error-messages" [style.--error-count]="errorMessages().length">
     @for (item of errorMessages(); track $index) {
       <span class="error-message">{{ item }}</span>

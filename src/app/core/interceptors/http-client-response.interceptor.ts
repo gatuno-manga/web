@@ -21,7 +21,13 @@ import {
 export const httpClientResponseInterceptor: HttpInterceptorFn = (req, next) => {
 	const userTokenService = inject(UserTokenService);
 	const authQueue = inject(AuthQueueService);
-	const excludedUrls = ['/auth/refresh', '/auth/signup', '/auth/signin'];
+	// O logout segura a vez do refresh: renovar por um 401 dele esperaria por si.
+	const excludedUrls = [
+		'/auth/refresh',
+		'/auth/signup',
+		'/auth/signin',
+		'/auth/logout',
+	];
 
 	return next(req).pipe(
 		catchError((error) => {
@@ -55,7 +61,7 @@ const handle401Error = (
 		}
 		authQueue.startRefreshing();
 
-		return tokenService.refreshTokens().pipe(
+		return tokenService.refreshTokens(getSentToken(req)).pipe(
 			catchError((err) => {
 				console.error(
 					'[GATUNO_INTERCEPTOR] Erro no refreshTokens:',
@@ -120,6 +126,9 @@ const handle401Error = (
 		}),
 	);
 };
+
+const getSentToken = (req: HttpRequest<unknown>): string | undefined =>
+	req.headers.get('Authorization')?.replace(/^Bearer /, '');
 
 const addToken = (
 	req: HttpRequest<unknown>,

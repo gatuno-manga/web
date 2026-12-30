@@ -1,0 +1,164 @@
+:host,
+.list {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	color: var(--app-text-color);
+}
+
+* {
+	font-family: var(--font-ui);
+}
+
+header {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 12px;
+	padding: 16px 16px 16px 24px;
+}
+
+.title {
+	flex: 1;
+	min-width: 0;
+
+	p {
+		margin-top: 2px;
+		font-size: 12px;
+		line-height: 16px;
+		color: var(--app-text-color-secondary);
+	}
+}
+
+h2 {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	font-family: var(--font-display);
+	font-size: 20px;
+	font-weight: 500;
+	line-height: 1.4;
+}
+
+.body {
+	flex: 1;
+	min-height: 0;
+	padding: 0 12px 12px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+li {
+	content-visibility: auto;
+	contain-intrinsic-height: 52px;
+}
+
+.chapter {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 52px;
+	padding: 8px 12px;
+	border-radius: 8px;
+
+	&:hover {
+		background-color: var(--hover-color);
+	}
+
+	&[aria-current] {
+		background-color: rgb(from var(--primary-color) r g b / 0.15);
+		color: var(--primary-color);
+	}
+}
+
+// On the light tint, the primary colour alone is under 4.5:1.
+:host-context([data-theme='light']) [aria-current] {
+	color: color-mix(in srgb, var(--primary-color) 50%, var(--app-text-color));
+}
+
+.number {
+	flex: none;
+	min-width: 24px;
+	font-size: 13px;
+	color: var(--app-text-color-secondary);
+}
+
+[aria-current] .number {
+	color: inherit;
+}
+
+.name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	font-family: var(--font-body);
+	font-size: 14px;
+	line-height: 1.5;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.position {
+	flex: none;
+	font-size: 12px;
+}
+
+.notice {
+	padding: 12px;
+	font-family: var(--font-body);
+	font-size: 14px;
+	line-height: 1.5;
+	color: var(--app-text-color-secondary);
+
+	button {
+		min-height: 44px;
+		border: none;
+		background: transparent;
+		color: var(--app-text-color);
+		font-size: 14px;
+		font-weight: 600;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+}
+
+footer {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: 4px;
+	padding: 16px 24px;
+	border-top: 1px solid var(--border-color);
+
+	p {
+		font-size: 12px;
+		line-height: 16px;
+		color: var(--app-text-color-secondary);
+	}
+
+	button {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		height: 44px;
+		border: none;
+		background: transparent;
+		color: inherit;
+		font-size: 14px;
+		font-weight: 500;
+		cursor: pointer;
+
+		&:hover {
+			color: var(--primary-color);
+		}
+	}
+}
+
+a:focus-visible,
+button:focus-visible {
+	outline: 2px solid var(--primary-color);
+	outline-offset: -2px;
+	border-radius: 8px;
+}

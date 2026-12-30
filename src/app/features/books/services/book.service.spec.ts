@@ -1,8 +1,16 @@
-import { HttpClientTestingModule } from '@angular/common/http/testing';
+import {
+	HttpClientTestingModule,
+	HttpTestingController,
+} from '@angular/common/http/testing';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { MqttService } from '@core/services/realtime/mqtt.service';
+import {
+	BookBasic,
+	HomeBooksData,
+	HomeBooksRequest,
+} from '@models/book.models';
 import { OfflineBook } from '@models/offline.models';
 import { BookService } from './book.service';
 import { DownloadService } from './download.service';
@@ -136,6 +144,162 @@ describe('BookService', () => {
 		spyOn(URL, 'revokeObjectURL');
 	});
 
+	describe('getBooksByIds', () => {
+		const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+		const request = (wanted: string[]) => {
+			let result: BookBasic[] | undefined;
+			const failed = jasmine.createSpy('error');
+			service.getBooksByIds(wanted).subscribe({
+				next: (books) => (result = books),
+				error: failed,
+			});
+			const http = TestBed.inject(HttpTestingController).expectOne(
+				(req) => req.url === 'books',
+			);
+			return { http, failed, result: () => result };
+		};
+
+		it('asks for all the books at once, without hiding any', () => {
+			const { params } = request(ids).http.request;
+
+			expect(params.getAll('ids')).toEqual(ids);
+			expect(params.get('limit')).toBe('6');
+			expect(params.has('sensitiveContent')).toBeFalse();
+			expect(params.has('excludeTags')).toBeFalse();
+		});
+
+		it('respects the smallest page the API accepts', () => {
+			expect(request(['a']).http.request.params.get('limit')).toBe('5');
+		});
+
+		it('keeps the sensitive content and reads the colours of the cover', () => {
+			const { http, result } = request(['a']);
+			const sensitiveContent = [{ id: 's1', name: 'Gore' }];
+			http.flush({
+				data: [
+					{
+						id: 'a',
+						sensitiveContent,
+						coverMetadata: { blurHash: 'h', dominantColor: '#fff' },
+					},
+				],
+			});
+
+			expect(result()?.[0]).toEqual(
+				jasmine.objectContaining({
+					sensitiveContent,
+					blurHash: 'h',
+					dominantColor: '#fff',
+				}),
+			);
+		});
+
+		it('reports the failure instead of returning no books', () => {
+			const { http, failed, result } = request(['a']);
+			http.flush(null, { status: 500, statusText: 'Error' });
+
+			expect(failed).toHaveBeenCalled();
+			expect(result()).toBeUndefined();
+		});
+	});
+
+	describe('getHomeBooksData', () => {
+		const node = (id: string, data = {}) => ({
+			id,
+			title: id,
+			description: null,
+			totalChapters: 1,
+			updatedAt: '2026-01-01T00:00:00Z',
+			covers: [],
+			...data,
+		});
+		const request = (options: Partial<HomeBooksRequest>) => {
+			let result: HomeBooksData | undefined;
+			const failed = jasmine.createSpy('error');
+			service
+				.getHomeBooksData({
+					includeShelves: true,
+					continueReadingIds: [],
+					...options,
+				})
+				.subscribe({ next: (data) => (result = data), error: failed });
+			const http = TestBed.inject(HttpTestingController).expectOne(
+				'graphql',
+			);
+			return { http, failed, result: () => result };
+		};
+
+		it('returns the books being read in the order they were asked for', () => {
+			const { http, result } = request({
+				includeShelves: false,
+				continueReadingIds: ['a', 'b', 'removed'],
+			});
+			http.flush({
+				data: { continueReading: { data: [node('b'), node('a')] } },
+			});
+
+			expect(result()?.continueReading.map((b) => b.id)).toEqual([
+				'a',
+				'b',
+			]);
+			expect(result()?.shelves).toBeNull();
+		});
+
+		it('stays out of the hydration cache, since the home transfers the shelves itself', () => {
+			const { http } = request({});
+
+			expect(http.request.transferCache).toBeFalse();
+		});
+
+		it('uses the main cover of each book', () => {
+			const { http, result } = request({});
+			const covers = [
+				{ url: 'other.jpg', isMain: false },
+				{
+					url: 'main.jpg',
+					isMain: true,
+					metadata: { blurHash: 'hash', dominantColor: '#123456' },
+				},
+			];
+			http.flush({
+				data: {
+					latestUpdated: { data: [node('a', { covers })] },
+					recentlyAdded: { data: [node('b')] },
+				},
+			});
+
+			expect(result()?.shelves?.latestUpdated[0]).toEqual(
+				jasmine.objectContaining({
+					cover: 'main.jpg',
+					blurHash: 'hash',
+					dominantColor: '#123456',
+				}),
+			);
+			expect(result()?.shelves?.recentlyAdded[0].cover).toBeNull();
+		});
+
+		it('does not trust a list of read chapters that may be cut short', () => {
+			const { http, result } = request({ readStatesOf: 'a' });
+			const chapter = { languageCode: 'pt-BR', read: true };
+			http.flush({
+				data: {
+					readStates: {
+						chapters: { data: Array(2000).fill(chapter) },
+					},
+				},
+			});
+
+			expect(result()?.readStates).toEqual([]);
+		});
+
+		it('fails when the API answers without data, instead of looking empty', () => {
+			const { http, failed } = request({});
+			http.flush({ data: null, errors: [{ message: 'erro' }] });
+
+			expect(failed).toHaveBeenCalled();
+		});
+	});
+
 	describe('getOfflineBooks', () => {
 		it('should return all safe books when no sensitive content is allowed', (done) => {
 			sensitiveContentServiceSpy.getContentAllow.and.returnValue([]);
@@ -245,5 +409,16 @@ describe('BookService', () => {
 				done();
 			});
 		});
+	});
+
+	it('getBooksGraphQL reports the failure instead of an empty or offline list', () => {
+		const error = jasmine.createSpy('error');
+		service.getBooksGraphQL({ page: 1 }).subscribe({ error });
+
+		TestBed.inject(HttpTestingController)
+			.expectOne('graphql')
+			.flush(null, { status: 500, statusText: 'Server Error' });
+
+		expect(error).toHaveBeenCalledTimes(1);
 	});
 });

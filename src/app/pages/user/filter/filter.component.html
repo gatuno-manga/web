@@ -1,37 +1,62 @@
-<section [class.list-view]="isListView()">
-	@if (!isListView()) {
-		<h1>Filtros</h1>
-		<p class="subtitle">Filtre os resultados que voce gostaria que aparesseesm ou nao na sua listegem de livros</p>
-	}
+<app-settings-page
+	heading="Filtro"
+	description="O que aparece e o que some das suas listas de livros"
+	[embedded]="isListView()"
+>
+	<app-settings-section
+		heading="Tags que você não quer ver"
+		description="Livros com as tags marcadas somem das suas listas."
+	>
+		<label class="search">
+			<app-icons name="search" size="16px" />
+			<input
+				type="search"
+				placeholder="Filtrar tags"
+				aria-label="Filtrar tags"
+				autocomplete="off"
+				[value]="tagSearchQuery()"
+				(input)="tagSearchQuery.set($any($event.target).value)"
+			/>
+		</label>
 
-	<div class="filter-section">
-		<h2>Tags</h2>
-		<app-multi-select-tags
-			[options]="tagsList()"
-			[(selectedIds)]="selectedTags"
-			placeholderSearch="Filtrar tags..."
-			[limitDisplay]="100"
-			[groupSelectedAtTop]="true"
-		/>
-	</div>
+		<div class="chips" role="group" aria-label="Tags que você não quer ver">
+			@for (tag of visibleTags(); track tag.id) {
+				<button
+					type="button"
+					class="chip"
+					[attr.aria-pressed]="selectedTags().includes(tag.id)"
+					(click)="toggleTag(tag.id)"
+				>
+					<app-icons name="close" size="12px" />
+					{{ tag.name }}
+				</button>
+			} @empty {
+				<p class="hint">
+					{{ areTagsLoading() ? 'Carregando tags…' : 'Nenhuma tag encontrada.' }}
+				</p>
+			}
+		</div>
+		@if (hiddenTagsCount(); as count) {
+			<p class="hint">Mais {{ count }} tags. Use a busca para encontrar.</p>
+		}
+	</app-settings-section>
 
-	<div class="filter-section">
-		<h2>Tipos de livros</h2>
-		<app-multi-select-tags
-			[options]="bookTypesList()"
-			[(selectedIds)]="selectedBookTypes"
-			placeholderSearch="Filtrar tipos..."
-			[groupSelectedAtTop]="true"
-		/>
-	</div>
-
-	<div class="filter-section">
-		<h2>Conteudos sensiveis</h2>
-		<app-multi-select-tags
-			[options]="sensitiveContentList()"
-			[(selectedIds)]="allowContentIds"
-			placeholderSearch="Filtrar conteúdos..."
-			[groupSelectedAtTop]="true"
-		/>
-	</div>
-</section>
+	<app-settings-section
+		heading="Conteúdo sensível"
+		description="Só aparece nas listas o que estiver ligado."
+	>
+		@for (content of visibleSensitiveContent(); track content.id) {
+			<app-settings-row [label]="content.name">
+				<app-switch
+					[aria-label]="content.name"
+					[value]="allowContentIds().includes(content.id)"
+					(valueChange)="setContentAllowed(content.id, $event)"
+				/>
+			</app-settings-row>
+		} @empty {
+			<p class="hint">
+				{{ isLoading() ? 'Carregando categorias…' : 'Nenhuma categoria disponível.' }}
+			</p>
+		}
+	</app-settings-section>
+</app-settings-page>

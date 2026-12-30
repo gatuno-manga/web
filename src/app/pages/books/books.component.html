@@ -1,84 +1,86 @@
-@defer (on timer(0)) {
-	<div class="filter">
-		<app-book-filter
-			[initialFilters]="filterOptions"
-			(filtersChange)="onFiltersChange($event)"
-		/>
-	</div>
-} @placeholder {
-	<div class="filter" style="height: 100px"></div>
-}
+<div class="content">
+	<h1 class="visually-hidden">Livros</h1>
 
-<div class="controller">
-	<div class="mode-switch">
+	<app-book-filter
+		[initialFilters]="filterOptions"
+		(filtersChange)="onFiltersChange($event)"
+	>
 		<app-select-cycle
+			source
+			label="Origem dos livros"
 			[items]="viewModeList"
 			[select]="getViewModeIndex()"
 			[disabled]="isOfflineMode"
 		/>
-	</div>
-	@if (listSettings.listMode === "pagination") {
-		<div class="pages">
-			@if (isLoading() && books.length === 0) {
-				@for (i of [].constructor(5); track $index) {
-					<div class="placeholder"></div>
-				}
-			} @else {
-				@for (page of pagesToShow; track page) {
-					<div
-						class="page"
-						[class.active]="page === currentPage"
-						(click)="goToPage(page)"
-					>
-						{{ page }}
-					</div>
-				}
-			}
-		</div>
-	}
-	<div class="view-options">
 		<app-select-cycle
+			view
+			label="Modo de exibição"
 			[items]="selectList"
 			[select]="selectListItem()"
-			[isCyclic]="false"
 		/>
-	</div>
-</div>
-<app-book-grid [books]="books" [isLoading]="isLoading()" [type]="bookOptions" />
+	</app-book-filter>
 
-@if (listSettings.listMode === "infinite-scroll") {
-	<div #scrollAnchor class="scroll-anchor">
-		@if (isLoading() && books.length > 0) {
-			<div class="infinite-loader">
-				<div class="dot-loader">
-					<span></span>
-					<span></span>
-					<span></span>
-				</div>
-				<p>Carregando mais...</p>
+	<section
+		#list
+		class="list"
+		tabindex="-1"
+		[attr.aria-label]="
+			listSettings.listMode === 'infinite-scroll'
+				? 'Livros'
+				: 'Livros, página ' + currentPage
+		"
+	>
+		@if (hasError() && books.length === 0) {
+			<div class="message" role="alert">
+				<h2>Não foi possível carregar os livros</h2>
+				<p>Verifique sua conexão e tente novamente.</p>
+				<app-button appearance="atom" (click)="retry()">Tentar novamente</app-button>
 			</div>
+		} @else {
+			<app-book-grid
+				[books]="books"
+				[isLoading]="isLoading()"
+				[type]="bookOptions"
+				[emptyHint]="
+					viewMode === 'offline'
+						? 'Os livros que você baixar aparecem aqui.'
+						: 'Tente outra busca ou limpe os filtros.'
+				"
+			/>
 		}
-	</div>
-}
+	</section>
 
-@if (listSettings.listMode === "pagination") {
-	@defer (on idle) {
-		<div class="controller">
-			<div class="mode-switch"></div>
-			<div class="pages">
-				@for (page of pagesToShow; track page) {
-					<div
-						class="page"
-						[class.active]="page === currentPage"
-						(click)="goToPage(page)"
-					>
-						{{ page }}
+	@if (listSettings.listMode === "infinite-scroll") {
+		<div #scrollAnchor class="scroll-anchor">
+			@if (isLoading() && books.length > 0) {
+				<div class="infinite-loader" role="status">
+					<div class="dot-loader">
+						<span></span>
+						<span></span>
+						<span></span>
 					</div>
-				}
-			</div>
-			<div class="view-options"></div>
+					<p>Carregando mais…</p>
+				</div>
+			} @else if (hasError() && books.length > 0) {
+				<div class="message" role="alert">
+					<p>Não foi possível carregar mais livros.</p>
+					<app-button appearance="atom" (click)="retry()">Tentar novamente</app-button>
+				</div>
+			}
 		</div>
-	} @placeholder {
-		<div class="controller" style="height: 100px"></div>
+	} @else if (pagesToShow.length > 1) {
+		<nav class="pages" aria-label="Páginas">
+			@for (page of pagesToShow; track page) {
+				<a
+					class="page"
+					[routerLink]="[]"
+					[queryParams]="{ page }"
+					queryParamsHandling="merge"
+					[info]="pageChange"
+					[attr.aria-label]="'Página ' + page"
+					[attr.aria-current]="page === currentPage ? 'page' : null"
+				>{{ page }}</a>
+			}
+		</nav>
 	}
-}
+</div>

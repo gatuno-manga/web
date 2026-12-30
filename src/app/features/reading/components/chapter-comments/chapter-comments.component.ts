@@ -1,464 +1,510 @@
-import { CommonModule, DatePipe, DecimalPipe } from '@angular/common';
+import { LiveAnnouncer } from '@angular/cdk/a11y';
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
+	afterNextRender,
 	ChangeDetectionStrategy,
 	Component,
 	computed,
+	DestroyRef,
+	Injector,
 	inject,
 	input,
-	OnInit,
+	linkedSignal,
 	signal,
-	WritableSignal,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { Router, RouterModule } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { ChapterCommentsService } from '@features/reading/services/chapter-comments.service';
 import { UserService } from '@features/user/services/user.service';
 import { ChapterCommentNode } from '@models/book.models';
-import { Paginated as PaginatedResponse } from '@models/miscellaneous.models';
+import { Paginated } from '@models/miscellaneous.models';
 import { CommentInitialsPipe } from '@shared/utils/pipes/comment-initials-pipe';
+import { formatRelativeTime } from '@shared/utils/relative-time.utils';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
-import { MarkdownComponent } from 'ngx-markdown';
-import { filter, switchMap } from 'rxjs/operators';
+import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
+import { MarkdownComponent, provideMarkdown } from 'ngx-markdown';
+import { Observable, of } from 'rxjs';
+import { catchError, filter, finalize, map, switchMap } from 'rxjs/operators';
+import { CommentEditorComponent } from './comment-editor/comment-editor.component';
 
-type FlattenedComment = {
+type CommentItem = {
 	comment: ChapterCommentNode;
 	depth: number;
+	replyTo: string | null;
+	time: string;
+	edited: boolean;
+	canManage: boolean;
+	markdown: string;
 };
+
+type Drafts = Record<string, string>;
+
+const DRAFTS_KEY = 'gatuno-comment-drafts';
 
 @Component({
 	selector: 'app-chapter-comments',
 	standalone: true,
 	imports: [
-		CommonModule,
-		RouterModule,
+		RouterLink,
 		DecimalPipe,
 		DatePipe,
 		IconsComponent,
+		ButtonComponent,
 		MarkdownComponent,
 		CommentInitialsPipe,
+		CommentEditorComponent,
 	],
+	providers: [provideMarkdown()],
 	templateUrl: './chapter-comments.component.html',
 	styleUrl: './chapter-comments.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ChapterCommentsComponent implements OnInit {
+export class ChapterCommentsComponent {
 	private chapterCommentsService = inject(ChapterCommentsService);
 	private userTokenService = inject(UserTokenService);
 	private userService = inject(UserService);
 	private notificationService = inject(NotificationService);
 	private modalNotificationService = inject(ModalNotificationService);
-	private router = inject(Router);
+	private announcer = inject(LiveAnnouncer);
+	private injector = inject(Injector);
+	private destroyRef = inject(DestroyRef);
+	protected router = inject(Router);
 
 	chapterId = input.required<string>();
 
 	commentsLoading = signal<boolean>(false);
-	commentsPage = signal<PaginatedResponse<ChapterCommentNode> | null>(null);
-	flatComments = signal<FlattenedComment[]>([]);
-	commentsRootPage = signal<number>(1);
+	loadError = signal<string | null>(null);
+	commentsPage = linkedSignal<string, Paginated<ChapterCommentNode> | null>({
+		source: this.chapterId,
+		computation: () => null,
+	});
+	commentsRootPage = linkedSignal({
+		source: this.chapterId,
+		computation: () => 1,
+	});
 	commentsRootLimit = signal<number>(10);
 	repliesMaxDepth = signal<number>(4);
-
-	newCommentContent = signal<string>('');
-	activeReplyParentId = signal<string | null>(null);
-	replyDrafts: WritableSignal<Record<string, string>> = signal({});
-	editingCommentId = signal<string | null>(null);
-	editingDraft = signal<string>('');
 	showFilters = signal<boolean>(false);
+
+	/** Which editor is open below or in place of a comment: 'reply-<id>' or 'edit-<id>'. */
+	activeEditor = linkedSignal<string, string | null>({
+		source: this.chapterId,
+		computation: () => null,
+	});
+	composerFocused = linkedSignal({
+		source: this.chapterId,
+		computation: () => false,
+	});
+	pending = signal<string | null>(null);
+	private failure = signal<{ target: string; message: string } | null>(null);
 
 	userProfile = this.userService.profileSignal;
 	userEmail = this.userTokenService.emailSignal;
 	admin = this.userTokenService.isAdminSignal;
+
+	// An expired access token is renewed by the interceptor on the next request.
+	signedIn = computed(
+		() =>
+			this.userTokenService.hasValidAccessTokenSignal() ||
+			this.userTokenService.hasValidRefreshToken,
+	);
+
+	// Kept in the session storage: a send that fails because the session ended
+	// leaves this page for the login.
+	private drafts = linkedSignal<string, Drafts>({
+		source: () =>
+			`${DRAFTS_KEY}:${this.userTokenService.userIdSignal() ?? ''}`,
+		computation: (key) => this.readDrafts(key),
+	});
+
+	composerOpen = computed(
+		() => this.composerFocused() || !!this.draftFor('new'),
+	);
+
+	comments = computed(() =>
+		this.flattenComments(this.commentsPage()?.data ?? []),
+	);
+
+	private reloads = signal(0);
+	private focusAfterLoad: string[] = [];
 
 	private commentParams = computed(() => ({
 		chapterId: this.chapterId(),
 		page: this.commentsRootPage(),
 		limit: this.commentsRootLimit(),
 		maxDepth: this.repliesMaxDepth(),
+		reload: this.reloads(),
 	}));
 
 	constructor() {
-		// Reactive loading of comments
 		toObservable(this.commentParams)
 			.pipe(
 				filter((params) => !!params.chapterId),
-				switchMap((params) => {
+				switchMap(({ chapterId, page, limit, maxDepth }) => {
 					this.commentsLoading.set(true);
-					return this.chapterCommentsService.listChapterComments(
-						params.chapterId,
-						{
-							page: params.page,
-							limit: params.limit,
-							maxDepth: params.maxDepth,
-						},
-					);
+					return this.chapterCommentsService
+						.listChapterComments(chapterId, {
+							page,
+							limit,
+							maxDepth,
+						})
+						.pipe(
+							map((response) => ({ response, error: null })),
+							catchError((error: unknown) =>
+								of({ response: null, error }),
+							),
+						);
 				}),
 				takeUntilDestroyed(),
 			)
-			.subscribe({
-				next: (response) => {
-					this.commentsPage.set(response);
-					this.flatComments.set(this.flattenComments(response.data));
-					this.commentsLoading.set(false);
-				},
-				error: () => {
-					this.commentsLoading.set(false);
-					this.notificationService.error(
-						'Erro ao carregar comentarios do capitulo.',
+			.subscribe(({ response, error }) => {
+				this.commentsLoading.set(false);
+				if (!response) {
+					this.focusAfterLoad = [];
+					this.loadError.set(
+						this.failureMessage(
+							error,
+							'Não foi possível carregar os comentários.',
+						),
 					);
-				},
+					return;
+				}
+
+				const { page, lastPage } = response.metadata;
+				this.loadError.set(null);
+				if (page > lastPage) {
+					this.commentsRootPage.set(lastPage);
+					return;
+				}
+
+				this.commentsPage.set(response);
+				if (this.focusAfterLoad.length) {
+					this.focus(...this.focusAfterLoad, 'comments-title');
+					this.focusAfterLoad = [];
+				}
 			});
 	}
 
-	ngOnInit(): void {}
-
-	private checkAuthAndPrompt(): boolean {
-		if (!this.userTokenService.hasValidAccessTokenSignal()) {
-			this.modalNotificationService.show(
-				'Ação não permitida',
-				'Você precisa estar logado para realizar esta ação. Deseja fazer login?',
-				[
-					{ label: 'Cancelar', type: 'secondary' },
-					{
-						label: 'Fazer Login',
-						type: 'primary',
-						callback: () => this.router.navigate(['/auth/login']),
-					},
-				],
-				'warning',
-			);
-			return false;
-		}
-		return true;
+	reload(): void {
+		this.reloads.update((count) => count + 1);
 	}
 
-	loadComments() {
-		const params = this.commentParams();
-		if (!params.chapterId) return;
-
-		this.commentsLoading.set(true);
-		this.chapterCommentsService
-			.listChapterComments(params.chapterId, {
-				page: params.page,
-				limit: params.limit,
-				maxDepth: params.maxDepth,
-			})
-			.subscribe({
-				next: (response) => {
-					this.commentsPage.set(response);
-					this.flatComments.set(this.flattenComments(response.data));
-					this.commentsLoading.set(false);
-				},
-				error: () => {
-					this.commentsLoading.set(false);
-					this.notificationService.error(
-						'Erro ao carregar comentarios do capitulo.',
-					);
-				},
-			});
+	draftFor(target: string): string | undefined {
+		return this.drafts()[`${this.chapterId()}/${target}`];
 	}
 
-	submitComment() {
-		if (!this.checkAuthAndPrompt()) return;
+	setDraft(target: string, text: string): void {
+		this.updateDraft(`${this.chapterId()}/${target}`, text);
+	}
+
+	errorFor(target: string): string | null {
+		const failure = this.failure();
+		return failure?.target === target ? failure.message : null;
+	}
+
+	submitComment(): void {
+		this.send(
+			'new',
+			this.draftFor('new'),
+			(chapterId, content) =>
+				this.chapterCommentsService.createComment(chapterId, content),
+			(comment) => {
+				this.composerFocused.set(false);
+				this.commentsRootPage.set(1);
+				this.reloadAndFocus(`comment-${comment.id}`);
+				this.announcer.announce('Comentário publicado.');
+			},
+		);
+	}
+
+	submitReply(parentId: string): void {
+		const target = `reply-${parentId}`;
+		this.send(
+			target,
+			this.draftFor(target),
+			(chapterId, content) =>
+				this.chapterCommentsService.createReply(
+					chapterId,
+					parentId,
+					content,
+				),
+			(reply) => {
+				this.closeEditor(target);
+				this.reloadAndFocus(
+					`comment-${reply.id}`,
+					`comment-${parentId}`,
+				);
+				this.announcer.announce('Resposta enviada.');
+				// The list may leave the reply out (depth limit), so the sender
+				// needs another sign that it was sent.
+				this.notificationService.success('Resposta enviada.');
+			},
+		);
+	}
+
+	saveEdit(comment: ChapterCommentNode): void {
+		const target = `edit-${comment.id}`;
+		this.send(
+			target,
+			this.draftFor(target) ?? comment.content,
+			(chapterId, content) =>
+				this.chapterCommentsService.updateComment(
+					chapterId,
+					comment.id,
+					content,
+				),
+			() => {
+				this.closeEditor(target);
+				this.reloadAndFocus(`comment-${comment.id}`);
+				this.announcer.announce('Comentário editado.');
+			},
+		);
+	}
+
+	deleteComment(commentId: string): void {
+		if (this.pending() || !this.checkAuthAndPrompt()) return;
 
 		const chapterId = this.chapterId();
-		const content = this.newCommentContent().trim();
-		if (!chapterId || !content) return;
-
-		this.chapterCommentsService
-			.createComment(chapterId, content)
-			.subscribe({
-				next: () => {
-					this.newCommentContent.set('');
-					this.commentsRootPage.set(1);
-					this.loadComments();
-				},
-				error: () => {
-					this.notificationService.error('Erro ao criar comentario.');
-				},
-			});
-	}
-
-	setReplyParent(commentId: string | null) {
-		if (commentId !== null && !this.checkAuthAndPrompt()) return;
-		this.activeReplyParentId.set(commentId);
-	}
-
-	updateReplyDraft(commentId: string, value: string) {
-		this.replyDrafts.update((current) => ({
-			...current,
-			[commentId]: value,
-		}));
-	}
-
-	submitReply(parentId: string) {
-		if (!this.checkAuthAndPrompt()) return;
-
-		const chapterId = this.chapterId();
-		if (!chapterId) return;
-
-		const draft = (this.replyDrafts()[parentId] || '').trim();
-		if (!draft) return;
-
-		this.chapterCommentsService
-			.createReply(chapterId, parentId, draft)
-			.subscribe({
-				next: () => {
-					this.updateReplyDraft(parentId, '');
-					this.activeReplyParentId.set(null);
-					this.loadComments();
-				},
-				error: () => {
-					this.notificationService.error(
-						'Erro ao responder comentario.',
-					);
-				},
-			});
-	}
-
-	startEdit(comment: ChapterCommentNode) {
-		if (!this.checkAuthAndPrompt()) return;
-		this.editingCommentId.set(comment.id);
-		this.editingDraft.set(comment.content);
-	}
-
-	cancelEdit() {
-		this.editingCommentId.set(null);
-		this.editingDraft.set('');
-	}
-
-	saveEdit(commentId: string) {
-		if (!this.checkAuthAndPrompt()) return;
-
-		const chapterId = this.chapterId();
-		const content = this.editingDraft().trim();
-		if (!chapterId || !content) return;
-
-		this.chapterCommentsService
-			.updateComment(chapterId, commentId, content)
-			.subscribe({
-				next: () => {
-					this.cancelEdit();
-					this.loadComments();
-				},
-				error: () => {
-					this.notificationService.error(
-						'Erro ao editar comentario.',
-					);
-				},
-			});
-	}
-
-	deleteComment(commentId: string) {
-		if (!this.checkAuthAndPrompt()) return;
-
-		const chapterId = this.chapterId();
-		if (!chapterId) return;
-
+		this.pending.set(`delete-${commentId}`);
 		this.chapterCommentsService
 			.deleteComment(chapterId, commentId)
+			.pipe(finalize(() => this.pending.set(null)))
 			.subscribe({
 				next: () => {
-					this.loadComments();
+					this.announcer.announce('Comentário excluído.');
+					if (chapterId !== this.chapterId()) return;
+					this.reloadAndFocus(`comment-${commentId}`);
 				},
-				error: () => {
-					this.notificationService.error(
-						'Erro ao excluir comentario.',
+				error: (error: unknown) => {
+					const message = this.failureMessage(
+						error,
+						'Não foi possível excluir o comentário.',
 					);
+					this.notificationService.error(message);
+					this.announcer.announce(message, 'assertive');
 				},
 			});
 	}
 
-	onNewCommentInput(event: Event) {
-		const target = event.target as HTMLTextAreaElement | null;
-		this.newCommentContent.set(target?.value || '');
+	openEditor(kind: 'reply' | 'edit', commentId: string): void {
+		if (!this.checkAuthAndPrompt()) return;
+		this.activeEditor.set(`${kind}-${commentId}`);
+		this.composerFocused.set(false);
+		this.focus(`comment-${kind}-${commentId}`);
 	}
 
-	onEditDraftInput(event: Event) {
-		const target = event.target as HTMLTextAreaElement | null;
-		this.editingDraft.set(target?.value || '');
+	cancelReply(commentId: string): void {
+		this.closeEditor(`reply-${commentId}`);
+		this.focus(`comment-reply-button-${commentId}`);
 	}
 
-	onReplyDraftInput(commentId: string, event: Event) {
-		const target = event.target as HTMLTextAreaElement | null;
-		this.updateReplyDraft(commentId, target?.value || '');
+	cancelEdit(commentId: string): void {
+		this.updateDraft(`${this.chapterId()}/edit-${commentId}`, null);
+		this.closeEditor(`edit-${commentId}`);
+		this.focus(`comment-edit-button-${commentId}`);
 	}
 
-	private flattenComments(
-		comments: ChapterCommentNode[],
-	): FlattenedComment[] {
-		const flattened: FlattenedComment[] = [];
-
-		const walk = (nodes: ChapterCommentNode[], depth: number) => {
-			for (const node of nodes) {
-				flattened.push({ comment: node, depth });
-				if (node.replies && node.replies.length > 0) {
-					walk(node.replies, depth + 1);
-				}
-			}
-		};
-
-		walk(comments || [], 0);
-		return flattened;
+	goToPage(page: number): void {
+		const lastPage = this.commentsPage()?.metadata.lastPage ?? 1;
+		if (page < 1 || page > lastPage) return;
+		this.focusAfterLoad = ['comments-title'];
+		this.commentsRootPage.set(page);
 	}
 
-	canEditComment(comment: ChapterCommentNode): boolean {
-		const userId = this.userTokenService.userIdSignal();
-		return this.admin() || userId === comment.userId;
-	}
-
-	wasCommentEdited(comment: ChapterCommentNode): boolean {
-		const created = new Date(comment.createdAt).getTime();
-		const updated = new Date(comment.updatedAt).getTime();
-		if (Number.isNaN(created) || Number.isNaN(updated)) return false;
-		return updated - created > 1000;
-	}
-
-	openCommentAuthor(userId: string, event?: Event): void {
-		event?.preventDefault();
-		event?.stopPropagation();
-		if (!userId) return;
-		void this.router.navigate(['/users', userId]);
-	}
-
-	formatCommentContent(content: string): string {
-		if (!content) return '';
-		const normalizedSpoiler = content.replace(
-			/\[spoiler\]([\s\S]+?)\[\/spoiler\]/gi,
-			'||$1||',
+	onRootLimitChange(event: Event): void {
+		this.commentsRootLimit.set(
+			Number((event.target as HTMLSelectElement).value),
 		);
-		return normalizedSpoiler.replace(
-			/\|\|([\s\S]+?)\|\|/g,
-			'<span class="comment-spoiler">$1</span>',
-		);
-	}
-
-	applyBold(targetId: string) {
-		this.wrapEditorSelection(targetId, '**', '**', 'texto em negrito');
-	}
-
-	applyItalic(targetId: string) {
-		this.wrapEditorSelection(targetId, '*', '*', 'texto em italico');
-	}
-
-	applySpoiler(targetId: string) {
-		this.wrapEditorSelection(targetId, '||', '||', 'spoiler');
-	}
-
-	insertLink(targetId: string) {
-		const url = window.prompt('Cole a URL do link');
-		if (!url?.trim()) return;
-		const label =
-			window.prompt('Texto do link (opcional)')?.trim() || 'link';
-		this.insertIntoEditor(targetId, `[${label}](${url.trim()})`);
-	}
-
-	insertImage(targetId: string) {
-		const url = window.prompt('Cole a URL da imagem');
-		if (!url?.trim()) return;
-		const alt =
-			window.prompt('Descricao da imagem (opcional)')?.trim() || 'imagem';
-		this.insertIntoEditor(targetId, `![${alt}](${url.trim()})`);
-	}
-
-	private wrapEditorSelection(
-		targetId: string,
-		prefix: string,
-		suffix: string,
-		placeholder: string,
-	) {
-		const textarea = this.getEditorElement(targetId);
-		if (!textarea) {
-			this.insertIntoEditor(targetId, `${prefix}${placeholder}${suffix}`);
-			return;
-		}
-
-		const start = textarea.selectionStart ?? textarea.value.length;
-		const end = textarea.selectionEnd ?? textarea.value.length;
-		const selectedText = textarea.value.slice(start, end) || placeholder;
-		const wrapped = `${prefix}${selectedText}${suffix}`;
-		const nextValue =
-			textarea.value.slice(0, start) +
-			wrapped +
-			textarea.value.slice(end);
-
-		this.setEditorValue(targetId, nextValue);
-		textarea.focus();
-	}
-
-	private insertIntoEditor(targetId: string, snippet: string) {
-		const textarea = this.getEditorElement(targetId);
-		if (!textarea) {
-			const current = this.getEditorValue(targetId);
-			const separator =
-				current.endsWith('\n') || current.length === 0 ? '' : '\n';
-			this.setEditorValue(targetId, `${current}${separator}${snippet}`);
-			return;
-		}
-
-		const start = textarea.selectionStart ?? textarea.value.length;
-		const end = textarea.selectionEnd ?? textarea.value.length;
-		const nextValue =
-			textarea.value.slice(0, start) +
-			snippet +
-			textarea.value.slice(end);
-		this.setEditorValue(targetId, nextValue);
-		textarea.focus();
-	}
-
-	private getEditorElement(targetId: string): HTMLTextAreaElement | null {
-		return document.getElementById(targetId) as HTMLTextAreaElement | null;
-	}
-
-	private getEditorValue(targetId: string): string {
-		if (targetId === 'new-comment-textarea')
-			return this.newCommentContent();
-		if (targetId === 'edit-comment-textarea') return this.editingDraft();
-		if (targetId.startsWith('reply-comment-')) {
-			const commentId = targetId.replace('reply-comment-', '');
-			return this.replyDrafts()[commentId] || '';
-		}
-		return '';
-	}
-
-	private setEditorValue(targetId: string, value: string) {
-		if (targetId === 'new-comment-textarea') {
-			this.newCommentContent.set(value);
-			return;
-		}
-		if (targetId === 'edit-comment-textarea') {
-			this.editingDraft.set(value);
-			return;
-		}
-		if (targetId.startsWith('reply-comment-')) {
-			const commentId = targetId.replace('reply-comment-', '');
-			this.updateReplyDraft(commentId, value);
-		}
-	}
-
-	onRootLimitChange(event: Event) {
-		const target = event.target as HTMLSelectElement | null;
-		const parsed = Number(target?.value || 10);
-		this.commentsRootLimit.set(parsed);
 		this.commentsRootPage.set(1);
 	}
 
-	onRepliesDepthChange(event: Event) {
-		const target = event.target as HTMLSelectElement | null;
-		const parsed = Number(target?.value || 4);
-		this.repliesMaxDepth.set(parsed);
+	onRepliesDepthChange(event: Event): void {
+		this.repliesMaxDepth.set(
+			Number((event.target as HTMLSelectElement).value),
+		);
 	}
 
-	goToPreviousCommentsPage() {
-		if (this.commentsRootPage() <= 1) return;
-		this.commentsRootPage.update((page) => page - 1);
+	revealSpoiler(event: Event): void {
+		const spoiler = (event.target as Element).closest(
+			'.comment-spoiler:not(.is-revealed)',
+		);
+		if (!spoiler) return;
+		// A hidden link must not be followed by the click that reveals it.
+		event.preventDefault();
+		spoiler.classList.add('is-revealed');
+		spoiler.removeAttribute('role');
+		spoiler.removeAttribute('aria-label');
+		spoiler.setAttribute('tabindex', '-1');
 	}
 
-	goToNextCommentsPage() {
-		const metadata = this.commentsPage()?.metadata;
-		if (!metadata || this.commentsRootPage() >= metadata.lastPage) return;
-		this.commentsRootPage.update((page) => page + 1);
+	private send(
+		target: string,
+		text: string | undefined,
+		request: (
+			chapterId: string,
+			content: string,
+		) => Observable<ChapterCommentNode>,
+		onSent: (comment: ChapterCommentNode) => void,
+	): void {
+		if (this.pending() || !this.checkAuthAndPrompt()) return;
+
+		const content = text?.trim();
+		if (!content) {
+			this.fail(target, 'Escreva algo antes de enviar.');
+			return;
+		}
+
+		const chapterId = this.chapterId();
+		const leftChapter = () =>
+			this.destroyRef.destroyed || chapterId !== this.chapterId();
+
+		this.pending.set(target);
+		this.failure.set(null);
+		request(chapterId, content)
+			.pipe(finalize(() => this.pending.set(null)))
+			.subscribe({
+				next: (comment) => {
+					this.updateDraft(`${chapterId}/${target}`, null);
+					if (!leftChapter()) onSent(comment);
+				},
+				error: (error: unknown) => {
+					const message = this.failureMessage(
+						error,
+						'Não foi possível enviar. O texto foi mantido; tente de novo.',
+					);
+					if (leftChapter()) this.notificationService.error(message);
+					else this.fail(target, message);
+				},
+			});
+	}
+
+	private fail(target: string, message: string): void {
+		this.failure.set({ target, message });
+		this.focus(`comment-${target}`);
+	}
+
+	private failureMessage(error: unknown, fallback: string): string {
+		switch (error instanceof HttpErrorResponse ? error.status : null) {
+			case 0:
+				return 'Sem conexão com o servidor. Verifique a internet e tente de novo.';
+			case 403:
+				return 'Sua conta não tem permissão para isso.';
+			case 429:
+				return 'Muitas tentativas seguidas. Aguarde um minuto e tente de novo.';
+			default:
+				return fallback;
+		}
+	}
+
+	private closeEditor(target: string): void {
+		if (this.activeEditor() === target) this.activeEditor.set(null);
+		if (this.failure()?.target === target) this.failure.set(null);
+	}
+
+	private reloadAndFocus(...ids: string[]): void {
+		this.focusAfterLoad = ids;
+		this.reload();
+	}
+
+	private focus(...ids: string[]): void {
+		afterNextRender(
+			() => {
+				for (const id of ids) {
+					const element = document.getElementById(id);
+					if (element) {
+						element.focus();
+						return;
+					}
+				}
+			},
+			{ injector: this.injector },
+		);
+	}
+
+	private checkAuthAndPrompt(): boolean {
+		if (this.signedIn()) return true;
+
+		this.modalNotificationService.show(
+			'Ação não permitida',
+			'Você precisa estar logado para realizar esta ação. Deseja fazer login?',
+			[
+				{ label: 'Cancelar', type: 'secondary' },
+				{
+					label: 'Fazer login',
+					type: 'primary',
+					callback: () =>
+						this.router.navigate(['/auth/login'], {
+							queryParams: { returnUrl: this.router.url },
+						}),
+				},
+			],
+			'warning',
+		);
+		return false;
+	}
+
+	private flattenComments(
+		nodes: ChapterCommentNode[],
+		depth = 0,
+		replyTo: string | null = null,
+	): CommentItem[] {
+		const userId = this.userTokenService.userIdSignal();
+		return nodes.flatMap((comment) => [
+			{
+				comment,
+				depth,
+				replyTo,
+				time: formatRelativeTime(comment.createdAt, undefined, 'long'),
+				edited: !comment.isDeleted && this.wasCommentEdited(comment),
+				canManage: this.admin() || userId === comment.userId,
+				markdown: this.toMarkdown(comment.content),
+			},
+			...this.flattenComments(
+				comment.replies ?? [],
+				depth + 1,
+				comment.userName,
+			),
+		]);
+	}
+
+	private wasCommentEdited(comment: ChapterCommentNode): boolean {
+		const created = new Date(comment.createdAt).getTime();
+		const updated = new Date(comment.updatedAt).getTime();
+		return updated - created > 1000;
+	}
+
+	private toMarkdown(content: string): string {
+		return (content || '')
+			.replace(/\[spoiler\]([\s\S]+?)\[\/spoiler\]/gi, '||$1||')
+			.replace(
+				/\|\|([\s\S]+?)\|\|/g,
+				'<span class="comment-spoiler" role="button" tabindex="0" aria-label="Mostrar spoiler">$1</span>',
+			);
+	}
+
+	private updateDraft(key: string, text: string | null): void {
+		const { [key]: _, ...others } = this.drafts();
+		const drafts = text === null ? others : { ...others, [key]: text };
+		this.drafts.set(drafts);
+		try {
+			sessionStorage.setItem(
+				`${DRAFTS_KEY}:${this.userTokenService.userIdSignal() ?? ''}`,
+				JSON.stringify(drafts),
+			);
+		} catch {
+			// Without storage the drafts still live as long as this page.
+		}
+	}
+
+	private readDrafts(key: string): Drafts {
+		try {
+			return JSON.parse(sessionStorage.getItem(key) ?? '{}');
+		} catch {
+			return {};
+		}
 	}
 }

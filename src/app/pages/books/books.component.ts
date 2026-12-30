@@ -1,11 +1,13 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
 	AfterViewInit,
+	afterNextRender,
 	ChangeDetectionStrategy,
 	Component,
 	DestroyRef,
 	ElementRef,
 	effect,
+	Injector,
 	inject,
 	NgZone,
 	OnDestroy,
@@ -13,6 +15,7 @@ import {
 	PLATFORM_ID,
 	signal,
 	ViewChild,
+	viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -21,6 +24,7 @@ import {
 	Router,
 	RouterModule,
 } from '@angular/router';
+import { CookieService } from '@core/services/auth/cookie.service';
 import { MetaDataService } from '@core/services/browser/meta-data.service';
 import {
 	ScrollRestorationService,
@@ -29,6 +33,8 @@ import {
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NetworkStatusService } from '@core/services/realtime/network-status.service';
 import { LocalStorageService } from '@core/services/storage/local-storage.service';
+import { BOOKS_LAYOUT_COOKIE } from '@core/tokens/books-layout-cookie.token';
+import { BookCardLayout } from '@features/books/components/book-card/book-card.component';
 import { BookFilterComponent } from '@features/books/components/book-filter/book-filter.component';
 import { BookGridComponent } from '@features/books/components/book-grid/book-grid.component';
 import { BookService } from '@features/books/services/book.service';
@@ -46,8 +52,17 @@ import {
 	BookListSettings,
 	DEFAULT_BOOK_LIST_SETTINGS,
 } from '@models/settings.models';
+import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
 import { SelectCycleComponent } from '@ui/atoms/select/select-cycle.component';
 import { distinctUntilChanged, Subscription } from 'rxjs';
+
+const LIST_FIELDS = [
+	'id',
+	'title',
+	'description',
+	'originalLanguageCode',
+	'cover',
+];
 
 interface BookQueryParams {
 	page?: string;
@@ -72,6 +87,7 @@ interface BookQueryParams {
 	standalone: true,
 	imports: [
 		RouterModule,
+		ButtonComponent,
 		SelectCycleComponent,
 		BookFilterComponent,
 		BookGridComponent,
@@ -82,6 +98,10 @@ interface BookQueryParams {
 })
 export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 	private localStorage = inject(LocalStorageService);
+	private cookieService = inject(CookieService);
+	private readonly layoutCookie = inject(BOOKS_LAYOUT_COOKIE, {
+		optional: true,
+	});
 	private bookService = inject(BookService);
 	private router = inject(Router);
 	private route = inject(ActivatedRoute);
@@ -96,6 +116,7 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 	private readonly platformId = inject(PLATFORM_ID);
 	private readonly isBrowser = isPlatformBrowser(this.platformId);
 	private destroyRef = inject(DestroyRef);
+	private readonly injector = inject(Injector);
 
 	/** Key used to store/retrieve scroll position in sessionStorage */
 	private readonly scrollKey = 'books-list';
@@ -151,7 +172,13 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 	hasNextPage = false;
 	pagesToShow: number[] = [];
 	isLoading = signal(true);
-	bookOptions: 'grid' | 'list' | 'cover' = 'grid';
+	hasError = signal(false);
+	/** Marks the navigations made by the page links, to tell them from filter changes. */
+	protected readonly pageChange = 'books-page-change';
+	private readonly list = viewChild<ElementRef<HTMLElement>>('list');
+	/** What takes the focus when the load ends: the list or the card at an index. */
+	private focusAfterLoad: 'list' | number | null = null;
+	bookOptions: BookCardLayout = 'grid';
 	viewMode: 'online' | 'offline' = 'online';
 	isOfflineMode = false;
 	filterOptions: BookPageOptions = {};
@@ -177,16 +204,19 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 	selectList = [
 		{
 			icon: 'grid',
+			label: 'Grade',
 			value: 'grid',
 			checked: () => this.setBookOptions('grid'),
 		},
 		{
 			icon: 'list',
+			label: 'Lista',
 			value: 'list',
 			checked: () => this.setBookOptions('list'),
 		},
 		{
 			icon: 'image',
+			label: 'Capas',
 			value: 'cover',
 			checked: () => this.setBookOptions('cover'),
 		},
@@ -195,10 +225,12 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 	viewModeList = [
 		{
 			icon: 'globe',
+			label: 'Online',
 			checked: () => this.toggleViewMode('online'),
 		},
 		{
 			icon: 'download',
+			label: 'Baixados',
 			checked: () => this.toggleViewMode('offline'),
 		},
 	];
@@ -208,13 +240,15 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 			this.localStorage.get<BookListSettings>('book-list-settings') ||
 			DEFAULT_BOOK_LIST_SETTINGS;
 
-		const savedLayout = this.localStorage.get('books-layout');
+		const savedLayout =
+			this.localStorage.get('books-layout') ?? this.layoutCookie;
 		if (
 			savedLayout === 'grid' ||
 			savedLayout === 'list' ||
 			savedLayout === 'cover'
 		) {
 			this.bookOptions = savedLayout;
+			this.saveLayoutCookie();
 		}
 
 		this.restoreScrollIfNeeded();
@@ -222,6 +256,16 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 		this.routerEventsSub = this.router.events.subscribe((event) => {
 			if (event instanceof NavigationStart) {
 				this.saveScrollPosition();
+				this.focusAfterLoad =
+					this.router.currentNavigation()?.extras.info ===
+					this.pageChange
+						? 'list'
+						: null;
+				// Below 1200px <main> scrolls, and the browser does not restore it.
+				this.pendingRestoreState =
+					event.navigationTrigger === 'popstate'
+						? this.scrollRestoration.get(this.pageKey(event.url))
+						: null;
 			}
 		});
 
@@ -373,6 +417,11 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 			extra.infiniteScrollPage = this.currentPage;
 		}
 		this.scrollRestoration.save(this.scrollKey, extra);
+		this.scrollRestoration.save(this.pageKey(this.router.url), extra);
+	}
+
+	private pageKey(url: string): string {
+		return `${this.scrollKey}${url}`;
 	}
 
 	/**
@@ -440,7 +489,7 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 	}
 
 	loadMore() {
-		if (this.isLoading() || !this.hasNextPage) return;
+		if (this.isLoading() || this.hasError() || !this.hasNextPage) return;
 		this.currentPage++;
 		this.loadBooks();
 	}
@@ -460,20 +509,15 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 		});
 	}
 
-	setBookOptions(option: 'grid' | 'list' | 'cover') {
-		const previousOption = this.bookOptions;
+	setBookOptions(option: BookCardLayout) {
 		this.bookOptions = option;
 		this.localStorage.set('books-layout', option);
+		this.saveLayoutCookie();
+	}
 
-		// Se mudou para 'list', precisamos garantir que temos as descrições para todos os itens
-		if (option === 'list' && previousOption !== 'list') {
-			this.currentPage = 1;
-			this.books = [];
-			this.loadBooks();
-		} else {
-			// Força atualização das referências para garantir que o OnPush detecte a mudança de 'type'
-			this.books = [...this.books];
-		}
+	/** Lets the server render the saved layout, instead of a grid that changes on hydration. */
+	private saveLayoutCookie() {
+		this.cookieService.set('books-layout', this.bookOptions, false);
 	}
 
 	toggleViewMode(mode: 'online' | 'offline') {
@@ -500,8 +544,44 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 		});
 	}
 
+	retry() {
+		this.focusAfterLoad = this.books.length || 'list';
+		this.loadBooks();
+	}
+
+	/** Loading may remove the control that had the focus, or leave it below the new page. */
+	private moveFocusAfterLoad() {
+		const target = this.focusAfterLoad;
+		if (target === null) return;
+		this.focusAfterLoad = null;
+
+		afterNextRender(
+			() => {
+				const list = this.list()?.nativeElement;
+				if (target === 'list') {
+					list?.scrollIntoView({
+						block: 'start',
+						behavior: 'instant',
+					});
+					list?.focus({ preventScroll: true });
+					return;
+				}
+				const cards = [
+					...(list?.querySelectorAll<HTMLElement>(
+						'app-book-card a',
+					) ?? []),
+				];
+				(cards[target] ?? cards.at(-1))?.focus({
+					preventScroll: true,
+				});
+			},
+			{ injector: this.injector },
+		);
+	}
+
 	loadBooks() {
 		this.isLoading.set(true);
+		this.hasError.set(false);
 		if (this.viewMode === 'offline') {
 			this.loadOfflineBooks();
 		} else {
@@ -606,6 +686,7 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 			console.error('Error loading offline books:', err);
 		} finally {
 			this.isLoading.set(false);
+			this.moveFocusAfterLoad();
 		}
 	}
 
@@ -655,14 +736,7 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 			order: this.filterOptions.order,
 		};
 
-		const fields = ['id', 'title'];
-		if (this.bookOptions === 'list') {
-			fields.push('description');
-		}
-		// Always include 'cover' to trigger 'covers' mapping in service
-		fields.push('cover');
-
-		this.bookService.getBooksGraphQL(gqlFilter, fields).subscribe({
+		this.bookService.getBooksGraphQL(gqlFilter, LIST_FIELDS).subscribe({
 			next: (bookPage) => {
 				const newBooks = bookPage.data;
 
@@ -682,6 +756,7 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 				this.hasNextPage = this.currentPage < this.lastPage;
 				this.pagesToShow = this.getPagesToShow();
 				this.isLoading.set(false);
+				this.moveFocusAfterLoad();
 
 				this.applyPendingScrollRestore();
 
@@ -706,11 +781,15 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 				}
 			},
 			error: () => {
-				console.log(
-					'Online GraphQL load failed, falling back to offline view',
-				);
-				this.viewMode = 'offline';
-				this.loadOfflineBooks();
+				// The browser asks again, so the server leaves the placeholders.
+				if (!this.isBrowser) return;
+
+				if (this.listSettings.listMode !== 'infinite-scroll') {
+					this.books = [];
+				}
+				this.hasError.set(true);
+				this.isLoading.set(false);
+				this.moveFocusAfterLoad();
 			},
 		});
 	}
@@ -750,9 +829,7 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 		pages.add(1);
 		pages.add(this.lastPage);
 
-		const isMobile =
-			typeof window !== 'undefined' && window.innerWidth < 600;
-		const range = isMobile ? 1 : 2;
+		const range = 2;
 
 		for (
 			let i = this.currentPage - range;
@@ -765,22 +842,6 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 		}
 
 		return Array.from(pages).sort((a, b) => a - b);
-	}
-
-	goToPage(page: number) {
-		if (page !== this.currentPage && page >= 1 && page <= this.lastPage) {
-			const cleanParams = Object.fromEntries(
-				Object.entries({ ...this.filterOptions, page }).filter(
-					([_, value]) => value !== undefined,
-				),
-			);
-
-			this.router.navigate([], {
-				relativeTo: this.route,
-				queryParams: cleanParams,
-				queryParamsHandling: 'merge',
-			});
-		}
 	}
 
 	selectListItem(): number {

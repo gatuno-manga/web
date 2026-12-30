@@ -48,4 +48,30 @@ describe('IconButtonComponent', () => {
 		const buttonElement = fixture.nativeElement.querySelector('button');
 		expect(buttonElement.disabled).toBeTrue();
 	});
+
+	it('should expose ARIA attributes on the button and not on the host', () => {
+		componentRef.setInput('aria-label', 'Abrir menu');
+		componentRef.setInput('aria-expanded', false);
+		componentRef.setInput('aria-controls', 'side-menu');
+		fixture.detectChanges();
+
+		const host: HTMLElement = fixture.nativeElement;
+		const button = host.querySelector('button');
+		expect(button?.getAttribute('aria-label')).toBe('Abrir menu');
+		expect(button?.getAttribute('aria-expanded')).toBe('false');
+		expect(button?.getAttribute('aria-controls')).toBe('side-menu');
+		expect(host.hasAttribute('aria-label')).toBeFalse();
+	});
+
+	it('should expose the state of a toggle on the button only', () => {
+		const host: HTMLElement = fixture.nativeElement;
+		const button = host.querySelector('button');
+		expect(button?.hasAttribute('aria-pressed')).toBeFalse();
+
+		componentRef.setInput('aria-pressed', false);
+		fixture.detectChanges();
+
+		expect(button?.getAttribute('aria-pressed')).toBe('false');
+		expect(host.hasAttribute('aria-pressed')).toBeFalse();
+	});
 });

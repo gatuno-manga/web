@@ -15,6 +15,7 @@
 			type="submit"
 			[id]="id()"
 			[disabled]="disabled()"
+			[attr.aria-disabled]="softDisabled() ? 'true' : null"
 			[class]="buttonClass()"
 		>
 			<ng-container [ngTemplateOutlet]="buttonContent" />
@@ -26,6 +27,7 @@
 			type="reset"
 			[id]="id()"
 			[disabled]="disabled()"
+			[attr.aria-disabled]="softDisabled() ? 'true' : null"
 			[class]="buttonClass()"
 		>
 			<ng-container [ngTemplateOutlet]="buttonContent" />
@@ -37,6 +39,7 @@
 			type="button"
 			[id]="id()"
 			[disabled]="disabled()"
+			[attr.aria-disabled]="softDisabled() ? 'true' : null"
 			[class]="buttonClass()"
 		>
 			<ng-container [ngTemplateOutlet]="buttonContent" />

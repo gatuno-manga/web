@@ -1,6 +1,6 @@
 	<a
 		[routerLink]="['/books', book().id]"
-		[class]="'book-card ' + type()"
+		class="book-card grid"
 		[ngStyle]="cardCoverStyle()"
 		(contextmenu)="onContextMenu($event)"
 		>
@@ -26,33 +26,7 @@
 		}
 
 		<div class="top-left-badges">
-			@if (isDownloading()) {
-				<div class="downloading-badge circle" title="Baixando...">
-					<svg height="28" width="28" class="progress-ring" role="img" aria-label="Loading">
-						<circle
-							stroke="rgba(255,255,255,0.3)"
-							stroke-width="3"
-							fill="transparent"
-							r="11"
-							cx="14"
-							cy="14" />
-						<circle
-							class="progress-ring__circle"
-							stroke="white"
-							stroke-width="3"
-							fill="transparent"
-							r="11"
-							cx="14"
-							cy="14"
-							[style.stroke-dashoffset]="dashOffset()" />
-					</svg>
-					<app-icons name="loader" size="14" class="center-icon" />
-				</div>
-			} @else if (isDownloaded()) {
-				<div class="downloaded-badge" title="Baixado para leitura offline">
-					<app-icons name="circle-check" size="18" />
-				</div>
-			}
+			<app-download-badge [bookId]="book().id" />
 
 			@if (progress()) {
 				<div class="progress-badge">
@@ -69,7 +43,7 @@
 		<ng-container *ngTemplateOutlet="badgesAndRemove"></ng-container>
 
 		<div class="cover-placeholder-inner">
-			<app-icons name="image" [size]="type() === 'list' ? '32' : '64'" class="placeholder-icon" color="var(--app-text-color)" />
+			<app-icons name="image" size="64" class="placeholder-icon" color="var(--app-text-color)" />
 		</div>
 
 		@if (book().cover) {
@@ -93,7 +67,6 @@
 					[ngSrc]="book().cover"
 					alt="Capa do livro {{ book().title }}"
 					fill
-					[priority]="priority()"
 					[class.loaded]="isImageLoaded()"
 					(load)="onImageLoad()"
 					appImageFallback
@@ -101,14 +74,7 @@
 			}
 		}
 	</div>
-	@if (type() === 'list') {
-		<div class="info">
-			<span class="title">{{ truncatedTitle() }}</span>
-			<span class="description">{{ truncatedDescription() }}</span>
-		</div>
-	} @else {
-		<div class="info">
-			<span class="title">{{ truncatedTitle() }}</span>
-		</div>
-	}
+	<div class="info">
+		<span class="title">{{ truncatedTitle() }}</span>
+	</div>
 </a>

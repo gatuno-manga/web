@@ -11,10 +11,14 @@ import {
 	BookFilterInput,
 	BookList,
 	BookPageOptions,
+	BookSummary,
 	ChapterCursorOptions,
 	ChapterCursorPage,
 	Chapterlist,
+	ChapterReadState,
 	Cover,
+	HomeBooksData,
+	HomeBooksRequest,
 	ImageMetadata,
 	PaginatedBookResponse,
 	ScrapingStatus,
@@ -27,6 +31,48 @@ import { catchError, map } from 'rxjs/operators';
 import { DownloadService } from './download.service';
 import { SensitiveContentService } from './sensitive-content.service';
 import { TagsService } from './tags.service';
+
+/** Smallest `limit` the REST lists accept. */
+const MIN_PAGE_SIZE = 5;
+const HOME_SHELF_SIZE = 7;
+const READ_STATES_LIMIT = 2000;
+const SYNOPSIS_MAX_LENGTH = 320;
+
+type HomeBookNode = Omit<
+	BookSummary,
+	'cover' | 'blurHash' | 'dominantColor' | 'description'
+> & {
+	description: string | null;
+	covers: {
+		url: string;
+		isMain: boolean;
+		metadata?: Pick<ImageMetadata, 'blurHash' | 'dominantColor'> | null;
+	}[];
+};
+
+interface HomeBooksResponse {
+	data: {
+		latestUpdated?: { data: HomeBookNode[] };
+		recentlyAdded?: { data: HomeBookNode[] };
+		continueReading?: { data: HomeBookNode[] };
+		readStates?: { chapters: { data: ChapterReadState[] } } | null;
+	} | null;
+}
+
+function toBookSummary({
+	covers,
+	description,
+	...book
+}: HomeBookNode): BookSummary {
+	const cover = covers.find((c) => c.isMain) ?? covers[0];
+	return {
+		...book,
+		description: (description ?? '').slice(0, SYNOPSIS_MAX_LENGTH),
+		cover: cover?.url ?? null,
+		blurHash: cover?.metadata?.blurHash,
+		dominantColor: cover?.metadata?.dominantColor,
+	};
+}
 
 @Injectable({
 	providedIn: 'root',
@@ -96,121 +142,110 @@ export class BookService {
 			);
 	}
 
-	getHomeBooksData(bookIds: string[]): Observable<{
-		latestUpdated: BookList[];
-		recentlyAdded: BookList[];
-		continueReading: BookList[];
-	}> {
+	/**
+	 * Fetches everything the home page needs in one GraphQL operation; the API
+	 * rejects operations with more than 5 root fields.
+	 *
+	 * The home hands the server's shelves to the browser by itself, already
+	 * trimmed, so caching the response too would only repeat them in the HTML.
+	 */
+	getHomeBooksData(request: HomeBooksRequest): Observable<HomeBooksData> {
 		const allowed = this.sensitiveContentService.getContentAllow();
-		const sensitiveContent =
-			allowed.length > 0 ? ['safe', ...allowed] : ['safe'];
-		const excludeTags = this.tagsService.excludedTagsSignal();
-
 		const baseFilter = {
-			limit: 12,
 			order: 'DESC',
-			sensitiveContent,
-			excludeTags,
+			sensitiveContent:
+				allowed.length > 0 ? ['safe', ...allowed] : ['safe'],
+			excludeTags: this.tagsService.excludedTagsSignal(),
 		};
-
-		const filterUpdated = { ...baseFilter, orderBy: 'UPDATED_AT' };
-		const filterAdded = { ...baseFilter, orderBy: 'CREATED_AT' };
-
-		const hasContinueReading = bookIds.length > 0;
-		const filterContinue = hasContinueReading
-			? { ...baseFilter, ids: bookIds }
-			: undefined;
+		const { includeShelves, continueReadingIds, readStatesOf } = request;
 
 		const query = `
-			query GetHomeBooks($filterUpdated: BookFilterInput, $filterAdded: BookFilterInput, $hasContinueReading: Boolean!, $filterContinue: BookFilterInput) {
-				latestUpdated: books(filter: $filterUpdated) {
-					data {
-						id title description cover tags { id name } scrapingStatus covers { url isMain metadata { blurHash dominantColor } }
-					}
+			query GetHomeBooks($includeShelves: Boolean!, $filterUpdated: BookFilterInput, $filterAdded: BookFilterInput, $hasContinueReading: Boolean!, $filterContinue: BookFilterInput, $hasReadStates: Boolean!, $readStatesOf: ID!, $readStatesLimit: Int) {
+				latestUpdated: books(filter: $filterUpdated) @include(if: $includeShelves) {
+					data { ...BookSummary }
 				}
-				recentlyAdded: books(filter: $filterAdded) {
-					data {
-						id title description cover tags { id name } scrapingStatus covers { url isMain metadata { blurHash dominantColor } }
-					}
+				recentlyAdded: books(filter: $filterAdded) @include(if: $includeShelves) {
+					data { ...BookSummary }
 				}
 				continueReading: books(filter: $filterContinue) @include(if: $hasContinueReading) {
-					data {
-						id title description cover tags { id name } scrapingStatus covers { url isMain metadata { blurHash dominantColor } }
+					data { ...BookSummary }
+				}
+				readStates: book(id: $readStatesOf) @include(if: $hasReadStates) {
+					chapters(filter: { languageCode: "all", limit: $readStatesLimit }) {
+						data { languageCode read }
 					}
 				}
+			}
+			fragment BookSummary on Book {
+				id title description originalLanguageCode totalChapters updatedAt
+				chaptersPerLanguage { language count }
+				covers { url isMain metadata { blurHash dominantColor } }
 			}
 		`;
 
 		return this.http
-			.post<{ data: Record<string, unknown> }>('graphql', {
-				query,
-				variables: {
-					filterUpdated,
-					filterAdded,
-					hasContinueReading,
-					filterContinue,
+			.post<HomeBooksResponse>(
+				'graphql',
+				{
+					query,
+					variables: {
+						includeShelves,
+						filterUpdated: {
+							...baseFilter,
+							limit: HOME_SHELF_SIZE,
+							orderBy: 'UPDATED_AT',
+						},
+						filterAdded: {
+							...baseFilter,
+							limit: HOME_SHELF_SIZE,
+							orderBy: 'CREATED_AT',
+						},
+						hasContinueReading: continueReadingIds.length > 0,
+						filterContinue: {
+							...baseFilter,
+							limit: Math.max(continueReadingIds.length, 1),
+							ids: continueReadingIds,
+						},
+						hasReadStates: !!readStatesOf,
+						readStatesOf: readStatesOf ?? '',
+						readStatesLimit: READ_STATES_LIMIT,
+					},
 				},
-			})
+				{ transferCache: false },
+			)
 			.pipe(
-				map((response) => {
-					const data = response.data;
-					const mapBookList = (
-						b: Record<string, unknown>,
-					): BookList => {
-						const book = { ...b } as Partial<BookList> & {
-							covers?: {
-								isMain: boolean;
-								url: string;
-								metadata?: ImageMetadata;
-							}[];
-						};
-						if (book.covers && book.covers.length > 0) {
-							const mainCover =
-								book.covers.find((c) => c.isMain) ||
-								book.covers[0];
-							book.cover = mainCover.url;
-							if (mainCover.metadata) {
-								book.blurHash = mainCover.metadata.blurHash;
-								book.dominantColor =
-									mainCover.metadata.dominantColor;
-							}
-						}
-						delete book.covers;
-						return book as BookList;
-					};
-
-					const latestUpdated =
-						(
-							data['latestUpdated'] as {
-								data?: Record<string, unknown>[];
-							}
-						)?.data?.map(mapBookList) || [];
-					const recentlyAdded =
-						(
-							data['recentlyAdded'] as {
-								data?: Record<string, unknown>[];
-							}
-						)?.data?.map(mapBookList) || [];
-					const continueReading =
-						(
-							data['continueReading'] as {
-								data?: Record<string, unknown>[];
-							}
-						)?.data?.map(mapBookList) || [];
+				map(({ data }) => {
+					if (!data) {
+						throw new Error('A API não retornou os livros da home');
+					}
+					const continueReading = (
+						data.continueReading?.data ?? []
+					).map(toBookSummary);
+					const readStates = data.readStates?.chapters.data ?? [];
 
 					return {
-						latestUpdated,
-						recentlyAdded,
-						continueReading,
+						shelves: includeShelves
+							? {
+									latestUpdated: (
+										data.latestUpdated?.data ?? []
+									).map(toBookSummary),
+									recentlyAdded: (
+										data.recentlyAdded?.data ?? []
+									).map(toBookSummary),
+								}
+							: null,
+						continueReading: continueReadingIds.flatMap(
+							(id) =>
+								continueReading.find(
+									(book) => book.id === id,
+								) ?? [],
+						),
+						// The API cuts the list without saying so.
+						readStates:
+							readStates.length < READ_STATES_LIMIT
+								? readStates
+								: [],
 					};
-				}),
-				catchError((err) => {
-					console.warn('Online home fetch failed', err);
-					return of({
-						latestUpdated: [],
-						recentlyAdded: [],
-						continueReading: [],
-					});
 				}),
 			);
 	}
@@ -290,117 +325,29 @@ export class BookService {
 					});
 					return books;
 				}),
-				catchError((err) => {
-					if (!isPlatformBrowser(this.platformId)) {
-						return of({
-							data: [],
-							page: 1,
-							lastPage: 0,
-							total: 0,
-						} as PaginatedBookResponse);
-					}
-					console.warn(
-						'GraphQL fetch failed, falling back to REST/Offline',
-						err,
-					);
-					return this.getBooks({
-						page: filter.page,
-						limit: filter.limit,
-						search: filter.search,
-					}).pipe(
-						map((res) => ({
-							data: res.data,
-							page: res.metadata.page,
-							lastPage: res.metadata.lastPage,
-							total: res.metadata.total,
-						})),
-					);
-				}),
 			);
 	}
 
-	getBooksBatchGraphQL(bookIds: string[]): Observable<BookBasic[]> {
-		if (!bookIds || bookIds.length === 0) return of([]);
-
-		const aliases = bookIds
-			.map((id, index) => {
-				return `book${index}: book(id: "${id}") {
-				id
-				title
-				covers {
-					url
-					isMain
-					metadata {
-						blurHash
-						dominantColor
-					}
-				}
-			}`;
-			})
-			.join('\n');
-
-		const query = `
-			query GetBatchBooks {
-				${aliases}
-			}
-		`;
+	/**
+	 * Uses the REST list because one GraphQL field per book goes over the limit
+	 * of 5 root fields, and GraphQL does not expose the sensitive content.
+	 * Books the user has no access to are left out.
+	 */
+	getBooksByIds(ids: string[]): Observable<BookBasic[]> {
+		if (ids.length === 0) return of([]);
 
 		return this.http
-			.post<{ data: Record<string, unknown> }>('graphql', { query })
+			.get<Paginated<BookBasic>>('books', {
+				params: { ids, limit: Math.max(ids.length, MIN_PAGE_SIZE) },
+			})
 			.pipe(
-				map((response) => {
-					const data = response.data;
-					const books: BookBasic[] = [];
-					for (const key in data) {
-						if (data[key]) {
-							const b = data[key];
-							let cover = '';
-							let blurHash = '';
-							let dominantColor = '';
-							const covers = (
-								b as {
-									covers?: {
-										isMain: boolean;
-										url: string;
-										metadata?: ImageMetadata;
-									}[];
-								}
-							).covers;
-							const mainCover =
-								covers?.find((c) => c.isMain) || covers?.[0];
-							if (mainCover) {
-								cover = mainCover.url;
-								if (mainCover.metadata) {
-									blurHash =
-										mainCover.metadata.blurHash || '';
-									dominantColor =
-										mainCover.metadata.dominantColor || '';
-								}
-							}
-							const bObj = b as Record<string, unknown>;
-							books.push({
-								id: bObj['id'] as string,
-								title: bObj['title'] as string,
-								cover: cover,
-								blurHash: blurHash,
-								dominantColor: dominantColor,
-								sensitiveContent: [],
-								description: '',
-								publication: 0,
-								scrapingStatus: ScrapingStatus.READY,
-								autoUpdate: false,
-								tags: [],
-								totalChapters: 0,
-								authors: [],
-							} as BookBasic);
-						}
-					}
-					return books;
-				}),
-				catchError((err) => {
-					console.error('Erro na batch query GraphQL', err);
-					return of([]);
-				}),
+				map(({ data }) =>
+					data.map((book) => ({
+						...book,
+						blurHash: book.coverMetadata?.blurHash,
+						dominantColor: book.coverMetadata?.dominantColor,
+					})),
+				),
 			);
 	}
 

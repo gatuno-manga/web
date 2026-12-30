@@ -1,7 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
+import { HeaderStateService } from '@core/services/browser/header-state.service';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { BookService } from '@features/books/services/book.service';
@@ -9,6 +11,7 @@ import { DownloadService } from '@features/books/services/download.service';
 import { ChapterService } from '@features/reading/services/chapter.service';
 import { ReadingProgressService } from '@features/reading/services/reading-progress.service';
 import { UnifiedReadingProgressService } from '@features/reading/services/unified-reading-progress.service';
+import { SettingsService } from '@features/user/services/settings.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, ReplaySubject } from 'rxjs';
 
@@ -88,7 +91,7 @@ describe('ChaptersComponent', () => {
 		);
 		const showSpy = spyOn(modalNotificationService, 'show');
 		spyOn(console, 'error');
-		spyOn<any>(component, 'resolveChapterData').and.resolveTo(null);
+		spyOn<any>(component, 'resolveChapterData').and.resolveTo(undefined);
 
 		await component.loadChapter('chapter-id');
 
@@ -141,7 +144,7 @@ describe('ChaptersComponent', () => {
 		spyOn(modalNotificationService, 'show');
 		const errorSpy = spyOn(console, 'error');
 		spyOn(downloadService, 'isChapterDownloaded').and.resolveTo(true);
-		spyOn<any>(component, 'resolveChapterData').and.resolveTo(null);
+		spyOn<any>(component, 'resolveChapterData').and.resolveTo(undefined);
 
 		await component.loadChapter('chapter-id');
 
@@ -269,6 +272,138 @@ describe('ChaptersComponent', () => {
 		expect(newComponent.bookBlurHash()).toBe('test-hash');
 	});
 
+	describe('restoring the saved position', () => {
+		const openChapterSavedAt = async (
+			pageIndex: number,
+			chapter: { contentType: string; pages: unknown[] },
+		) => {
+			spyOn(
+				TestBed.inject(UnifiedReadingProgressService),
+				'getProgress',
+			).and.resolveTo({ pageIndex } as any);
+			spyOn<any>(component, 'resolveChapterData').and.resolveTo({
+				id: 'ch-1',
+				bookId: 'book-1',
+				bookTitle: 'Test Book',
+				index: 1,
+				totalChapters: 10,
+				...chapter,
+			});
+			await component.loadChapter('ch-1');
+		};
+		const pages = Array.from({ length: 10 }, (_, i) => ({
+			index: String(i),
+			path: `/p/${i}.jpg`,
+		}));
+
+		const useReader = (name: string, textContent = 'texto') => {
+			const reader = {
+				scrollToPage: jasmine.createSpy('scrollToPage'),
+				contentRef: () => ({ nativeElement: { textContent } }),
+			};
+			Object.defineProperty(component, name, {
+				value: reader,
+				configurable: true,
+				writable: true,
+			});
+			return reader.scrollToPage;
+		};
+		const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+		for (const { contentType, reader } of [
+			{ contentType: 'text', reader: 'textReader' },
+			{ contentType: 'document', reader: 'documentReader' },
+		]) {
+			it(`should return to the saved position of a ${contentType} chapter, which has no pages`, async () => {
+				const scrollSpy = useReader(reader);
+				await openChapterSavedAt(4, { contentType, pages: [] });
+				await settle(250);
+				expect(scrollSpy).toHaveBeenCalledOnceWith(4);
+			});
+		}
+
+		it('should wait for a reader that takes longer to load', async () => {
+			await openChapterSavedAt(4, { contentType: 'text', pages: [] });
+			await settle(250);
+			const scrollSpy = useReader('textReader');
+			await settle(250);
+			expect(scrollSpy).toHaveBeenCalledOnceWith(4);
+		});
+
+		it('should wait for the text to be rendered, because an empty reader cannot scroll', async () => {
+			const emptyScrollSpy = useReader('textReader', ' ');
+			await openChapterSavedAt(4, { contentType: 'text', pages: [] });
+			await settle(250);
+			expect(emptyScrollSpy).not.toHaveBeenCalled();
+
+			const scrollSpy = useReader('textReader');
+			await settle(250);
+			expect(scrollSpy).toHaveBeenCalledOnceWith(4);
+		});
+
+		it('should stop waiting for a chapter whose text never shows up', async () => {
+			(component as any).READER_WAIT_LIMIT_MS = 400;
+			useReader('textReader', '');
+			await openChapterSavedAt(4, { contentType: 'text', pages: [] });
+			await settle(700);
+
+			const scrollSpy = useReader('textReader');
+			await settle(300);
+			expect(scrollSpy).not.toHaveBeenCalled();
+		});
+
+		it('should not give a text chapter a position measured in a tenth of the text', async () => {
+			await openChapterSavedAt(4, { contentType: 'text', pages: [] });
+			expect(component.savedPageIndex()).toBe(0);
+		});
+
+		it('should not move a chapter opened while the previous position was loading', async () => {
+			const scrollSpy = useReader('imageReader');
+			await openChapterSavedAt(4, { contentType: 'image', pages });
+			(component as any).currentLoadRequestId += 1;
+			await settle(250);
+			expect(scrollSpy).not.toHaveBeenCalled();
+		});
+
+		it('should start over an image chapter that was read to the last page', async () => {
+			await openChapterSavedAt(9, { contentType: 'image', pages });
+			expect(component.savedPageIndex()).toBe(0);
+		});
+	});
+
+	describe('double click on the pages', () => {
+		const doubleClick = (contentType: string, selection: string) => {
+			component.chapter.set({ contentType } as any);
+			spyOn(window, 'getSelection').and.returnValue({
+				toString: () => selection,
+			} as Selection);
+			const nextPageSpy = spyOn(component, 'nextPage').and.resolveTo();
+			component.onPagesDoubleClick({
+				currentTarget: {
+					getBoundingClientRect: () => ({ top: 0, height: 100 }),
+				},
+				clientY: 80,
+			} as unknown as MouseEvent);
+			return nextPageSpy;
+		};
+
+		for (const contentType of ['text', 'document']) {
+			it(`should select the word instead of leaving a ${contentType} chapter`, () => {
+				expect(
+					doubleClick(contentType, 'palavra'),
+				).not.toHaveBeenCalled();
+			});
+		}
+
+		it('should advance on an image even when the browser selects text around it', () => {
+			expect(doubleClick('image', '1')).toHaveBeenCalledTimes(1);
+		});
+
+		it('should advance on an empty area of a text chapter', () => {
+			expect(doubleClick('text', '')).toHaveBeenCalledTimes(1);
+		});
+	});
+
 	describe('explicit chapter read marking', () => {
 		const mockChapter = {
 			id: 'ch-1',
@@ -379,6 +514,26 @@ describe('ChaptersComponent', () => {
 
 			expect(markSpy).toHaveBeenCalledTimes(1);
 			expect(markSpy).toHaveBeenCalledWith('ch-text');
+		});
+
+		it('should not discard progress still waiting to be sent when completing a chapter', async () => {
+			const readingProgressService = TestBed.inject(
+				UnifiedReadingProgressService,
+			);
+			const cancelSpy = spyOn(
+				readingProgressService,
+				'cancelPendingSync',
+			);
+			spyOn(readingProgressService, 'markChapterRead').and.resolveTo();
+			spyOn(
+				readingProgressService,
+				'saveProgressImmediate',
+			).and.resolveTo();
+			component.chapter.set(mockChapter);
+
+			await (component as any).markChapterAsCompleted();
+
+			expect(cancelSpy).not.toHaveBeenCalled();
 		});
 
 		it('should not mark chapter read for guest / anonymous users', async () => {
@@ -539,6 +694,231 @@ describe('ChaptersComponent', () => {
 
 			expect(markSpy).toHaveBeenCalledTimes(1);
 			expect(markSpy).toHaveBeenCalledWith('ch-offline');
+		});
+	});
+
+	describe('reader screen', () => {
+		const settle = async () => {
+			await fixture.whenStable();
+			fixture.detectChanges();
+		};
+
+		const open = async (overrides: Record<string, unknown> = {}) => {
+			spyOn(
+				TestBed.inject(UnifiedReadingProgressService),
+				'getProgress',
+			).and.resolveTo(undefined);
+			spyOn<any>(component, 'resolveChapterData').and.resolveTo({
+				id: 'c2',
+				title: 'A cidade sob a neve',
+				index: 2,
+				bookId: 'b1',
+				bookTitle: 'A Lâmina do Inverno',
+				previous: 'c1',
+				next: 'c3',
+				totalChapters: 97,
+				languageCode: 'pt-BR',
+				contentType: 'text',
+				contentFormat: 'markdown',
+				content: 'palavra '.repeat(1000),
+				pages: [],
+				...overrides,
+			});
+			await component.loadChapter('c2');
+			await settle();
+		};
+
+		const host = (): HTMLElement => fixture.nativeElement;
+		const text = (selector: string) =>
+			host().querySelector(selector)?.textContent?.replace(/\s+/g, ' ');
+		const press = (key: string, init: KeyboardEventInit = {}) => {
+			const event = new KeyboardEvent('keydown', {
+				key,
+				bubbles: true,
+				cancelable: true,
+				...init,
+			});
+			document.body.dispatchEvent(event);
+			fixture.detectChanges();
+			return event;
+		};
+		const settings = () => TestBed.inject(SettingsService);
+
+		afterEach(() => settings().resetSettings());
+
+		it('should take the place of the site header only while it is open', () => {
+			const headerState = TestBed.inject(HeaderStateService);
+			expect(headerState.isHiddenSignal()).toBeTrue();
+			fixture.destroy();
+			expect(headerState.isHiddenSignal()).toBeFalse();
+		});
+
+		it('should follow the page in view, going back included', async () => {
+			await open({
+				contentType: 'image',
+				pages: Array.from({ length: 19 }, (_, i) => ({
+					index: i,
+					path: `p${i}.jpg`,
+				})),
+			});
+			component.onImageProgress({ pageIndex: 11, totalPages: 19 });
+			fixture.detectChanges();
+			expect(text('.where')).toContain('Página 12 de 19');
+
+			component.onImageProgress({ pageIndex: 4, totalPages: 19 });
+			fixture.detectChanges();
+			expect(text('.where')).toContain('Página 5 de 19');
+		});
+
+		it('should tell how much of a text is read and how long is left', async () => {
+			await open();
+			component.onTextProgress({
+				pageIndex: 1,
+				totalPages: 4,
+				scrollPercentage: 40,
+			});
+			fixture.detectChanges();
+			expect(text('.where')).toContain('40%');
+			expect(text('.where')).toContain('3 min restantes');
+		});
+
+		it('should change chapters with the arrow keys, but not while typing', async () => {
+			await open();
+			const next = spyOn(component, 'nextPage').and.resolveTo();
+			const previous = spyOn(component, 'previousPage').and.resolveTo();
+
+			expect(press('ArrowRight').defaultPrevented).toBeTrue();
+			press('ArrowLeft');
+			expect(next).toHaveBeenCalledTimes(1);
+			expect(previous).toHaveBeenCalledTimes(1);
+
+			const field = document.createElement('textarea');
+			host().appendChild(field);
+			field.dispatchEvent(
+				new KeyboardEvent('keydown', {
+					key: 'ArrowRight',
+					bubbles: true,
+				}),
+			);
+			component.listOpen.set(true);
+			press('ArrowRight');
+			expect(next).toHaveBeenCalledTimes(1);
+		});
+
+		it('should change the font size only in text chapters', async () => {
+			await open();
+			const size = settings().getSettings().fontSize ?? 0;
+			press('=', { ctrlKey: true });
+			expect(settings().getSettings().fontSize).toBe(size + 1);
+
+			component.chapter.update(
+				(c) => c && { ...c, contentType: 'image' },
+			);
+			const browserZoom = press('=', { ctrlKey: true });
+			expect(browserZoom.defaultPrevented).toBeFalse();
+			expect(settings().getSettings().fontSize).toBe(size + 1);
+		});
+
+		it('should turn the dyslexia mode on and back off with Alt + D', async () => {
+			await open();
+			const before = settings().getSettings();
+			press('d', { altKey: true, code: 'KeyD' });
+			expect(settings().getSettings().dyslexiaMode).toBeTrue();
+			expect(
+				host().querySelector('[data-reading-theme="cream"]'),
+			).toBeTruthy();
+
+			press('d', { altKey: true, code: 'KeyD' });
+			expect(settings().getSettings().fontFamily).toBe(before.fontFamily);
+			expect(host().querySelector('[data-reading-theme]')).toBeNull();
+		});
+
+		it('should keep reading themes away from images, and image filters away from text', async () => {
+			settings().updateSettings({
+				readingTheme: 'sepia',
+				grayScale: true,
+			});
+			await open();
+			expect(
+				host().querySelector('[data-reading-theme="sepia"]'),
+			).toBeTruthy();
+			expect(component.filterStyle()).not.toContain('grayscale');
+
+			component.chapter.update(
+				(c) => c && { ...c, contentType: 'image' },
+			);
+			fixture.detectChanges();
+			expect(host().querySelector('[data-reading-theme]')).toBeNull();
+			expect(component.filterStyle()).toContain('grayscale');
+		});
+
+		it('should toggle the bars with a click on the page, but not on a link', async () => {
+			await open();
+			const click = (target: Element, clientY: number) => {
+				target.dispatchEvent(
+					new MouseEvent('click', { bubbles: true, clientY }),
+				);
+				fixture.detectChanges();
+			};
+			const pages = host().querySelector('.pages') as HTMLElement;
+			const middle = window.innerHeight / 2;
+			const link = document.createElement('a');
+			pages.appendChild(link);
+
+			click(link, middle);
+			click(pages, 5);
+			expect(host().querySelector('.bars-hidden')).toBeNull();
+			click(pages, middle);
+			expect(host().querySelector('.bars-hidden')).toBeTruthy();
+		});
+
+		it('should offer the next chapter at the end only when there is one', async () => {
+			await open();
+			expect(text('.chapter-end')).toContain('Fim do capítulo 2');
+			expect(text('.chapter-end')).toContain('Próximo capítulo');
+
+			component.chapter.update((c) => c && { ...c, next: undefined });
+			fixture.detectChanges();
+			expect(text('.chapter-end')).not.toContain('Próximo capítulo');
+		});
+
+		it('should say that the chapter is read only to who has an account', async () => {
+			const token = TestBed.inject(UserTokenService);
+			const signedIn = signal(false);
+			Object.defineProperty(token, 'hasValidAccessTokenSignal', {
+				value: signedIn,
+			});
+			spyOn(
+				TestBed.inject(UnifiedReadingProgressService),
+				'markChapterRead',
+			).and.resolveTo();
+			const readToTheEnd = async () => {
+				await (component as any).markCurrentChapterAsRead();
+				fixture.detectChanges();
+			};
+
+			await open();
+			await readToTheEnd();
+			expect(host().querySelector('.read-mark')).toBeNull();
+
+			signedIn.set(true);
+			(component as any).hasMarkedCurrentChapterRead = false;
+			await readToTheEnd();
+			expect(text('.read-mark')).toContain('Marcado como lido');
+		});
+
+		it('should zoom a PDF within its limits', async () => {
+			await open({
+				contentType: 'document',
+				documentFormat: 'pdf',
+				documentPath: '',
+			});
+			component.changeZoom(25);
+			expect(component.pdfZoom()).toBe(125);
+			component.changeZoom(500);
+			expect(component.pdfZoom()).toBe(150);
+			component.changeZoom(-500);
+			expect(component.pdfZoom()).toBe(50);
 		});
 	});
 });

@@ -1,0 +1,20 @@
+<div class="outside" (click)="closed.emit()"></div>
+<div
+	class="dialog"
+	role="dialog"
+	aria-labelledby="reader-settings-title"
+	cdkTrapFocus
+	cdkTrapFocusAutoCapture
+>
+	<header (touchstart)="onTouchStart($event)" (touchend)="onTouchEnd($event)">
+		<h2 id="reader-settings-title">Ajustes de leitura</h2>
+		<app-icon-button
+			name="close"
+			size="20px"
+			shape="square"
+			aria-label="Fechar ajustes"
+			(click)="closed.emit()"
+		/>
+	</header>
+	<app-reader-settings-form layout="panel" [contentType]="contentType()" />
+</div>

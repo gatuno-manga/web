@@ -1,205 +1,301 @@
-@if (chapter(); as currentChapter) {
-	<div id="header" class="header">
-		<div class="title">
-			<h1>Capítulo {{ currentChapter.index | chapterIndex }}</h1>
-			@if (currentChapter.title) {
-				<h2>{{ currentChapter.title }}</h2>
-			}
-		</div>
-		<div class="controls">
-			@if (currentChapter.previous) {
-				<app-button class="arrow" radio="square" rounded="medium" (click)="previousPage()" aria-label="Capítulo anterior">
-					<app-icons name="arrow-left" size="32" />
-				</app-button>
-			}
-			<a class="index" (click)="backPage()" aria-label="Ir para a página do livro">
-				{{ currentChapter.index | chapterIndex }}/{{
-					currentChapter.totalChapters | number: '1.0-0' : 'pt-BR'
-				}}
-			</a>
-			@if (currentChapter.next) {
-				<app-button class="arrow" radio="square" rounded="medium" (click)="nextPage()" aria-label="Próximo capítulo">
-					<app-icons name="arrow-right" size="32" />
-				</app-button>
-			}
-			<app-button class="settings-btn" radio="square" rounded="medium" (click)="openSettings()" aria-label="Configurações">
-				<app-icons name="settings" size="24" />
-			</app-button>
-		</div>
-	</div>
+<div
+	class="reader"
+	[attr.data-reading-theme]="readingTheme()"
+	[class.bars-hidden]="!barsVisible()"
+	[class.progress-on-top]="settings().progressBarPosition === 'top'"
+	[class.zoomed]="pdfZoom() > 100"
+	[class.reduce-motion]="settings().reduceMotion"
+>
+	<header class="bar" (focusin)="barsVisible.set(true)">
+		<app-icon-button
+			name="arrow-left"
+			size="20px"
+			shape="square"
+			aria-label="Voltar ao livro"
+			(click)="backPage()"
+		/>
 
-	<div
-		class="pages"
-		[class.aside-left]="settings().asidePosition === 'left'"
-		[class.aside-right]="settings().asidePosition === 'right'"
-		(dblclick)="onPagesDoubleClick($event)"
-		(mouseup)="onTextSelection()"
-		(touchend)="onTextSelection()"
-	>
-		<!-- Progress bar for all content types -->
+		@if (chapter(); as currentChapter) {
+			@let chapterTitle =
+				'Capítulo ' +
+				(currentChapter.index | chapterIndex) +
+				(currentChapter.title ? ' · ' + currentChapter.title : '');
+			<div class="titles">
+				<p class="book-title">{{ currentChapter.bookTitle }}</p>
+				@if (isTextReader()) {
+					<p class="chapter-title">{{ chapterTitle }}</p>
+				} @else {
+					<h1 class="chapter-title">{{ chapterTitle }}</h1>
+				}
+			</div>
+
+			<nav class="chapter-nav" aria-label="Capítulos">
+				<app-icon-button
+					name="arrow-left"
+					size="20px"
+					shape="square"
+					aria-label="Capítulo anterior"
+					[disabled]="!currentChapter.previous"
+					(click)="previousPage()"
+				/>
+				<button
+					type="button"
+					class="open-list"
+					aria-haspopup="dialog"
+					[attr.aria-expanded]="listOpen()"
+					(click)="listOpen.set(true)"
+				>
+					Capítulo {{ currentChapter.index | chapterIndex }}
+					@if (currentChapter.totalChapters) {
+						de {{ currentChapter.totalChapters | number: '1.0-0' : 'pt-BR' }}
+					}
+					<app-icons name="chevron-down" size="16" />
+				</button>
+				<app-icon-button
+					name="arrow-right"
+					size="20px"
+					shape="square"
+					aria-label="Próximo capítulo"
+					[disabled]="!currentChapter.next"
+					(click)="nextPage()"
+				/>
+			</nav>
+		}
+
+		<app-icon-button
+			class="open-settings"
+			name="settings"
+			size="20px"
+			shape="square"
+			aria-label="Ajustes de leitura"
+			[aria-expanded]="settingsOpen()"
+			(click)="openSettings()"
+		/>
+	</header>
+
+	@if (chapter(); as currentChapter) {
 		<div
-			class="reading-progress-bar"
-			[class.bottom]="settings().progressBarPosition === 'bottom'"
-			#progressBarRef
-			(mousedown)="startDrag($event)"
-			(touchstart)="startDrag($event)"
+			class="pages"
+			(click)="onPagesClick($event)"
+			(dblclick)="onPagesDoubleClick($event)"
+			(mouseup)="onTextSelection()"
+			(touchend)="onTextSelection()"
 		>
 			<div
-				class="reading-progress-fill"
-				[style.transform]="'scaleX(' + (readingProgress() / 100) + ')'"
-			></div>
-			@if (
-				currentChapter.contentType === 'image' ||
-				!currentChapter.contentType
-			) {
-				@for (page of currentChapter.pages; track $index) {
-					<span>{{ $index + 1 }}</span>
+				class="chapter-content"
+				[class.is-blurred]="isBlurred()"
+				[class.is-image]="isImageReader()"
+				[class.fills-screen]="
+					currentChapter.contentType !== 'document' || isPdf()
+				"
+				[style.filter]="filterStyle()"
+			>
+				<!-- Content switching based on type -->
+				@switch (currentChapter.contentType) {
+					@case ('text') {
+						@defer (on immediate) {
+							<app-text-reader
+								[content]="currentChapter.content || ''"
+								[format]="currentChapter.contentFormat || 'markdown'"
+								[title]="currentChapter.title"
+								[chapterLabel]="
+									'Capítulo ' + (currentChapter.index | chapterIndex)
+								"
+								[languageCode]="currentChapter.languageCode"
+								(progressChange)="onTextProgress($event)"
+								(dyslexiaModeOff)="toggleDyslexiaMode()"
+							/>
+						}
+					}
+					@case ('document') {
+						@defer (on immediate) {
+							<app-document-reader
+								[src]="currentChapter.documentPath || ''"
+								[format]="currentChapter.documentFormat || 'pdf'"
+								[initialPage]="savedPageIndex() + 1"
+								[showPageNumbers]="settings().showPageNumbers"
+								[zoom]="pdfZoom()"
+								(pageChange)="onDocumentProgress($event)"
+							/>
+						}
+					}
+					@default {
+						@defer (on immediate) {
+							<app-image-reader
+								[pages]="currentChapter.pages"
+								[showPageNumbers]="settings().showPageNumbers"
+								[bookBlurHash]="bookBlurHash()"
+								[bookDominantColor]="bookDominantColor()"
+								[bookMetadata]="bookMetadata()"
+								[isBlurred]="privacyService.isBlurred()"
+								(progressChange)="onImageProgress($event)"
+								(contextMenu)="
+									onContextMenu($event.event, $event.page, $event.index)
+								"
+							/>
+						}
+					}
 				}
+			</div>
+
+			<div class="next-chapter-zone" (touchend)="onZoneTouch($event)"></div>
+		</div>
+
+		<div class="after-chapter">
+			<section class="chapter-end" aria-labelledby="chapter-end-title">
+				<h2 id="chapter-end-title">
+					Fim do capítulo {{ currentChapter.index | chapterIndex }}
+				</h2>
+				@if (chapterRead()) {
+					<p class="read-mark">
+						<app-icons name="eye" size="16" />
+						Marcado como lido
+					</p>
+				}
+				<div class="actions">
+					@if (currentChapter.next) {
+						<button type="button" class="action primary" (click)="nextPage()">
+							Próximo capítulo
+							<app-icons name="arrow-right" size="20" />
+						</button>
+					}
+					<button type="button" class="action" (click)="backPage()">
+						Voltar ao livro
+					</button>
+				</div>
+			</section>
+
+			@defer (on viewport) {
+				<app-chapter-comments [chapterId]="currentChapter.id" />
+			} @placeholder {
+				<div style="min-height: 200px"></div>
 			}
 		</div>
 
-		<div
-			class="chapter-content"
-			[class.is-blurred]="isBlurred()"
-			[class.is-image]="isImageReader()"
-			[style.filter]="filterStyle()"
-		>
-			<!-- Content switching based on type -->
-			@switch (currentChapter.contentType) {
-				@case ('text') {
-					@defer (on immediate) {
-						<app-text-reader
-							[content]="currentChapter.content || ''"
-							[format]="currentChapter.contentFormat || 'markdown'"
-							[initialScrollPercentage]="
-								savedPageIndex() > 0 ? (savedPageIndex() / 10) * 100 : 0
-							"
-							(progressChange)="onTextProgress($event)"
+		@if (hasProgress()) {
+			<div class="position" (focusin)="barsVisible.set(true)">
+				@if (isPdf()) {
+					<div class="document-tools">
+						<app-icon-button
+							name="minus"
+							size="20px"
+							shape="square"
+							aria-label="Diminuir zoom"
+							[disabled]="pdfZoom() <= minPdfZoom"
+							(click)="changeZoom(-25)"
 						/>
-					}
-				}
-				@case ('document') {
-					@defer (on immediate) {
-						<app-document-reader
-							[src]="currentChapter.documentPath || ''"
-							[format]="currentChapter.documentFormat || 'pdf'"
-							[initialPage]="savedPageIndex() + 1"
-							(pageChange)="onDocumentProgress($event)"
+						<span aria-live="polite">{{ pdfZoom() }}%</span>
+						<app-icon-button
+							name="plus"
+							size="20px"
+							shape="square"
+							aria-label="Aumentar zoom"
+							[disabled]="pdfZoom() >= maxPdfZoom"
+							(click)="changeZoom(25)"
 						/>
-					}
-				}
-				@default {
-					@defer (on immediate) {
-						<app-image-reader
-							[pages]="currentChapter.pages"
-							[showPageNumbers]="settings().showPageNumbers"
-							[bookBlurHash]="bookBlurHash()"
-							[bookDominantColor]="bookDominantColor()"
-							[bookMetadata]="bookMetadata()"
-							[isBlurred]="privacyService.isBlurred()"
-							(progressChange)="onImageProgress($event)"
-							(contextMenu)="
-								onContextMenu($event.event, $event.page, $event.index)
-							"
+						<app-icon-button
+							class="download"
+							name="download"
+							size="20px"
+							shape="square"
+							aria-label="Baixar PDF"
+							(click)="documentReader?.downloadPdf()"
 						/>
-					}
+					</div>
 				}
+				<div class="where">
+					<p>
+						@if (isTextReader()) {
+							{{ positionLabel() }}
+							@if (minutesLeft() > 0) {
+								<small>
+									<span class="about">cerca de</span>
+									{{ minutesLeft() }} min restantes
+								</small>
+							}
+						} @else {
+							Página {{ positionLabel() }}
+						}
+					</p>
+					<app-icon-button
+						name="arrow-up"
+						size="20px"
+						shape="square"
+						aria-label="Voltar ao topo"
+						(click)="scrollToTop()"
+					/>
+				</div>
+			</div>
 
-			}
-		</div>
-
-
-		<div class="next-chapter-zone" (touchend)="onZoneTouch($event)"></div>
-	</div>
-
-	<div
-		class="btn-top"
-		[ngClass]="{
-			show: showScrollToTopButton(),
-		}"
-		aria-label="Voltar ao topo"
-		(click)="scrollToTop()"
-	>
-		<app-icons name="arrow-up" size="42" />
-	</div>
-
-	<div class="footer">
-		@if (currentChapter.next) {
-			<a class="next" (click)="nextPage()">
-				Próximo capítulo
-				<app-icons name="arrow-right" size="42" />
-			</a>
-		} @else {
-			<a class="next" (click)="backPage()">Voltar à página inicial</a>
+			<div
+				class="progress"
+				#progressBarRef
+				role="progressbar"
+				aria-label="Progresso do capítulo"
+				aria-valuemin="0"
+				aria-valuemax="100"
+				[attr.aria-valuenow]="announcedProgress()"
+				[class.with-pages]="pageMarks()"
+				[style.--pages]="pageMarks()"
+				(mousedown)="startDrag($event)"
+				(touchstart)="startDrag($event)"
+			>
+				<div class="progress-track">
+					<div
+						class="progress-read"
+						[style.transform]="'scaleX(' + progress() / 100 + ')'"
+					></div>
+				</div>
+			</div>
+			<p class="visually-hidden" aria-live="polite">
+				@if (announcedProgress() > 0) {
+					{{ announcedProgress() }}% do capítulo
+				}
+			</p>
 		}
-	</div>
-
-	@defer (on viewport) {
-		<app-chapter-comments [chapterId]="currentChapter.id" />
-	} @placeholder {
-		<div style="min-height: 200px"></div>
+	} @else {
+		<div class="pages">
+			<div class="chapter-loading" [style.background-color]="bookDominantColor()">
+				@if (bookBlurHash(); as hash) {
+					<app-blurhash
+						[hash]="hash"
+						[width]="bookMetadata()?.width || 32"
+						[height]="bookMetadata()?.height || 32"
+					/>
+				} @else if (!bookDominantColor()) {
+					<div class="placeholder"></div>
+				}
+			</div>
+		</div>
 	}
-} @else {
-	<div
-		class="chapter-loading"
-		[style.background-color]="bookDominantColor()"
-	>
-		@if (bookBlurHash(); as hash) {
-			<app-blurhash
-				[hash]="hash"
-				[width]="bookMetadata()?.width || 32"
-				[height]="bookMetadata()?.height || 32"
-			/>
-		} @else if (!bookDominantColor()) {
-			<div class="placeholder"></div>
-		}
-	</div>
-}
+</div>
 
-<app-aside [topOffset]="0" [position]="settings().asidePosition">
-	<div class="title">
-		<h1 (click)="backPage()">
-			<app-icons name="book" size="22" />
-			{{ chapter()?.bookTitle || 'Livro' }}
-		</h1>
-		@if (chapter(); as currentChapter) {
-			<h1>
-				<app-icons name="file" size="22" />
-				{{
-					currentChapter.title ||
-						'Capítulo ' + (currentChapter.index | chapterIndex)
-				}}
-			</h1>
-		}
-	</div>
-	<div class="controls">
-		@if (chapter()?.previous; as prev) {
-			<a class="arrow" (click)="previousPage()" aria-label="Capítulo anterior">
-				<app-icons name="arrow-left" size="16" />
-			</a>
-		}
-		<a class="index" (click)="backPage()" aria-label="Voltar para o livro">
-			{{ $safeNavigationMigration(chapter()?.index) | chapterIndex }}/{{
-				chapter()?.totalChapters || 0
-			}}
-		</a>
-		@if (chapter()?.next; as next) {
-			<a class="arrow" (click)="nextPage()" aria-label="Próximo capítulo">
-				<app-icons name="arrow-right" size="16" />
-			</a>
-		}
-	</div>
-
-	@if (admin()) {
-		<div class="line"></div>
-		<div class="actions">
-			<app-button (click)="resetChapter()" variant="text">
-				Resetar capítulo
-			</app-button>
-			<app-button (click)="openOriginalLink()" variant="text">
-				Link original
-			</app-button>
-		</div>
+<app-aside
+	[bare]="true"
+	[topOffset]="0"
+	[position]="settings().asidePosition"
+	[(isOpen)]="listOpen"
+>
+	@if (listOpen() && chapter(); as currentChapter) {
+		<app-chapter-list
+			[bookId]="currentChapter.bookId"
+			[bookTitle]="currentChapter.bookTitle"
+			[totalChapters]="currentChapter.totalChapters"
+			[currentChapterId]="currentChapter.id"
+			[languageCode]="currentChapter.languageCode"
+			[position]="hasProgress() ? positionLabel() : ''"
+			[admin]="admin()"
+			[hasOriginalLink]="!!currentChapter.originalUrl"
+			(closed)="listOpen.set(false)"
+			(resetChapter)="confirmReset()"
+			(openOriginalLink)="openOriginalLink()"
+		/>
 	}
 </app-aside>
 
+@if (settingsOpen()) {
+	<app-reader-settings-panel
+		[contentType]="getContentType()"
+		(closed)="settingsOpen.set(false)"
+	/>
+}

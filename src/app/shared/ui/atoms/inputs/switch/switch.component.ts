@@ -2,6 +2,7 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	forwardRef,
+	input,
 	model,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
@@ -20,10 +21,15 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 	templateUrl: './switch.component.html',
 	styleUrl: './switch.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	// O nome acessível pertence ao <input> interno, não ao elemento host.
+	host: { '[attr.aria-label]': 'null' },
 })
 export class SwitchComponent implements ControlValueAccessor {
 	value = model<boolean>(false);
 	disabled = model<boolean>(false);
+
+	/** Nome acessível, para quando não há texto projetado */
+	ariaLabel = input<string | null>(null, { alias: 'aria-label' });
 
 	onChange: (value: boolean) => void = () => {};
 	onTouched: () => void = () => {};

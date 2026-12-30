@@ -1,164 +1,151 @@
-import { CommonModule } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import {
+	afterNextRender,
 	ChangeDetectionStrategy,
-	ChangeDetectorRef,
 	Component,
 	computed,
+	Injector,
 	inject,
 	input,
 	OnInit,
+	signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { NotificationService } from '@core/services/notification/notification.service';
+import { SettingsPageComponent } from '@features/user/components/settings-page/settings-page.component';
+import { SettingsRowComponent } from '@features/user/components/settings-row/settings-row.component';
+import { SettingsSectionComponent } from '@features/user/components/settings-section/settings-section.component';
 import { AccountSecurityService } from '@features/user/services/account-security.service';
-import { SearchService } from '@features/user/services/search.service';
+import { ActiveSession, PasskeySummary } from '@models/account-security.models';
 import {
-	ActiveSession,
-	AuditLogItem,
-	MfaSetupResponse,
-	MfaStatusResponse,
-	PasskeySummary,
-} from '@models/account-security.models';
-import {
+	browserSupportsWebAuthn,
 	PublicKeyCredentialCreationOptionsJSON,
 	startRegistration,
 } from '@simplewebauthn/browser';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
-import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
+import { MfaInputComponent } from '@ui/atoms/inputs/mfa-input/mfa-input.component';
 import { SwitchComponent } from '@ui/atoms/inputs/switch/switch.component';
 import { TextInputComponent } from '@ui/atoms/inputs/text-input/text-input.component';
 import { firstValueFrom } from 'rxjs';
+import { encode } from 'uqr';
+
+const drawQrCode = (text: string) => {
+	const { data, size } = encode(text, { border: 3 });
+	const path = data
+		.flatMap((row, y) =>
+			row.map((isDark, x) => (isDark ? `M${x} ${y}h1v1h-1z` : '')),
+		)
+		.join('');
+	return { size, path };
+};
 
 @Component({
 	selector: 'app-security',
 	standalone: true,
 	imports: [
-		CommonModule,
+		DatePipe,
 		FormsModule,
-		ButtonComponent,
-		TextInputComponent,
-		SwitchComponent,
 		IconsComponent,
+		MfaInputComponent,
+		NgTemplateOutlet,
+		SettingsPageComponent,
+		SettingsRowComponent,
+		SettingsSectionComponent,
+		SwitchComponent,
+		TextInputComponent,
 	],
 	templateUrl: './security.component.html',
 	styleUrl: './security.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SecurityComponent implements OnInit {
-	private readonly searchService = inject(SearchService);
+	private readonly securityService = inject(AccountSecurityService);
+	private readonly notificationService = inject(NotificationService);
+	private readonly injector = inject(Injector);
+
 	isListView = input<boolean>(false);
-	private globalSearchQuery = this.searchService.query;
 
-	showMfa = computed(() => {
-		const q = this.globalSearchQuery().toLowerCase();
-		return 'autenticação de dois fatores 2fa totp mfa'.includes(q);
-	});
+	/** null while loading */
+	readonly sessions = signal<ActiveSession[] | null>(null);
+	readonly passkeys = signal<PasskeySummary[] | null>(null);
+	readonly mfaEnabled = signal<boolean | null>(null);
 
-	showDevices = computed(() => {
-		const q = this.globalSearchQuery().toLowerCase();
-		return 'dispositivos conectados sessões'.includes(q);
-	});
+	readonly hasOtherSessions = computed(
+		() => this.sessions()?.some((session) => !session.isCurrent) ?? false,
+	);
 
-	showPasskeys = computed(() => {
-		const q = this.globalSearchQuery().toLowerCase();
-		return 'chaves de acessos passkeys'.includes(q);
-	});
+	readonly mfaSwitch = signal(false);
+	readonly mfaSetup = signal<{
+		secret: string;
+		qr: { size: number; path: string };
+	} | null>(null);
+	readonly isDisablingMfa = signal(false);
+	readonly backupCodes = signal<string[]>([]);
+	readonly mfaSetupCode = signal('');
+	readonly mfaDisableCode = signal('');
+	readonly mfaError = signal('');
+	readonly isMfaBusy = signal(false);
 
-	sessions: ActiveSession[] = [];
-	auditItems: AuditLogItem[] = [];
-	passkeys: PasskeySummary[] = [];
-	mfaStatus: MfaStatusResponse | null = null;
-	mfaSetup: MfaSetupResponse | null = null;
-	backupCodes: string[] = [];
-
-	mfaSetupCode = '';
-	mfaDisableCode = '';
-	passkeyName = '';
-	feedbackMessage = '';
-	errorMessage = '';
-	isLoading = false;
-	isDisablingMfa = false;
-
-	constructor(
-		private readonly securityService: AccountSecurityService,
-		private readonly cdr: ChangeDetectorRef,
-	) {}
+	readonly passkeyName = signal('');
+	readonly isCreatingPasskey = signal(false);
+	readonly canCreatePasskey = browserSupportsWebAuthn();
 
 	ngOnInit(): void {
-		this.loadAll();
+		this.loadSessions();
+		this.loadPasskeys();
+		this.loadMfaStatus();
 	}
 
-	private async loadAll(): Promise<void> {
-		await Promise.all([
-			this.loadSessions(),
-			this.loadAuditHistory(),
-			this.loadPasskeys(),
-			this.loadMfaStatus(),
-		]);
-	}
-
-	private setError(message: string): void {
-		this.errorMessage = message;
-		this.cdr.markForCheck();
-	}
-
-	private setFeedback(message: string): void {
-		this.feedbackMessage = message;
-		this.cdr.markForCheck();
-	}
-
-	private clearMessages(): void {
-		this.errorMessage = '';
-		this.feedbackMessage = '';
-		this.cdr.markForCheck();
+	describeSession(session: ActiveSession): string {
+		const method =
+			session.authMethod === 'passkey'
+				? 'entrou com chave de acesso'
+				: 'entrou com senha';
+		return session.ipAddress
+			? `IP ${session.ipAddress} · ${method}`
+			: method;
 	}
 
 	async loadSessions(): Promise<void> {
 		try {
-			this.sessions = await firstValueFrom(
-				this.securityService.getSessions(),
+			this.sessions.set(
+				await firstValueFrom(this.securityService.getSessions()),
 			);
-			this.cdr.markForCheck();
-		} catch (_error) {
-			this.setError('Falha ao carregar sessões ativas.');
-		}
-	}
-
-	async loadAuditHistory(): Promise<void> {
-		try {
-			const history = await firstValueFrom(
-				this.securityService.getAuditHistory(1, 20),
+		} catch {
+			this.sessions.update((sessions) => sessions ?? []);
+			this.notificationService.error(
+				'Não foi possível carregar os aparelhos conectados.',
 			);
-			this.auditItems = history.items ?? [];
-			this.cdr.markForCheck();
-		} catch (_error) {
-			this.setError('Falha ao carregar histórico de acessos.');
 		}
 	}
 
 	async loadPasskeys(): Promise<void> {
 		try {
-			this.passkeys = await firstValueFrom(
-				this.securityService.listPasskeys(),
+			this.passkeys.set(
+				await firstValueFrom(this.securityService.listPasskeys()),
 			);
-			this.cdr.markForCheck();
-		} catch (_error) {
-			this.setError('Falha ao carregar passkeys.');
+		} catch {
+			this.passkeys.update((passkeys) => passkeys ?? []);
+			this.notificationService.error(
+				'Não foi possível carregar as chaves de acesso.',
+			);
 		}
 	}
 
 	async loadMfaStatus(): Promise<void> {
 		try {
-			this.mfaStatus = await firstValueFrom(
+			const { totpEnabled } = await firstValueFrom(
 				this.securityService.getMfaStatus(),
 			);
-			this.cdr.markForCheck();
-		} catch (_error) {
-			this.setError('Falha ao carregar status de MFA.');
+			this.setMfaEnabled(totpEnabled);
+		} catch {
+			this.mfaError.set(
+				'Não foi possível saber se a verificação em 2 etapas está ligada.',
+			);
 		}
 	}
 
 	async revokeSession(sessionId: string): Promise<void> {
-		this.clearMessages();
 		try {
 			await firstValueFrom(
 				this.securityService.revokeSession(
@@ -166,101 +153,112 @@ export class SecurityComponent implements OnInit {
 					'revogada pelo usuário',
 				),
 			);
-			this.setFeedback('Sessão encerrada com sucesso.');
+			this.notificationService.success('Sessão encerrada.');
 			await this.loadSessions();
-		} catch (_error) {
-			this.setError('Falha ao encerrar sessão.');
+		} catch {
+			this.notificationService.error(
+				'Não foi possível encerrar a sessão.',
+			);
 		}
 	}
 
 	async revokeOtherSessions(): Promise<void> {
-		this.clearMessages();
 		try {
 			const { revokedSessions } = await firstValueFrom(
 				this.securityService.revokeOtherSessions(),
 			);
-			this.setFeedback(
-				`Sessões encerradas com sucesso. Total revogado: ${revokedSessions}.`,
+			this.notificationService.success(
+				`Sessões encerradas: ${revokedSessions}.`,
 			);
 			await this.loadSessions();
-		} catch (_error) {
-			this.setError('Falha ao encerrar outras sessões.');
+		} catch {
+			this.notificationService.error(
+				'Não foi possível encerrar as outras sessões.',
+			);
 		}
 	}
 
-	toggleMfa(): void {
-		if (this.mfaStatus?.totpEnabled) {
-			this.isDisablingMfa = !this.isDisablingMfa;
+	/** The switch only opens the panel: it changes for good after the code is accepted. */
+	async onMfaSwitch(isOn: boolean): Promise<void> {
+		this.mfaSwitch.set(isOn);
+		afterNextRender(() => this.mfaSwitch.set(this.mfaEnabled() ?? false), {
+			injector: this.injector,
+		});
+
+		if (this.mfaEnabled()) {
+			const wasOpen = this.isDisablingMfa();
+			this.closeMfaPanel();
+			this.isDisablingMfa.set(!wasOpen);
+		} else if (this.mfaSetup()) {
+			this.closeMfaPanel();
 		} else {
-			this.beginTotpSetup();
+			await this.beginTotpSetup();
 		}
-		this.cdr.markForCheck();
 	}
 
-	async beginTotpSetup(): Promise<void> {
-		this.clearMessages();
-		try {
-			this.mfaSetup = await firstValueFrom(
+	private async beginTotpSetup(): Promise<void> {
+		await this.runMfaStep(async () => {
+			const { secret, otpauthUri } = await firstValueFrom(
 				this.securityService.beginTotpSetup(),
 			);
-			this.backupCodes = [];
-			this.setFeedback(
-				'Escaneie o QR/URI no app autenticador e confirme com o código.',
-			);
-		} catch (_error) {
-			this.setError('Falha ao iniciar configuração de MFA.');
-		}
+			this.mfaSetup.set({
+				secret: secret.match(/.{1,4}/g)?.join(' ') ?? secret,
+				qr: drawQrCode(otpauthUri),
+			});
+		}, 'Não foi possível começar. Tente de novo.');
 	}
 
 	async confirmTotpSetup(): Promise<void> {
-		if (!this.mfaSetupCode.trim()) {
-			this.setError('Informe o código do app autenticador.');
-			return;
-		}
+		const code = this.mfaSetupCode();
+		if (code.length < 6) return;
 
-		this.clearMessages();
-		try {
-			const result = await firstValueFrom(
-				this.securityService.verifyTotpSetup(this.mfaSetupCode.trim()),
+		await this.runMfaStep(async () => {
+			const { backupCodes } = await firstValueFrom(
+				this.securityService.verifyTotpSetup(code),
 			);
-			this.backupCodes = result.backupCodes ?? [];
-			this.mfaSetup = null;
-			this.mfaSetupCode = '';
-			this.setFeedback('MFA habilitado com sucesso.');
-			await this.loadMfaStatus();
-		} catch (_error) {
-			this.setError('Código MFA inválido para ativação.');
-		}
+			this.closeMfaPanel();
+			this.backupCodes.set(backupCodes ?? []);
+			this.setMfaEnabled(true);
+		}, 'O código não foi aceito. Confira no app e tente de novo.');
 	}
 
 	async confirmDisableTotp(): Promise<void> {
-		if (!this.mfaDisableCode.trim()) {
-			this.setError('Informe um código para desativar o MFA.');
-			return;
-		}
+		const code = this.mfaDisableCode().replace(/\s/g, '');
+		if (!code) return;
 
-		this.clearMessages();
-		try {
-			await firstValueFrom(
-				this.securityService.disableTotp(this.mfaDisableCode.trim()),
+		await this.runMfaStep(async () => {
+			await firstValueFrom(this.securityService.disableTotp(code));
+			this.closeMfaPanel();
+			this.setMfaEnabled(false);
+			this.notificationService.success(
+				'Verificação em 2 etapas desligada.',
 			);
-			this.mfaDisableCode = '';
-			this.backupCodes = [];
-			this.isDisablingMfa = false;
-			this.setFeedback('MFA desativado com sucesso.');
-			await this.loadMfaStatus();
-		} catch (_error) {
-			this.setError('Falha ao desativar MFA. Verifique o código.');
+		}, 'O código não foi aceito. Confira e tente de novo.');
+	}
+
+	closeMfaPanel(): void {
+		this.mfaSetup.set(null);
+		this.mfaSetupCode.set('');
+		this.mfaDisableCode.set('');
+		this.backupCodes.set([]);
+		this.isDisablingMfa.set(false);
+		this.mfaError.set('');
+	}
+
+	async copyBackupCodes(): Promise<void> {
+		try {
+			await navigator.clipboard.writeText(this.backupCodes().join('\n'));
+			this.notificationService.success('Códigos copiados.');
+		} catch {
+			this.notificationService.error(
+				'Não foi possível copiar. Anote os códigos.',
+			);
 		}
 	}
 
 	async registerPasskey(): Promise<void> {
-		if (this.isLoading) {
-			return;
-		}
-		this.clearMessages();
-		this.isLoading = true;
-		this.cdr.markForCheck();
+		if (this.isCreatingPasskey()) return;
+		this.isCreatingPasskey.set(true);
 		try {
 			const options = await firstValueFrom(
 				this.securityService.beginPasskeyRegistration(),
@@ -275,29 +273,47 @@ export class SecurityComponent implements OnInit {
 						string,
 						object | string | number | boolean | null | undefined
 					>,
-					this.passkeyName.trim() || undefined,
+					this.passkeyName().trim() || undefined,
 				),
 			);
-			this.setFeedback('Passkey registrada com sucesso.');
-			this.passkeyName = '';
-			this.loadPasskeys();
-		} catch (error) {
-			console.error('Passkey registration failed', error);
-			this.setError('Falha ao registrar passkey.');
+			this.passkeyName.set('');
+			this.notificationService.success('Chave criada.');
+			await this.loadPasskeys();
+		} catch {
+			this.notificationService.error('Não foi possível criar a chave.');
 		} finally {
-			this.isLoading = false;
-			this.cdr.markForCheck();
+			this.isCreatingPasskey.set(false);
 		}
 	}
 
 	async removePasskey(passkeyId: string): Promise<void> {
-		this.clearMessages();
 		try {
 			await firstValueFrom(this.securityService.deletePasskey(passkeyId));
-			this.setFeedback('Passkey removida com sucesso.');
+			this.notificationService.success('Chave removida.');
 			await this.loadPasskeys();
-		} catch (_error) {
-			this.setError('Falha ao remover passkey.');
+		} catch {
+			this.notificationService.error('Não foi possível remover a chave.');
+		}
+	}
+
+	private setMfaEnabled(enabled: boolean): void {
+		this.mfaEnabled.set(enabled);
+		this.mfaSwitch.set(enabled);
+	}
+
+	private async runMfaStep(
+		step: () => Promise<void>,
+		errorMessage: string,
+	): Promise<void> {
+		this.mfaError.set('');
+		this.isMfaBusy.set(true);
+		try {
+			await step();
+		} catch {
+			// The error may carry the request with the code: it is not logged.
+			this.mfaError.set(errorMessage);
+		} finally {
+			this.isMfaBusy.set(false);
 		}
 	}
 }

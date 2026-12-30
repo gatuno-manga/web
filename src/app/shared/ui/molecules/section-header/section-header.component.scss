@@ -1,0 +1,43 @@
+@use 'mixins';
+
+:host {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+}
+
+.title {
+	flex: 1;
+	min-width: 0;
+	font-family: var(--font-display);
+	font-size: 24px;
+	font-weight: 600;
+	line-height: 32px;
+	color: var(--app-text-color);
+
+	@include mixins.mobile {
+		font-size: 20px;
+		font-weight: 500;
+		line-height: 28px;
+	}
+}
+
+.see-all {
+	flex-shrink: 0;
+	padding-block: 4px;
+	border-radius: 4px;
+	font-family: var(--font-ui);
+	font-size: 14px;
+	font-weight: 600;
+	line-height: 1.2;
+	color: var(--primary-color);
+
+	&:hover {
+		text-decoration: underline;
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--primary-color);
+		outline-offset: 2px;
+	}
+}

@@ -1,0 +1,66 @@
+// Reading themes repaint whatever uses the app tokens inside the element, so
+// the reader's own controls follow the page.
+@mixin _theme(
+	$background,
+	$text,
+	$soft,
+	$border,
+	$primary,
+	$accent,
+	$scheme: light
+) {
+	--app-background-color: #{$background};
+	--app-text-color: #{$text};
+	--app-text-color-secondary: #{$soft};
+	--app-text-color-muted: #{$soft};
+	--border-color: #{$border};
+	--hover-color: #{rgba($text, 0.08)};
+	--secondary-color: #{mix($text, $background, 8%)};
+	--primary-color: #{$primary};
+	--on-primary-color: #{$background};
+	--reading-accent: #{$accent};
+	--reading-highlight: #{rgba($accent, 0.12)};
+	color-scheme: $scheme;
+	background-color: var(--app-background-color);
+	color: var(--app-text-color);
+}
+
+@mixin reading-themes() {
+	--on-primary-color: var(--black);
+	--reading-accent: var(--primary-color);
+	--reading-highlight: rgb(from var(--primary-color) r g b / 0.12);
+
+	&[data-reading-theme='sepia'] {
+		@include _theme(
+			#f4ecd8,
+			#4a3a2c,
+			#6b5744,
+			rgba(#4a3a2c, 0.18),
+			#a04a00,
+			#8a4b12
+		);
+	}
+
+	&[data-reading-theme='cream'] {
+		@include _theme(
+			#faf4e1,
+			#1f2430,
+			#4a5060,
+			rgba(#1f2430, 0.16),
+			#b25200,
+			#1b5fad
+		);
+	}
+
+	&[data-reading-theme='high-contrast'] {
+		@include _theme(
+			#000000,
+			#ffffff,
+			#e6e6e6,
+			rgba(#ffffff, 0.6),
+			#ffd54a,
+			#ffd54a,
+			dark
+		);
+	}
+}

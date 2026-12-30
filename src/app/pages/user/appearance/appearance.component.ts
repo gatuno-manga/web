@@ -1,46 +1,51 @@
-import { CommonModule } from '@angular/common';
 import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
 	inject,
 	input,
+	OnDestroy,
 	OnInit,
 	signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { MetaDataService } from '@core/services/browser/meta-data.service';
 import { LocalStorageService } from '@core/services/storage/local-storage.service';
 import { LanguageService } from '@core/services/theme/language.service';
 import { AppTheme, ThemeService } from '@core/services/theme/theme.service';
-import { SearchService } from '@features/user/services/search.service';
+import { SettingsPageComponent } from '@features/user/components/settings-page/settings-page.component';
+import { SettingsRowComponent } from '@features/user/components/settings-row/settings-row.component';
+import { SettingsSectionComponent } from '@features/user/components/settings-section/settings-section.component';
 import { SettingsService } from '@features/user/services/settings.service';
 import {
 	BookListSettings,
 	DEFAULT_BOOK_LIST_SETTINGS,
 	ReaderSettings,
 } from '@models/settings.models';
+import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { SelectComponent } from '@ui/atoms/inputs/select/select.component';
-import { TextInputComponent } from '@ui/atoms/inputs/text-input/text-input.component';
 
 @Component({
 	selector: 'app-appearance',
 	standalone: true,
-	imports: [TextInputComponent, SelectComponent, FormsModule, CommonModule],
+	imports: [
+		FormsModule,
+		IconsComponent,
+		SelectComponent,
+		SettingsPageComponent,
+		SettingsRowComponent,
+		SettingsSectionComponent,
+	],
 	templateUrl: './appearance.component.html',
 	styleUrl: './appearance.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class AppearanceComponent implements OnInit {
-	private readonly metaService = inject(MetaDataService);
-	private readonly searchService = inject(SearchService);
+export class AppearanceComponent implements OnInit, OnDestroy {
 	private readonly localStorage = inject(LocalStorageService);
 	private readonly settingsService = inject(SettingsService);
 	public readonly themeService = inject(ThemeService);
 	public readonly languageService = inject(LanguageService);
 
 	isListView = input<boolean>(false);
-	private globalSearchQuery = this.searchService.query;
 
 	bookSettings = signal<BookListSettings>(DEFAULT_BOOK_LIST_SETTINGS);
 	readerSettings = signal<ReaderSettings>(this.settingsService.getSettings());
@@ -57,7 +62,7 @@ export class AppearanceComponent implements OnInit {
 	themes: { value: AppTheme; label: string }[] = [
 		{ value: 'light', label: 'Claro' },
 		{ value: 'dark', label: 'Escuro' },
-		{ value: 'true-dark', label: 'True Dark (OLED)' },
+		{ value: 'true-dark', label: 'Preto (OLED)' },
 		{ value: 'dracula', label: 'Dracula' },
 		{ value: 'slate', label: 'Slate' },
 	];
@@ -69,16 +74,12 @@ export class AppearanceComponent implements OnInit {
 		})),
 	);
 
-	showPage = computed(() => {
-		const q = this.globalSearchQuery().toLowerCase();
-		return 'aparência visual tema cores layout livros listagem idioma linguagem'.includes(
-			q,
-		);
-	});
-
-	constructor() {
-		this.setMetaData();
-	}
+	readonly listModeOptions = [
+		{ value: 'pagination', label: 'Páginas' },
+		{ value: 'infinite-scroll', label: 'Rolagem contínua' },
+	];
+	readonly limitRange = { min: 1, max: 100 };
+	private repeatTimer?: ReturnType<typeof setTimeout>;
 
 	ngOnInit() {
 		const saved =
@@ -87,6 +88,10 @@ export class AppearanceComponent implements OnInit {
 			this.bookSettings.set(saved);
 		}
 		this.refreshReaderSettings();
+	}
+
+	ngOnDestroy() {
+		this.stopRepeating();
 	}
 
 	private refreshReaderSettings() {
@@ -125,38 +130,36 @@ export class AppearanceComponent implements OnInit {
 		}
 	}
 
-	onThemeChangeFromSelect(value: string) {
-		this.themeService.setTheme(value as AppTheme);
+	onThemeChange(value: AppTheme) {
+		this.themeService.setTheme(value);
 	}
 
-	onLanguageChange(value: string) {
-		this.languageService.setLanguage(value);
-	}
-
-	onModeChange(event: Event) {
-		const select = event.target as HTMLSelectElement;
+	onModeChange(value: string) {
 		this.updateBookSettings({
-			listMode: select.value as 'pagination' | 'infinite-scroll',
+			listMode: value as BookListSettings['listMode'],
 		});
 	}
 
-	onModeChangeFromSelect(value: string) {
+	changeLimit(step: number) {
+		const { min, max } = this.limitRange;
+		const limit = this.bookSettings().limit + step;
 		this.updateBookSettings({
-			listMode: value as 'pagination' | 'infinite-scroll',
+			limit: Math.min(max, Math.max(min, limit)),
 		});
 	}
 
-	onLimitChange(event: Event) {
-		const input = event.target as HTMLInputElement;
-		this.updateBookSettings({ limit: Number.parseInt(input.value, 10) });
+	/** Holding the button walks through the range, as from 24 to 100 it is 76 clicks. */
+	startRepeating(step: number) {
+		const repeat = () => {
+			this.changeLimit(step);
+			this.repeatTimer = setTimeout(repeat, 80);
+		};
+		this.stopRepeating();
+		this.repeatTimer = setTimeout(repeat, 400);
 	}
 
-	onLimitChangeFromInput(event: Event) {
-		const input = event.target as HTMLInputElement;
-		const val = Number.parseInt(input.value, 10);
-		if (!Number.isNaN(val)) {
-			this.updateBookSettings({ limit: val });
-		}
+	stopRepeating() {
+		clearTimeout(this.repeatTimer);
 	}
 
 	private updateBookSettings(settings: Partial<BookListSettings>) {
@@ -164,13 +167,6 @@ export class AppearanceComponent implements OnInit {
 			const newValue = { ...curr, ...settings };
 			this.localStorage.set('book-list-settings', newValue);
 			return newValue;
-		});
-	}
-
-	setMetaData() {
-		this.metaService.setMetaData({
-			title: 'Aparência',
-			description: 'Mude como as coisas do seu aplicativo se parecem.',
 		});
 	}
 }

@@ -1,313 +1,248 @@
-import { CommonModule } from '@angular/common';
+import { isPlatformBrowser, NgTemplateOutlet } from '@angular/common';
 import {
 	ChangeDetectionStrategy,
 	Component,
+	computed,
 	inject,
 	input,
-	OnInit,
+	linkedSignal,
+	PLATFORM_ID,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { FullscreenService } from '@core/services/browser/fullscreen.service';
+import {
+	LEXEND_FONT,
+	toggledDyslexiaMode,
+} from '@features/reading/utils/dyslexia-mode';
+import {
+	MAX_FONT_SIZE,
+	MIN_FONT_SIZE,
+} from '@features/reading/utils/font-size';
 import { SettingsService } from '@features/user/services/settings.service';
-import { ReaderSettings } from '@models/settings.models';
+import { ReaderSettings, ReadingTheme } from '@models/settings.models';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
-import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
-import { SelectComponent } from '@ui/atoms/inputs/select/select.component';
+import {
+	SelectComponent,
+	SelectOption,
+} from '@ui/atoms/inputs/select/select.component';
 import { SwitchComponent } from '@ui/atoms/inputs/switch/switch.component';
 import { TextInputComponent } from '@ui/atoms/inputs/text-input/text-input.component';
+
+interface Stepper {
+	key:
+		| 'fontSize'
+		| 'lineHeight'
+		| 'letterSpacing'
+		| 'wordSpacing'
+		| 'idleTimeoutSeconds';
+	label: string;
+	step: number;
+	min: number;
+	max: number;
+	unit?: string;
+	description?: string;
+}
 
 @Component({
 	selector: 'app-reader-settings-form',
 	standalone: true,
 	imports: [
-		CommonModule,
 		FormsModule,
 		IconsComponent,
+		NgTemplateOutlet,
 		SelectComponent,
-		ButtonComponent,
 		SwitchComponent,
 		TextInputComponent,
 	],
 	templateUrl: './reader-settings-form.component.html',
 	styleUrls: ['./reader-settings-form.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { '[class.panel]': "layout() === 'panel'" },
 })
-export class ReaderSettingsFormComponent implements OnInit {
-	contentType = input<'image' | 'text' | 'document' | 'all'>('all');
-	showResetButton = input(true);
-	flatMode = input(false);
-
+export class ReaderSettingsFormComponent {
 	private settingsService = inject(SettingsService);
-	fullscreenService = inject(FullscreenService);
+	private platformId = inject(PLATFORM_ID);
+	protected fullscreenService = inject(FullscreenService);
 
-	settings: ReaderSettings = {
-		grayScale: false,
-		asidePosition: 'right',
-		progressBarPosition: 'top',
-		showPageNumbers: false,
-		brightness: 100,
-		contrast: 100,
-		invert: 0,
-		nightMode: false,
-		fontSize: 18,
-		fontFamily: 'sans-serif',
-		lineHeight: 1.8,
-		letterSpacing: 0,
-		textAlign: 'justify',
-		keepAwake: false,
-		privacyBlurOnHide: false,
-		privacyBlurOnIdle: false,
-		idleTimeoutSeconds: 60,
-	};
+	contentType = input<'image' | 'text' | 'document' | 'all'>('all');
+	/** `panel` beside the chapter, `page` in the user settings. */
+	layout = input<'panel' | 'page'>('page');
+	showResetButton = input(true);
 
-	viewFilter:
-		| 'all'
-		| 'pages'
-		| 'filters'
-		| 'appearance'
-		| 'text'
-		| 'privacy' = 'all';
+	settings = toSignal(this.settingsService.settings$, {
+		initialValue: this.settingsService.getSettings(),
+	});
 
-	decimalSeparatorOptions = [
-		{ value: ',', label: 'Vírgula (,)' },
-		{ value: '.', label: 'Ponto (.)' },
-		{ value: 'custom', label: 'Personalizado' },
+	protected isPanel = computed(() => this.layout() === 'panel');
+	protected showText = computed(() =>
+		['text', 'all'].includes(this.contentType()),
+	);
+	protected showImage = computed(() => this.contentType() !== 'text');
+
+	protected prefersMoreContrast =
+		isPlatformBrowser(this.platformId) &&
+		window.matchMedia('(prefers-contrast: more)').matches;
+
+	protected readonly themes: { value: ReadingTheme; label: string }[] = [
+		{ value: 'default', label: 'Padrão' },
+		{ value: 'sepia', label: 'Sépia' },
+		{ value: 'cream', label: 'Creme' },
+		{ value: 'high-contrast', label: 'Alto contraste' },
 	];
 
-	customDecimalSeparator = '';
-	isCustomDecimal = false;
-
-	fontFamilyOptions = [
+	protected readonly fontFamilyOptions: SelectOption[] = [
+		{ value: "'Literata', serif", label: 'Literata' },
+		{ value: LEXEND_FONT, label: 'Lexend' },
 		{ value: 'system-ui, -apple-system, sans-serif', label: 'Sans Serif' },
 		{ value: 'Georgia, serif', label: 'Serif' },
 		{ value: 'monospace', label: 'Monospace' },
 		{ value: "'Inknut Antiqua', serif", label: 'Inknut Antiqua' },
 	];
 
-	ngOnInit(): void {
-		this.refreshLocalSettings();
-		// Se o tipo for texto, a aba padrão deve ser texto ou all
-		if (this.contentType() === 'text') {
-			this.viewFilter = 'text';
-		} else if (this.contentType() === 'all') {
-			this.viewFilter = 'all';
-		}
+	protected readonly lineWidthOptions: SelectOption[] = [
+		45, 55, 60, 65, 75, 90,
+	].map((letters) => ({ value: letters, label: `${letters} letras` }));
+
+	protected readonly textAlignOptions: SelectOption[] = [
+		{ value: 'left', label: 'Esquerda' },
+		{ value: 'justify', label: 'Justificado' },
+		{ value: 'center', label: 'Centro' },
+		{ value: 'right', label: 'Direita' },
+	];
+
+	protected readonly progressBarOptions: SelectOption[] = [
+		{ value: 'bottom', label: 'Embaixo' },
+		{ value: 'top', label: 'Em cima' },
+	];
+
+	protected readonly asideOptions: SelectOption[] = [
+		{ value: 'left', label: 'Esquerda' },
+		{ value: 'right', label: 'Direita' },
+	];
+
+	protected readonly decimalSeparatorOptions: SelectOption[] = [
+		{ value: ',', label: 'Vírgula' },
+		{ value: '.', label: 'Ponto' },
+		{ value: 'custom', label: 'Personalizado' },
+	];
+
+	protected readonly textSteppers: Stepper[] = [
+		{
+			key: 'fontSize',
+			label: 'Tamanho',
+			step: 1,
+			min: MIN_FONT_SIZE,
+			max: MAX_FONT_SIZE,
+			unit: ' px',
+		},
+		{
+			key: 'lineHeight',
+			label: 'Altura da linha',
+			step: 0.1,
+			min: 1,
+			max: 3,
+		},
+		{
+			key: 'letterSpacing',
+			label: 'Entre letras',
+			step: 0.5,
+			min: -2,
+			max: 10,
+		},
+		{
+			key: 'wordSpacing',
+			label: 'Entre palavras',
+			step: 1,
+			min: 0,
+			max: 20,
+		},
+	];
+
+	protected readonly idleStepper: Stepper = {
+		key: 'idleTimeoutSeconds',
+		label: 'Tempo parado',
+		step: 10,
+		min: 20,
+		max: 300,
+		unit: ' segundos',
+		description: 'De 20 segundos a 5 minutos',
+	};
+
+	private savedSeparator = computed(
+		() => this.settings().decimalSeparator || ',',
+	);
+
+	protected decimalOption = linkedSignal(() =>
+		[',', '.'].includes(this.savedSeparator())
+			? this.savedSeparator()
+			: 'custom',
+	);
+
+	protected customDecimalSeparator = computed(() =>
+		[',', '.'].includes(this.savedSeparator()) ? '' : this.savedSeparator(),
+	);
+
+	update(settings: Partial<ReaderSettings>): void {
+		this.settingsService.updateSettings(settings);
 	}
 
-	private refreshLocalSettings() {
-		this.settings = { ...this.settingsService.getSettings() };
-		const currentSeparator = this.settings.decimalSeparator || ',';
-		if (currentSeparator !== ',' && currentSeparator !== '.') {
-			this.isCustomDecimal = true;
-			this.customDecimalSeparator = currentSeparator;
-		} else {
-			this.isCustomDecimal = false;
-			this.customDecimalSeparator = '';
-		}
+	protected stepperValue({ key }: Stepper): number {
+		return this.settings()[key] ?? 0;
 	}
 
-	get selectedDecimalOption() {
-		if (this.isCustomDecimal) return 'custom';
-		return this.settings.decimalSeparator || ',';
+	protected formatNumber(value: number): string {
+		return value.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 	}
 
-	onDecimalSeparatorChange(value: string) {
-		if (value === 'custom') {
-			this.isCustomDecimal = true;
-			this.settings = { ...this.settingsService.getSettings() };
-		} else {
-			this.isCustomDecimal = false;
-			this.settingsService.setDecimalSeparator(value);
-			this.refreshLocalSettings();
-		}
-	}
-
-	onCustomDecimalSeparatorChange(value: string) {
-		this.customDecimalSeparator = value;
-		if (this.isCustomDecimal && value) {
-			this.settingsService.setDecimalSeparator(value);
-		}
-	}
-
-	get showSidebar() {
-		return (
-			this.flatMode() ||
-			this.viewFilter === 'all' ||
-			this.viewFilter === 'appearance'
-		);
-	}
-
-	get showPages() {
-		return (
-			(this.flatMode() ||
-				this.viewFilter === 'all' ||
-				this.viewFilter === 'pages') &&
-			(this.contentType() === 'image' ||
-				this.contentType() === 'document' ||
-				this.contentType() === 'all')
-		);
-	}
-
-	get showFilters() {
-		return (
-			(this.flatMode() ||
-				this.viewFilter === 'all' ||
-				this.viewFilter === 'filters') &&
-			(this.contentType() === 'image' || this.contentType() === 'all')
-		);
-	}
-
-	get showTextSettings() {
-		return (
-			(this.flatMode() ||
-				this.viewFilter === 'all' ||
-				this.viewFilter === 'text') &&
-			(this.contentType() === 'text' || this.contentType() === 'all')
-		);
-	}
-
-	get showPrivacySettings() {
-		return (
-			this.flatMode() ||
-			this.viewFilter === 'all' ||
-			this.viewFilter === 'privacy'
-		);
-	}
-
-	setView(
-		filter: 'all' | 'pages' | 'filters' | 'appearance' | 'text' | 'privacy',
-	) {
-		this.viewFilter = filter;
-	}
-
-	onGrayScaleChange(): void {
-		this.settingsService.toggleGrayScale();
-		this.refreshLocalSettings();
-	}
-
-	onAsidePositionChange(value: string): void {
-		this.settingsService.setAsidePosition(value as 'left' | 'right');
-		this.refreshLocalSettings();
-	}
-
-	onShowPageNumbersChange(): void {
-		this.settingsService.toggleShowPageNumbers();
-		this.refreshLocalSettings();
-	}
-
-	onProgressBarPositionChange(value: string): void {
-		this.settingsService.updateSettings({
-			progressBarPosition: value as 'top' | 'bottom',
+	step({ key, step, min, max }: Stepper, direction: 1 | -1): void {
+		const next = this.settings()[key] ?? 0;
+		this.update({
+			[key]: Math.min(
+				max,
+				Math.max(min, +(next + step * direction).toFixed(1)),
+			),
 		});
-		this.refreshLocalSettings();
 	}
 
-	onBrightnessToggle(_eventOrValue: Event | boolean): void {
-		this.settingsService.toggleBrightness150();
-		this.refreshLocalSettings();
-	}
-
-	onContrastToggle(_eventOrValue: Event | boolean): void {
-		this.settingsService.toggleContrast150();
-		this.refreshLocalSettings();
-	}
-
-	onInvertToggle(_eventOrValue: Event | boolean): void {
-		this.settingsService.toggleInvert();
-		this.refreshLocalSettings();
-	}
-
-	onNightModeToggle(_eventOrValue: Event | boolean): void {
-		this.settingsService.toggleNightMode();
-		this.refreshLocalSettings();
-	}
-
-	onKeepAwakeToggle(): void {
-		this.settingsService.toggleKeepAwake();
-		this.refreshLocalSettings();
-	}
-
-	onPrivacyBlurOnHideToggle(): void {
-		this.settingsService.togglePrivacyBlurOnHide();
-		this.refreshLocalSettings();
-	}
-
-	onPrivacyBlurOnIdleToggle(): void {
-		this.settingsService.togglePrivacyBlurOnIdle();
-		this.refreshLocalSettings();
-	}
-
-	onIdleTimeoutChange(value: number | string): void {
-		const seconds =
-			typeof value === 'number'
-				? value
-				: Number.parseInt(String(value), 10);
-		if (!Number.isNaN(seconds)) {
-			this.settingsService.setIdleTimeoutSeconds(seconds);
-			this.refreshLocalSettings();
+	onDecimalSeparatorChange(value: string): void {
+		this.decimalOption.set(value);
+		if (value !== 'custom') {
+			this.settingsService.setDecimalSeparator(value);
 		}
+	}
+
+	onCustomDecimalSeparatorChange(value: string): void {
+		if (value) {
+			this.settingsService.setDecimalSeparator(value);
+		}
+	}
+
+	toggleGrayScale(): void {
+		this.settingsService.toggleGrayScale();
+	}
+
+	toggleBrightness(): void {
+		this.settingsService.toggleBrightness150();
+	}
+
+	toggleContrast(): void {
+		this.settingsService.toggleContrast150();
+	}
+
+	toggleNightMode(): void {
+		this.settingsService.toggleNightMode();
+	}
+
+	toggleDyslexiaMode(): void {
+		this.update(toggledDyslexiaMode(this.settings()));
 	}
 
 	toggleFullscreen(): void {
 		this.fullscreenService.toggleFullscreen();
 	}
 
-	onTextSettingChange(field?: keyof ReaderSettings, value?: unknown) {
-		if (field && value !== undefined) {
-			this.settingsService.updateSettings({
-				[field]: value,
-			} as Partial<ReaderSettings>);
-		} else {
-			this.settingsService.updateSettings({
-				fontSize: this.settings.fontSize,
-				fontFamily: this.settings.fontFamily,
-				lineHeight: this.settings.lineHeight,
-				letterSpacing: this.settings.letterSpacing,
-				textAlign: this.settings.textAlign,
-			});
-		}
-		this.refreshLocalSettings();
-	}
-
-	private parseSpacingValue(
-		value: number | string,
-		fallback: number,
-	): number {
-		const parsed =
-			typeof value === 'number'
-				? value
-				: Number.parseFloat(String(value));
-		return Number.isFinite(parsed) ? parsed : fallback;
-	}
-
-	onLineHeightChange(value: number | string) {
-		const fallback = this.settings.lineHeight ?? 1.8;
-		const lineHeight = this.parseSpacingValue(value, fallback);
-		this.settingsService.setLineHeight(lineHeight);
-		this.refreshLocalSettings();
-	}
-
-	onLetterSpacingChange(value: number | string) {
-		const fallback = this.settings.letterSpacing ?? 0;
-		const letterSpacing = this.parseSpacingValue(value, fallback);
-		this.settingsService.setLetterSpacing(letterSpacing);
-		this.refreshLocalSettings();
-	}
-
-	updateLineHeight(delta: number) {
-		const current = this.settings.lineHeight || 1.8;
-		const newValue = +(current + delta).toFixed(1);
-		this.onLineHeightChange(newValue);
-	}
-
-	updateLetterSpacing(delta: number) {
-		const current = this.settings.letterSpacing || 0;
-		const newValue = +(current + delta).toFixed(1);
-		this.onLetterSpacingChange(newValue);
-	}
-
 	resetSettings(): void {
 		this.settingsService.resetSettings();
-		this.refreshLocalSettings();
 	}
 }

@@ -1,106 +1,160 @@
-:host {
-	width: 100%;
-}
+@use 'color-definitions';
+@use '../../../features/user/styles/settings';
 
-h1 {
-	font-size: 2rem;
-	font-weight: 300;
-	margin-bottom: 0.5rem;
-	color: var(--app-text-color);
-}
+.themes {
+	// Resolved here, because each sample redefines --primary-color.
+	--selected-color: var(--primary-color);
 
-.subtitle {
-	font-size: 1rem;
-	font-weight: 300;
-	margin-bottom: 3rem;
-	color: var(--app-text-color);
-	opacity: 0.8;
-}
-
-.settings-group {
-	margin-bottom: 4rem;
-
-	&:last-of-type {
-		margin-bottom: 0;
-	}
-
-	h2 {
-		font-size: 1.5rem;
-		font-weight: 400;
-		margin-bottom: 0.5rem;
-	}
-
-	.group-description {
-		font-size: 0.9rem;
-		opacity: 0.7;
-		margin-bottom: 2rem;
-	}
-}
-
-.setting-item {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 1rem;
-	justify-content: space-between;
-	align-items: center;
-	padding: 1.5rem 0;
-	border-bottom: 1px solid var(--border-color);
+	gap: 16px 12px;
+}
 
-	&:last-child {
-		border-bottom: none;
+.theme {
+	position: relative;
+	flex: 1 1 130px;
+	max-width: 173px;
+	cursor: pointer;
+
+	input {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		cursor: inherit;
 	}
 
-	.setting-info {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
-		flex: 1 1 300px;
-		padding-right: 2rem;
-
-		label {
-			font-size: 1.1rem;
-			font-weight: 500;
-		}
-
-		span {
-			font-size: 0.85rem;
-			opacity: 0.6;
-		}
+	&:hover .sample {
+		border-color: var(--app-text-color-secondary);
 	}
+}
 
-	.setting-control {
-		flex: 1 1 250px;
+// Each sample wears its own theme: the light one is only defined on :root.
+.sample[data-theme='light'] {
+	@include color-definitions.light-definitions();
+}
+
+.sample {
+	display: flex;
+	gap: 11px;
+	height: 88px;
+	padding: 12px 10px;
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	background-color: var(--app-background-color);
+}
+
+.cover {
+	flex-shrink: 0;
+	width: 34px;
+	height: 48px;
+	border-radius: 4px;
+	background-color: var(--secondary-color);
+}
+
+.lines {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	max-width: 64px;
+	padding-top: 3px;
+
+	span {
+		border-radius: 3px;
+	}
+}
+
+.title {
+	height: 6px;
+	background-color: var(--app-text-color);
+}
+
+.text {
+	width: 75%;
+	height: 5px;
+	margin-top: 7px;
+	background-color: rgb(from var(--app-text-color) r g b / 0.4);
+}
+
+.button {
+	width: 40px;
+	height: 18px;
+	margin-top: 9px;
+	background-color: var(--primary-color);
+}
+
+.name {
+	display: block;
+	margin-top: 8px;
+	color: var(--app-text-color);
+	font-family: var(--font-ui);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 18px;
+	text-align: center;
+}
+
+input:checked ~ .sample {
+	outline: 2px solid var(--selected-color);
+	outline-offset: -2px;
+}
+
+input:checked ~ .name {
+	color: var(--accent-text-color);
+	font-weight: 600;
+}
+
+input:focus-visible ~ .name {
+	outline: 2px solid var(--app-text-color);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+.stepper {
+	display: flex;
+	gap: 6px;
+
+	button {
 		display: flex;
-		justify-content: flex-end;
+		align-items: center;
+		justify-content: center;
+		width: 32px;
+		height: 32px;
+		border: 1px solid var(--border-color);
+		border-radius: 8px;
+		background-color: var(--hover-color);
+		color: var(--app-text-color);
+		cursor: pointer;
+		touch-action: manipulation;
 
-		app-select {
-			width: 100%;
+		@include settings.focus-ring;
+
+		&:hover:not(:disabled) {
+			border-color: var(--app-text-color-secondary);
 		}
 
-		app-input {
-			width: 120px;
-		}
-
-		@media (max-width: 600px) {
-			justify-content: flex-start;
-			
-			app-input {
-				width: 100%;
-			}
+		&:disabled {
+			opacity: 0.4;
+			cursor: not-allowed;
 		}
 	}
 }
 
-:host-context(.list-view) {
-	padding-bottom: 4rem;
-	border-bottom: 1px solid var(--border-color);
-	margin-bottom: 4rem;
+.limit {
+	@include settings.visually-hidden;
+}
 
-	h1 {
-		display: none;
-	}
+.separator {
+	width: 72px;
+	height: 36px;
+	margin-right: -12px;
+	padding: 0 12px;
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	background-color: var(--secondary-color);
+	color: var(--app-text-color);
+	font-family: var(--font-ui);
+	font-size: 13px;
 
-	.subtitle {
-		display: none;
-	}
+	@include settings.focus-ring;
 }

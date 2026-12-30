@@ -85,6 +85,10 @@ export interface NotificationConfig<
 	 */
 	backdropOpacity?: number;
 	size?: 'small' | 'medium' | 'large' | 'extra-large' | 'full';
+	/**
+	 * Se false, o modal não mostra o botão × (o conteúdo já tem como fechar)
+	 */
+	closeButton?: boolean;
 }
 
 /**

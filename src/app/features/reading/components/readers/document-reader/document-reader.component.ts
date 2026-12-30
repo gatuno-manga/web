@@ -36,8 +36,8 @@ export interface DocumentProgressEvent {
 
 // Number of pages to load before and after the visible area
 const PAGE_BUFFER = 3;
-// Estimated page height for virtual scrolling
-const ESTIMATED_PAGE_HEIGHT = 1200;
+// Width / height of an A4 page, until the document tells its own
+const DEFAULT_PAGE_RATIO = 210 / 297;
 
 @Component({
 	selector: 'app-document-reader',
@@ -54,6 +54,8 @@ export class DocumentReaderComponent
 	format = input<DocumentFormat>('pdf');
 	initialPage = input(1);
 	showPageNumbers = input(false);
+	/** Percentage of the column width. */
+	zoom = input(100);
 	pageChange = output<DocumentProgressEvent>();
 
 	@ViewChildren('pageRef') pageRefs!: QueryList<ElementRef>;
@@ -86,7 +88,7 @@ export class DocumentReaderComponent
 	loadError = signal<string | null>(null);
 	pdfPageComponent = signal<Type<unknown> | null>(null);
 
-	readonly estimatedPageHeight = ESTIMATED_PAGE_HEIGHT;
+	pageRatio = signal(DEFAULT_PAGE_RATIO);
 
 	isBrowser = false;
 
@@ -138,6 +140,9 @@ export class DocumentReaderComponent
 	}
 
 	ngOnChanges(changes: SimpleChanges) {
+		if (changes['zoom'] && !changes['zoom'].firstChange) {
+			this.inputsCache.clear();
+		}
 		const { src: srcChange } = changes;
 		if (srcChange) {
 			this.inputsCache.clear();
@@ -225,17 +230,17 @@ export class DocumentReaderComponent
 		const rect = container.getBoundingClientRect();
 		const scrollOffset = -rect.top;
 		const windowHeight = window.innerHeight;
+		const pageHeight = rect.height / this.totalPages();
+		if (pageHeight <= 0) return;
 
 		// Calculate which pages should be visible based on scroll position relative to container
 		const startPage = Math.max(
 			1,
-			Math.floor(scrollOffset / this.estimatedPageHeight) - PAGE_BUFFER,
+			Math.floor(scrollOffset / pageHeight) - PAGE_BUFFER,
 		);
 		const endPage = Math.min(
 			this.totalPages(),
-			Math.ceil(
-				(scrollOffset + windowHeight) / this.estimatedPageHeight,
-			) + PAGE_BUFFER,
+			Math.ceil((scrollOffset + windowHeight) / pageHeight) + PAGE_BUFFER,
 		);
 
 		const newVisiblePages = new Set<number>();
@@ -261,6 +266,7 @@ export class DocumentReaderComponent
 		const inputs = {
 			src: this.pdfDocument() || this.src(),
 			page: pageNum,
+			zoom: this.zoom(),
 		};
 
 		this.inputsCache.set(pageNum, inputs);
@@ -296,10 +302,11 @@ export class DocumentReaderComponent
 
 		if (!isPlatformBrowser(this.platformId)) return;
 
+		// Only the page that crosses the middle of the screen is being read.
 		const options = {
 			root: null,
-			rootMargin: '0px',
-			threshold: 0.1,
+			rootMargin: '-50% 0px',
+			threshold: 0,
 		};
 
 		this.intersectionObserver = new IntersectionObserver((entries) => {
@@ -320,6 +327,7 @@ export class DocumentReaderComponent
 					this.maxReadPageIndex = index;
 				}
 			}
+			this.handleJumpPastEnd();
 		}, options);
 
 		for (const el of this.pageRefs.toArray()) {
@@ -327,9 +335,24 @@ export class DocumentReaderComponent
 		}
 	}
 
+	/** A jump to the end of the page crosses no PDF page on the way. */
+	private handleJumpPastEnd() {
+		const last = this.pageRefs.last?.nativeElement;
+		if (!last || this.currentPage() === this.totalPages()) return;
+		const { height, bottom } = last.getBoundingClientRect();
+		if (height === 0 || bottom >= window.innerHeight / 2) return;
+
+		this.currentPage.set(this.totalPages());
+		this.maxReadPageIndex = this.totalPages() - 1;
+		this.emitProgress();
+	}
+
 	onPdfLoaded(pdf: PDFDocumentProxy) {
 		this.pdfDocument.set(pdf);
 		this.totalPages.set(pdf.numPages);
+		this.measurePage(pdf).catch(() => {
+			// The default ratio only makes the scroll position less exact.
+		});
 		this.pagesArray.set(
 			Array.from({ length: pdf.numPages }, (_, i) => i + 1),
 		);
@@ -356,6 +379,13 @@ export class DocumentReaderComponent
 		this.emitProgress();
 	}
 
+	private async measurePage(pdf: PDFDocumentProxy) {
+		const { width, height } = (await pdf.getPage(1)).getViewport({
+			scale: 1,
+		});
+		this.pageRatio.set(width / height);
+	}
+
 	onPdfError(error: unknown) {
 		console.error('PDF loading error:', error);
 		this.loadError.set('Erro ao carregar o PDF');
@@ -373,7 +403,7 @@ export class DocumentReaderComponent
 		]);
 	}
 
-	private downloadPdf() {
+	downloadPdf() {
 		const link = document.createElement('a');
 		link.href = this.src();
 		link.download = 'document.pdf';

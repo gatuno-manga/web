@@ -1,22 +1,54 @@
-<div
+@let s = settings();
+<article
 	class="text-reader-container"
-	#contentRef
-	[style.font-size.px]="settings().fontSize"
-	[style.font-family]="settings().fontFamily"
-	[style.line-height]="settings().lineHeight"
-	[style.letter-spacing.px]="settings().letterSpacing"
-	[style.text-align]="settings().textAlign"
-	[class.night-mode]="settings().nightMode"
+	[class.dyslexia]="s.dyslexiaMode"
+	[class.waits-font]="!fontReady()"
+	[attr.lang]="languageCode() || null"
+	[style.--line-letters]="s.maxLineWidth"
+	[style.font-size.px]="s.fontSize"
+	[style.font-family]="fontFamily()"
+	[style.line-height]="s.lineHeight"
+	[style.letter-spacing.px]="s.letterSpacing"
+	[style.word-spacing.px]="s.wordSpacing"
+	[style.text-align]="s.textAlign"
 >
-	@switch (format()) {
-		@case ('markdown') {
-			<markdown [data]="content()" class="markdown-content" />
+	<header class="opening">
+		@if (s.dyslexiaMode) {
+			<button type="button" class="mode" (click)="dyslexiaModeOff.emit()">
+				Modo dislexia ativo ·
+				<span class="with-keyboard">Alt + D para desligar</span>
+				<span class="without-keyboard">Toque para desligar</span>
+			</button>
 		}
-		@case ('html') {
-			<div class="html-content" [innerHTML]="safeContent()"></div>
+		@if (title() || chapterLabel()) {
+			<h1>{{ title() || chapterLabel() }}</h1>
 		}
-		@default {
-			<div class="plain-content">{{ content() }}</div>
+		<p>
+			@if (title() && chapterLabel()) {
+				{{ chapterLabel() }} ·
+			}
+			cerca de {{ minutes() }} min de leitura
+		</p>
+	</header>
+
+	<!-- Só o texto: a tela do capítulo espera ele aparecer para retomar a posição. -->
+	<div class="content" #contentRef>
+		@switch (format()) {
+			@case ('markdown') {
+				<markdown [data]="content()" class="markdown-content" />
+			}
+			@case ('html') {
+				<div class="html-content" [innerHTML]="safeContent()"></div>
+			}
+			@default {
+				<div class="plain-content">{{ content() }}</div>
+			}
 		}
+	</div>
+
+	@if (s.readingRuler) {
+		<div class="ruler-area" aria-hidden="true">
+			<div class="ruler" #ruler></div>
+		</div>
 	}
-</div>
+</article>
