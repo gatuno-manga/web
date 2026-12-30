@@ -1,0 +1,27 @@
+@if (current(); as book) {
+	<app-home-hero
+		role="group"
+		aria-roledescription="slide"
+		[attr.aria-label]="(index() + 1) + ' de ' + books().length"
+		[attr.aria-live]="rotating() ? 'off' : 'polite'"
+		[book]="book"
+		[description]="book.description"
+		[primaryAction]="{ label: 'Ler agora', link: ['/books', book.id] }"
+		[animated]="hasMoved()"
+	>
+		@if (books().length > 1) {
+			<div class="dots" role="group" aria-label="Escolher destaque">
+				@for (option of books(); track option.id) {
+					<button
+						type="button"
+						class="dot"
+						[class.dot--active]="$index === index()"
+						[attr.aria-current]="$index === index() ? 'true' : null"
+						[attr.aria-label]="'Destaque ' + ($index + 1) + ': ' + option.title"
+						(click)="choose($index)"
+					></button>
+				}
+			</div>
+		}
+	</app-home-hero>
+}

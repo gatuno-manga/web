@@ -7,18 +7,25 @@
 		@if (sidebarOpen() && !isLargeScreen()) {
 			<div class="sidebar-overlay" (click)="closeSideNav()"></div>
 		}
-		<div class="sidebar-content">
+		<div
+			#sidebarContent
+			[id]="sidebarId"
+			class="sidebar-content"
+			tabindex="-1"
+			[attr.inert]="sidebarOpen() ? null : ''"
+		>
 			<app-side-nav (close)="closeSideNav()" />
 		</div>
 	</div>
 
 	<div class="content-wrapper">
+		<div #scrollSentinel class="scroll-sentinel"></div>
 		<app-header
 			[style.position]="headerState.isFixedSignal() ? 'static' : 'sticky'"
-			[style.top]="headerState.isFixedSignal() ? null : '0'"
-			[style.z-index]="'100'"
-			(toggleMenu)="toggleSideNav()"
+			[solid]="isScrolled() && !headerState.isFixedSignal()"
 			[hideLogo]="sidebarOpen()"
+			[menuId]="sidebarId"
+			(toggleMenu)="openSideNav()"
 		/>
 
 		<main>

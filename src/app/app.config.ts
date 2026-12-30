@@ -5,10 +5,10 @@ import {
 } from '@angular/common/http';
 import {
 	ApplicationConfig,
-	importProvidersFrom,
 	inject,
 	isDevMode,
 	LOCALE_ID,
+	provideEnvironmentInitializer,
 	provideZonelessChangeDetection,
 } from '@angular/core';
 import {
@@ -18,18 +18,21 @@ import {
 	withNoIncrementalHydration,
 } from '@angular/platform-browser';
 import {
-	PreloadAllModules,
 	provideRouter,
+	withInMemoryScrolling,
+	withNavigationErrorHandler,
 	withPreloading,
 	withRouterConfig,
 } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
 import { HttpClientRequestInterceptor } from '@core/interceptors/http-client-request.interceptor';
 import { httpClientResponseInterceptor } from '@core/interceptors/http-client-response.interceptor';
+import { isTransferable } from '@core/interceptors/transfer-cache';
+import { scrollToTopOnNewPage } from '@core/routing/scroll-to-top';
+import { SelectivePreloadingStrategy } from '@core/routing/selective-preloading.strategy';
+import { reloadOnStaleChunk } from '@core/routing/stale-chunk.handler';
 import { NOTIFICATIONS_ENABLED } from '@core/tokens/notifications-enabled.token';
 import { NotificationSettingsService } from '@features/user/services/notification-settings.service';
-import { NgxEchartsModule } from 'ngx-echarts';
-import { provideMarkdown } from 'ngx-markdown';
 import { routes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
@@ -38,11 +41,17 @@ export const appConfig: ApplicationConfig = {
 		provideRouter(
 			routes,
 			withRouterConfig({ onSameUrlNavigation: 'reload' }),
-			withPreloading(PreloadAllModules),
+			withPreloading(SelectivePreloadingStrategy),
+			withNavigationErrorHandler(reloadOnStaleChunk),
+			withInMemoryScrolling(),
 		),
+		provideEnvironmentInitializer(scrollToTopOnNewPage),
 		provideClientHydration(
 			withEventReplay(),
-			withHttpTransferCacheOptions({ includePostRequests: false }),
+			withHttpTransferCacheOptions({
+				includePostRequests: true,
+				filter: isTransferable,
+			}),
 			withNoIncrementalHydration(),
 		),
 		provideHttpClient(
@@ -56,17 +65,11 @@ export const appConfig: ApplicationConfig = {
 			enabled: !isDevMode(),
 			registrationStrategy: 'registerWhenStable:30000',
 		}),
-		importProvidersFrom(
-			NgxEchartsModule.forRoot({
-				echarts: () => import('echarts'),
-			}),
-		),
 		{ provide: LOCALE_ID, useValue: 'pt-BR' },
 		{
 			provide: NOTIFICATIONS_ENABLED,
 			useFactory: () =>
 				inject(NotificationSettingsService).enableAllNotifications,
 		},
-		provideMarkdown(),
 	],
 };

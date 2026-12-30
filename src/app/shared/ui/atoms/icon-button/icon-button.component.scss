@@ -20,6 +20,17 @@
     margin: 0;
     outline: none;
 
+	&:focus-visible {
+		outline: 2px solid var(--primary-color);
+		outline-offset: 2px;
+	}
+
+	&.square {
+		border-radius: 8px;
+		// 2px de traço com o ícone em 20px (viewBox de 24)
+		--icon-stroke-width: 2.4;
+	}
+
 	&:disabled {
 		opacity: 0.5;
 		cursor: not-allowed;
@@ -102,4 +113,12 @@
 :host-context([data-theme='dark']) .ripple-effect,
 .icon-button.overlay .ripple-effect {
 	background-color: rgb(from var(--white, #fff) r g b / 0.3);
+}
+
+:host-context([data-theme]) .icon-button.square {
+	&.ghost:hover:not(:disabled),
+	&.ghost:active:not(:disabled),
+	.ripple-effect {
+		background-color: var(--hover-color);
+	}
 }

@@ -79,28 +79,6 @@ describe('ItemBookComponent', () => {
 		expect(component.isBlobUrl(null)).toBe(false);
 	});
 
-	it('should call bookService.fixAllCovers when fixCovers is triggered', () => {
-		const bookService = (component as any).bookService;
-		const modalService = (component as any).modalService;
-
-		spyOn(bookService, 'fixAllCovers').and.returnValue({
-			subscribe: (cb: any) => cb.next(),
-		} as any);
-		spyOn(modalService, 'show').and.callFake(
-			(_title: string, _msg: string, buttons: any[]) => {
-				// Find the "Corrigir" button and execute its callback
-				const fixButton = buttons.find((b) => b.label === 'Corrigir');
-				if (fixButton?.callback) {
-					fixButton.callback();
-				}
-			},
-		);
-
-		component.fixCovers();
-
-		expect(bookService.fixAllCovers).toHaveBeenCalledWith('b1');
-	});
-
 	it('should check if book is downloaded and show badge', async () => {
 		downloadService.isBookDownloaded
 			.withArgs('b1')

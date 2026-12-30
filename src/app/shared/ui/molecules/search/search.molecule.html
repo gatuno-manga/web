@@ -1,58 +1,89 @@
-<div class="search-container" [class.expanded]="isSearchExpanded()">
-	<input
-		#searchInput
-		type="text"
-		[formControl]="searchControl"
-		placeholder="Pesquisar livros..."
-		(blur)="onSearchBlur($event)"
-		(keydown)="onKeydown($event)"
-		class="search-input"
-		[attr.aria-hidden]="!isSearchExpanded()"
-		[tabIndex]="isSearchExpanded() ? 0 : -1"
-			role="combobox"
-		
-		aria-autocomplete="list"
-		aria-haspopup="listbox"
-		aria-expanded="{{ isSearchExpanded() && searchResults().length > 0 }}"
-		[attr.aria-activedescendant]="focusedIndex() >= 0 ? 'search-result-' + focusedIndex() : null"
+<div
+	class="search"
+	[class.expanded]="isSearchExpanded()"
+	(focusout)="onFocusOut($event)"
+	(keydown.escape)="closeSearch()"
+>
+	<app-icon-button
+		#openButton
+		class="search-open"
+		name="search"
+		size="20px"
+		shape="square"
+		aria-label="Abrir pesquisa"
+		[aria-expanded]="isSearchExpanded()"
+		aria-controls="search-field"
+		(click)="openSearch()"
 	/>
 
-	@if (isSearchExpanded() && searchResults().length > 0) {
-		<div
-			class="search-dropdown"
-			role="listbox"
-			aria-label="Resultados da pesquisa"
-			(mousedown)="preventBlur($event)"
-		>
-			@for (book of searchResults(); track book.id; let i = $index) {
-				<a
-					#resultItem
-					[id]="'search-result-' + i"
-					[routerLink]="['/books', book.id]"
-					class="search-result-item"
-					[class.focused]="focusedIndex() === i"
-					role="option"
-					tabindex="-1"
-					[attr.aria-selected]="focusedIndex() === i"
-					(click)="clearSearch()"
-					(keydown)="onKeydown($event)"
-				>
-					@if (book.cover) {
-						<img [src]="book.cover" alt="" class="book-mini-cover" />
-					}
-					<span class="book-title">{{ book.title }}</span>
-				</a>
-			}
-		</div>
-	}
+	<div id="search-field" class="search-field" role="search">
+		<input
+			#searchInput
+			type="text"
+			class="search-input"
+			role="combobox"
+			placeholder="Pesquisar livros..."
+			autocomplete="off"
+			enterkeyhint="search"
+			aria-label="Pesquisar livros"
+			aria-autocomplete="list"
+			aria-haspopup="listbox"
+			[attr.aria-expanded]="hasOpenResults()"
+			[attr.aria-controls]="hasOpenResults() ? 'search-results' : null"
+			[attr.aria-activedescendant]="focusedIndex() >= 0 ? 'search-result-' + focusedIndex() : null"
+			[formControl]="searchControl"
+			(focus)="isSearchExpanded.set(true)"
+			(input)="isSearchExpanded.set(true)"
+			(keydown)="onKeydown($event)"
+		/>
 
-	<button
-		#searchBtn
-		type="button"
-		class="icon-btn search-btn"
-		(click)="toggleSearch()"
-		aria-label="Pesquisar"
-	>
-		<app-icons name="search" size="24" />
-	</button>
+		<app-icon-button
+			class="search-submit"
+			name="search"
+			size="20px"
+			shape="square"
+			aria-label="Pesquisar"
+			(mousedown)="preventBlur($event)"
+			(click)="submitSearch()"
+		/>
+		<app-icon-button
+			class="search-close"
+			name="close"
+			size="20px"
+			shape="square"
+			aria-label="Fechar pesquisa"
+			(mousedown)="preventBlur($event)"
+			(click)="closeSearch()"
+		/>
+
+		@if (hasOpenResults()) {
+			<div
+				id="search-results"
+				class="search-dropdown"
+				role="listbox"
+				aria-label="Resultados da pesquisa"
+				(mousedown)="preventBlur($event)"
+			>
+				@for (book of searchResults(); track book.id; let i = $index) {
+					<a
+						#resultItem
+						[id]="'search-result-' + i"
+						[routerLink]="['/books', book.id]"
+						class="search-result-item"
+						[class.focused]="focusedIndex() === i"
+						role="option"
+						tabindex="-1"
+						[attr.aria-selected]="focusedIndex() === i"
+						(click)="clearSearch()"
+						(keydown)="onKeydown($event)"
+					>
+						@if (book.cover) {
+							<img [src]="book.cover" alt="" class="book-mini-cover" />
+						}
+						<span class="book-title">{{ book.title }}</span>
+					</a>
+				}
+			</div>
+		}
+	</div>
 </div>

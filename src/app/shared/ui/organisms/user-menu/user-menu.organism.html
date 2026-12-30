@@ -1,5 +1,21 @@
+<button
+	#trigger
+	type="button"
+	class="user-btn"
+	aria-label="Menu do usuário"
+	[attr.aria-expanded]="isOpen()"
+	[attr.aria-controls]="isOpen() ? menuId : null"
+	(click)="toggle()"
+>
+	@if (isLoggedIn() && userProfile()?.profileImageUrl; as imageUrl) {
+		<img [src]="imageUrl" alt="" class="user-btn-avatar" />
+	} @else {
+		<app-icons name="user" class="user-btn-icon" />
+	}
+</button>
+
 <ng-template #menuContent>
-	<div class="menu-content-wrapper">
+	<div class="menu-content-wrapper" [id]="menuId">
 		@switch (currentView()) {
 			@case ('main') {
 				<div class="menu-section user-section">
@@ -145,7 +161,7 @@
 	}
 } @else {
 	<app-aside position="right" [topOffset]="0" [(isOpen)]="isOpen">
-		<div class="mobile-menu-container">
+		<div class="mobile-menu-container" [attr.inert]="isOpen() ? null : ''">
 			<ng-container *ngTemplateOutlet="menuContent"></ng-container>
 		</div>
 	</app-aside>

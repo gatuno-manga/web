@@ -1,11 +1,15 @@
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_BASE_HREF } from '@angular/common';
 import { CommonEngine, isMainModule } from '@angular/ssr/node';
+import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { parseAllowedHosts, validateRequestHost } from './allowed-hosts';
+import { compressedHashedFiles } from './compressed-files';
 import bootstrap from './main.server';
+import { cacheControlFor, looksLikeFile } from './static-files';
+import { withThemeFromCookie } from './theme-cookie';
 
 const serverDistFolder = dirname(fileURLToPath(import.meta.url));
 const browserDistFolder = resolve(serverDistFolder, '../browser');
@@ -17,6 +21,7 @@ const allowedHosts = parseAllowedHosts(process.env['ALLOWED_HOSTS']);
 // bypass the validation in parseAllowedHosts, so ALLOWED_HOSTS stays authoritative.
 delete process.env['NG_ALLOWED_HOSTS'];
 const commonEngine = new CommonEngine({ allowedHosts });
+app.use(compression());
 app.use(cookieParser());
 
 /**
@@ -36,9 +41,14 @@ app.use(cookieParser());
  */
 app.get(
 	'/{*splat}',
+	compressedHashedFiles(browserDistFolder),
 	express.static(browserDistFolder, {
-		maxAge: '1y',
+		cacheControl: false,
 		index: 'index.html',
+		setHeaders: (res, filePath) => {
+			const path = `/${relative(browserDistFolder, filePath)}`;
+			res.setHeader('Cache-Control', cacheControlFor(path));
+		},
 	}),
 );
 
@@ -50,6 +60,11 @@ app.get('/api/{*splat}', (_req, res) => {
 });
 
 app.get('/{*splat}', (req, res, next) => {
+	if (looksLikeFile(req.path)) {
+		res.status(404).set('Cache-Control', 'no-cache').send('Not found');
+		return;
+	}
+
 	const { protocol, originalUrl, baseUrl, headers } = req;
 	const host = validateRequestHost(headers.host);
 	if (!host) {
@@ -67,12 +82,8 @@ app.get('/{*splat}', (req, res, next) => {
 			providers: [{ provide: APP_BASE_HREF, useValue: baseUrl }],
 		})
 		.then((html) => {
-			const theme = req.cookies?.theme === 'dark' ? 'dark' : 'light';
-			const themedHtml = html.replace(
-				'<html lang="pt-BR">',
-				`<html lang="pt-BR" data-theme="${theme}">`,
-			);
-			res.send(themedHtml);
+			const themedHtml = withThemeFromCookie(html, req.cookies?.theme);
+			res.set('Cache-Control', 'no-cache').send(themedHtml);
 		})
 		.catch((err) => next(err));
 });

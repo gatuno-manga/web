@@ -1,8 +1,10 @@
 import {
 	ChangeDetectionStrategy,
 	Component,
+	ElementRef,
 	input,
 	signal,
+	viewChild,
 } from '@angular/core';
 import { IconsComponent } from '../icons/icons.component';
 
@@ -13,6 +15,12 @@ import { IconsComponent } from '../icons/icons.component';
 	templateUrl: './icon-button.component.html',
 	styleUrl: './icon-button.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	// Os atributos ARIA pertencem ao <button> interno, não ao elemento host.
+	host: {
+		'[attr.aria-label]': 'null',
+		'[attr.aria-expanded]': 'null',
+		'[attr.aria-controls]': 'null',
+	},
 })
 export class IconButtonComponent {
 	/** Nome do ícone (obrigatório) */
@@ -33,6 +41,18 @@ export class IconButtonComponent {
 	/** Variante visual do botão */
 	variant = input<'ghost' | 'overlay'>('ghost');
 
+	/** Formato do botão */
+	shape = input<'circle' | 'square'>('circle');
+
+	/** Nome acessível do botão */
+	ariaLabel = input<string | null>(null, { alias: 'aria-label' });
+
+	/** Estado do elemento que o botão abre, quando houver */
+	ariaExpanded = input<boolean | null>(null, { alias: 'aria-expanded' });
+
+	/** Id do elemento que o botão abre, quando houver */
+	ariaControls = input<string | null>(null, { alias: 'aria-controls' });
+
 	/** Ativa o efeito de onda ao clicar */
 	hasRipple = input<boolean>(true);
 
@@ -42,6 +62,13 @@ export class IconButtonComponent {
 	/** Estado interno para gerenciar múltiplos ripples simulâneos */
 	ripples = signal<{ x: number; y: number; id: number }[]>([]);
 	private rippleId = 0;
+
+	private button =
+		viewChild.required<ElementRef<HTMLButtonElement>>('button');
+
+	focus() {
+		this.button().nativeElement.focus();
+	}
 
 	createRipple(event: MouseEvent) {
 		if (!this.hasRipple() || this.disabled()) return;

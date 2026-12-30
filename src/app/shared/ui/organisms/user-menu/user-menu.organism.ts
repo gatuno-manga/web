@@ -31,6 +31,7 @@ export type MenuView = 'main' | 'theme' | 'filter';
 	templateUrl: './user-menu.organism.html',
 	styleUrl: './user-menu.organism.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: { '(keydown.escape)': 'closeWithKeyboard()' },
 })
 export class UserMenuOrganismComponent implements OnInit {
 	private breakpointObserver = inject(BreakpointObserver);
@@ -47,6 +48,10 @@ export class UserMenuOrganismComponent implements OnInit {
 	currentView = signal<MenuView>('main');
 
 	aside = viewChild<AsideComponent>(AsideComponent);
+
+	readonly menuId = 'user-menu';
+	private trigger =
+		viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
 
 	isLoggedIn = this.userTokenService.hasValidAccessTokenSignal;
 	userProfile = this.userService.profileSignal;
@@ -80,6 +85,12 @@ export class UserMenuOrganismComponent implements OnInit {
 	close() {
 		this.isOpen.set(false);
 		setTimeout(() => this.currentView.set('main'), 300);
+	}
+
+	closeWithKeyboard() {
+		if (!this.isOpen()) return;
+		this.close();
+		this.trigger().nativeElement.focus();
 	}
 
 	setView(view: MenuView) {
