@@ -1,43 +1,32 @@
-<!-- Aurora decorative background -->
-<div class="aurora-scene" aria-hidden="true">
-  <div class="aurora-orb aurora-orb--warm"></div>
-  <div class="aurora-orb aurora-orb--cold"></div>
-  <div class="aurora-orb aurora-orb--accent"></div>
-  <div class="aurora-mesh"></div>
-  <div class="aurora-grid"></div>
+<div class="scene" aria-hidden="true">
+  <div class="scene-panels scene-panels--left"></div>
+  <div class="wall-moon"></div>
+  <div class="scene-panels scene-panels--right"></div>
 </div>
 
-<!-- Header -->
-<header class="auth-header">
-  <a [routerLink]="['/']" aria-label="Voltar para o início" class="back-btn">
+@if (page()?.canGoBack?.()) {
+  <button type="button" class="back" aria-label="Voltar para a etapa anterior" (click)="page()?.goBack?.()">
+    <app-icons name="arrow-left" size="20px" />
+    <span>Voltar</span>
+  </button>
+} @else {
+  <a routerLink="/" class="back" aria-label="Voltar para o início">
     <app-icons name="arrow-left" size="20px" />
     <span>Voltar</span>
   </a>
+}
 
-  <a [routerLink]="['/']" class="logo-link" aria-label="Gatuno - página inicial">
-    <app-icons name="logo" size="48px" class="logo-icon" />
-  </a>
-
-  <div class="header-spacer"></div>
-</header>
-
-<!-- Main content -->
-<main class="auth-main">
-  <div class="auth-card">
-    <!-- Top glow line -->
-    <div class="card-glow-line" aria-hidden="true"></div>
-
-    <!-- Card shimmer overlay -->
-    <div class="card-shimmer" aria-hidden="true"></div>
-
-    <!-- Form content -->
-    <div class="card-content">
-      <router-outlet />
-    </div>
+<main class="stage">
+  <div class="moon" aria-hidden="true"></div>
+  <div class="cat" aria-hidden="true" [class.cat--eyes-closed]="passwordInUse()">
+    <img class="cat-open" src="/assets/auth/cat.svg" alt="" width="168" height="165" />
+    <img class="cat-closed" src="/assets/auth/cat-eyes-closed.svg" alt="" width="168" height="165" />
   </div>
+  <div class="card" (focusin)="onFocusIn($event)" (focusout)="passwordInUse.set(false)">
+    <router-outlet (activate)="page.set($event)" (deactivate)="page.set(null)" />
+  </div>
+  <span class="paw paw--left" aria-hidden="true"></span>
+  <span class="paw paw--right" aria-hidden="true"></span>
 </main>
 
-<!-- Footer -->
-<footer class="auth-footer">
-  <span>© 2025 Gatuno · Todos os direitos reservados</span>
-</footer>
+<footer class="footer">© {{ year }} Gatuno · Todos os direitos reservados</footer>
