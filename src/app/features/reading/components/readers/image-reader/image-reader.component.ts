@@ -166,10 +166,11 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 
 		if (!isPlatformBrowser(this.platformId)) return;
 
+		// Only the page that crosses the middle of the screen is being read.
 		const options = {
 			root: null,
-			rootMargin: '0px',
-			threshold: 0.1,
+			rootMargin: '-50% 0px',
+			threshold: 0,
 		};
 
 		this.intersectionObserver = new IntersectionObserver((entries) => {
@@ -192,6 +193,7 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 					}
 				}
 			}
+			this.handleJumpPastEnd();
 		}, options);
 
 		this.lazyLoadObserver = new IntersectionObserver(
@@ -225,6 +227,24 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 		for (const el of this.pageRefs) {
 			this.intersectionObserver?.observe(el.nativeElement);
 			this.lazyLoadObserver?.observe(el.nativeElement);
+		}
+	}
+
+	/** A jump to the end of the document crosses no page on the way. */
+	private handleJumpPastEnd() {
+		const last = this.pageRefs.last?.nativeElement;
+		if (!last) return;
+		const { height, bottom } = last.getBoundingClientRect();
+		if (height === 0 || bottom >= window.innerHeight / 2) return;
+
+		const index = this.pages().length - 1;
+		this.currentPageIndex = index;
+		if (index > this.maxReadPageIndex) {
+			this.maxReadPageIndex = index;
+			this.progressChange.emit({
+				pageIndex: index,
+				totalPages: this.pages().length,
+			});
 		}
 	}
 
