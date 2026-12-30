@@ -16,6 +16,48 @@ export interface BookList {
 	sensitiveContent?: SensitiveContentResponse[];
 }
 
+/** Book fields shown by the cards and the hero of the home page. */
+export interface BookSummary {
+	id: string;
+	title: string;
+	description: string;
+	cover: string | null;
+	blurHash?: string;
+	dominantColor?: string;
+	originalLanguageCode?: string | null;
+	/** Chapter count of the language that has the most chapters. */
+	totalChapters: number;
+	chaptersPerLanguage?: { language: string; count: number }[] | null;
+	updatedAt: string;
+}
+
+export interface ChapterReadState {
+	languageCode: string;
+	/** Null when the request was anonymous. */
+	read: boolean | null;
+}
+
+export interface HomeShelves {
+	latestUpdated: BookSummary[];
+	recentlyAdded: BookSummary[];
+}
+
+export interface HomeBooksRequest {
+	includeShelves: boolean;
+	continueReadingIds: string[];
+	/** Book whose per-chapter read state is wanted. */
+	readStatesOf?: string;
+}
+
+export interface HomeBooksData {
+	/** Null when the request did not ask for them. */
+	shelves: HomeShelves | null;
+	/** Same order as `continueReadingIds`. */
+	continueReading: BookSummary[];
+	/** Empty when unknown. */
+	readStates: ChapterReadState[];
+}
+
 export interface ImageMetadata {
 	blurHash?: string;
 	dominantColor?: string;
@@ -173,6 +215,7 @@ export interface Chapter {
 	title: string;
 	originalUrl: string;
 	index: number;
+	languageCode?: string;
 	pages: Page[];
 	previous?: string;
 	next?: string;

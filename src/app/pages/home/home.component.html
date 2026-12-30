@@ -1,160 +1,101 @@
-<div class="home-container">
-  <div class="aurora-scene" aria-hidden="true">
-    <div class="aurora-orb aurora-orb--warm"></div>
-    <div class="aurora-orb aurora-orb--cold"></div>
-    <div class="aurora-orb aurora-orb--accent"></div>
-    <div class="aurora-mesh"></div>
-  </div>
+<div class="home" [class.home--history-pending]="historyPending()">
+	<h1 class="visually-hidden">Início</h1>
 
-  <h1 class="visually-hidden">Início Gatuno</h1>
-  <!-- Featured Carousel -->
-  @if (isLoadingFeatured()) {
-    <section class="featured-carousel-section skeleton placeholder" style="border-radius: 0;"></section>
-  } @else if (featuredBooks().length > 0) {
-    <section
-      class="featured-carousel-section"
-      aria-label="Livros em destaque"
-      aria-roledescription="carrossel"
-      (mouseenter)="pauseCarousel()"
-      (mouseleave)="resumeCarousel()"
-      (focusin)="pauseCarousel()"
-      (focusout)="resumeCarousel()"
-    >
-      <div class="carousel-track" aria-live="off">
-        @for (book of featuredBooks(); track book.id; let i = $index) {
-          <div
-            class="carousel-item"
-            role="tabpanel"
-            [id]="'carousel-panel-' + i"
-            [attr.aria-labelledby]="'carousel-tab-' + i"
-            [class.active]="i === currentFeaturedIndex()"
-            [attr.aria-hidden]="i !== currentFeaturedIndex()"
-          >
-            <div class="item-background" aria-hidden="true" [style.background-color]="book.dominantColor || 'var(--secondary-color)'">
-              @if (book.blurHash) {
-                <app-blurhash [hash]="book.blurHash" class="bg-blur" />
-              }
-              @if (book.cover) {
-                <img [ngSrc]="book.cover" fill [priority]="i === 0" alt="" class="bg-image" appImageFallback />
-              }
-              <div class="gradient-overlay"></div>
-            </div>
+	<div class="backdrop" aria-hidden="true">
+		@if (backdrop(); as book) {
+			<div class="backdrop-image" [style.background-color]="book.dominantColor || null">
+				@if (book.blurHash; as hash) {
+					<app-blurhash [hash]="hash" [width]="2" [height]="3" />
+				}
+			</div>
+		}
+	</div>
 
-            <div class="item-content">
-              <div class="glass-panel">
-                <div class="cover-container" [style.background-color]="book.dominantColor || 'var(--secondary-color)'">
-                  <!-- Capa é decorativa aqui pois o título já está logo abaixo como h2 -->
-                  <div class="cover-placeholder" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 0;">
-                    <img src="assets/icons/image-placeholder-14824e.svg" alt="Sem capa" class="placeholder-icon" />
-                  </div>
-                  @if (book.cover) {
-                    <img [ngSrc]="book.cover" alt="" width="298" height="453" [priority]="i === 0" appImageFallback style="position: relative; z-index: 1;" />
-                  }
-                </div>
-                <div class="info-container">
-                  <!-- h2 aqui (h1 único e estático fica fora do loop) -->
-                  <h2 class="book-title-heading">{{ book.title }}</h2>
-                  <p class="description">{{ book.description || 'Nenhuma descrição fornecida.' }}</p>
-                  <div class="actions">
-                    <app-button [routerLink]="['/books', book.id]" variant="primary" rounded="small" padding="normal">Ler agora</app-button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        }
-      </div>
+	<div class="content">
+		@if (hero(); as hero) {
+			<app-home-hero
+				eyebrow="Continue de onde parou"
+				[book]="hero.book"
+				[description]="hero.description"
+				[compactDescription]="hero.compactDescription"
+				[progress]="hero.progress"
+				[primaryAction]="{ label: 'Continuar lendo', link: hero.continueLink }"
+				[secondaryAction]="{ label: 'Ver livro', link: ['/books', hero.book.id] }"
+				[animated]="true"
+			/>
+		} @else {
+			@if (historyPending()) {
+				<div class="hero-placeholder hero-placeholder--reader" aria-hidden="true">
+					<div class="placeholder"></div>
+				</div>
+			}
+			@if (featured().length > 0) {
+				<app-featured-carousel class="featured" [books]="featured()" [(index)]="slide" />
+			} @else if (loading()) {
+				<div class="hero-placeholder featured" aria-hidden="true">
+					<div class="placeholder"></div>
+				</div>
+			}
+		}
 
-      <div class="carousel-dots" role="tablist" aria-label="Navegar entre livros em destaque">
-        @for (dot of featuredBooks(); track $index; let i = $index) {
-          <button
-            type="button"
-            role="tab"
-            [id]="'carousel-tab-' + i"
-            [attr.aria-controls]="'carousel-panel-' + i"
-            (click)="setFeatured(i)"
-            [class.active]="i === currentFeaturedIndex()"
-            [attr.aria-selected]="i === currentFeaturedIndex()"
-            [attr.aria-label]="'Livro ' + (i + 1) + ': ' + dot.title"
-            [tabindex]="i === currentFeaturedIndex() ? 0 : -1"
-          ></button>
-        }
-      </div>
-    </section>
-  }
+		@if (historyPending()) {
+			<section class="shelf shelf-placeholder shelf-placeholder--reader" aria-hidden="true">
+				<app-section-header title="Também em andamento" />
+				<div class="cards">
+					@for (item of placeholders; track item) {
+						<div class="card-placeholder"><div class="placeholder"></div></div>
+					}
+				</div>
+			</section>
+		}
 
-  <!-- Continue Reading Section -->
-  @if (isLoadingContinueReading() || continueReadingBooks().length > 0) {
-    @defer (on viewport) {
-      <section class="home-section continue-reading">
-        <h2 class="section-title">Continue a sua leitura</h2>
-        @if (isLoadingContinueReading()) {
-          <div class="horizontal-scroll" aria-busy="true" aria-label="Carregando livros...">
-            @for (i of [1,2,3,4,5]; track i) {
-              <div class="book-item-wrapper" aria-hidden="true">
-                <div class="placeholder" style="width: 200px; height: 300px; border-radius: 0.75rem;"></div>
-              </div>
-            }
-          </div>
-        } @else {
-          <div class="horizontal-scroll" tabindex="0" aria-label="Lista de livros para continuar lendo">
-            @for (book of continueReadingBooks(); track book.id) {
-              <div class="book-item-wrapper">
-                <app-item-book [book]="book" type="grid" />
-              </div>
-            }
-          </div>
-        }
-      </section>
-    } @placeholder {
-      <section class="home-section continue-reading" style="min-height: 400px;">
-        <h2 class="section-title">Continue a sua leitura</h2>
-        <div class="horizontal-scroll" aria-busy="true">
-          @for (i of [1,2,3,4,5]; track i) {
-            <div class="book-item-wrapper" aria-hidden="true">
-              <div class="placeholder" style="width: 200px; height: 300px; border-radius: 0.75rem;"></div>
-            </div>
-          }
-        </div>
-      </section>
-    }
-  }
+		@for (shelf of shelves(); track shelf.title; let firstShelf = $first) {
+			<section class="shelf" [attr.aria-label]="shelf.title">
+				<app-section-header
+					[title]="shelf.title"
+					[link]="shelf.orderBy && '/books'"
+					[queryParams]="{ orderBy: shelf.orderBy, order: 'DESC' }"
+				/>
+				<ul class="cards">
+					@for (card of shelf.cards; track card.book.id) {
+						<li>
+							<app-book-card
+								[book]="card.book"
+								[meta]="card.meta"
+								[progress]="card.progress"
+								[coverLoading]="firstShelf && $index < 2 ? 'eager' : 'lazy'"
+							/>
+						</li>
+					}
+				</ul>
+			</section>
+		}
 
-  <!-- Latest Updated Section -->
-  <section class="home-section latest-updates">
-    <div class="section-header">
-      <h2 class="section-title">Atualizações Recentes</h2>
-      <a routerLink="/books" [queryParams]="{ orderBy: 'updatedAt', order: 'DESC' }" class="view-more" aria-label="Ver todas as atualizações recentes">Ver tudo</a>
-    </div>
+		@if (loading()) {
+			<p class="visually-hidden" role="status">Carregando livros…</p>
+			@for (title of ['Atualizações Recentes', 'Novidades no Gatuno']; track title) {
+				<section class="shelf" aria-hidden="true">
+					<app-section-header [title]="title" />
+					<div class="cards">
+						@for (item of placeholders; track item) {
+							<div class="card-placeholder"><div class="placeholder"></div></div>
+						}
+					</div>
+				</section>
+			}
+		}
 
-    @defer (on viewport) {
-      <app-book-grid
-        [books]="latestUpdatedBooks()"
-        [isLoading]="isLoadingGrid()"
-        type="grid"
-        [skeletonCount]="6"
-      />
-    } @placeholder {
-      <div style="min-height: 400px;"></div>
-    }
-  </section>
-
-  <!-- Recently Added Section -->
-  <section class="home-section recently-added">
-    <div class="section-header">
-      <h2 class="section-title">Novidades no Gatuno</h2>
-      <a routerLink="/books" [queryParams]="{ orderBy: 'createdAt', order: 'DESC' }" class="view-more" aria-label="Ver todas as novidades no Gatuno">Ver tudo</a>
-    </div>
-
-    @defer (on viewport) {
-      <app-book-grid
-        [books]="recentlyAddedBooks()"
-        [isLoading]="isLoadingRecentlyAdded()"
-        type="grid"
-        [skeletonCount]="6"
-      />
-    } @placeholder {
-      <div style="min-height: 400px;"></div>
-    }
-  </section>
+		@if (showError()) {
+			<div class="message" role="alert">
+				<h2>Não foi possível carregar os livros</h2>
+				<p>Verifique sua conexão e tente novamente.</p>
+				<app-button rounded="small" (click)="load()">Tentar novamente</app-button>
+			</div>
+		} @else if (empty()) {
+			<div class="message">
+				<h2>Nenhum livro por aqui</h2>
+				<p>Ainda não há livros disponíveis com os seus filtros de conteúdo.</p>
+			</div>
+		}
+	</div>
 </div>

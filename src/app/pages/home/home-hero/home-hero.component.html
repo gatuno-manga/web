@@ -1,0 +1,52 @@
+<div
+	class="cover"
+	[style.background-color]="book().dominantColor || null"
+>
+	@for (current of [book()]; track current.id) {
+		@if (current.cover; as cover) {
+			<img
+				[class.fade-in]="animated()"
+				[ngSrc]="cover"
+				width="224"
+				height="336"
+				priority
+				[alt]="'Capa de ' + current.title"
+				appImageFallback
+			/>
+		}
+	}
+</div>
+
+<div class="body">
+	<div class="info">
+		<div class="texts">
+			@if (eyebrow(); as eyebrow) {
+				<p class="eyebrow">{{ eyebrow }}</p>
+			}
+			<h2 class="title" [class.title--long]="hasLongTitle()">{{ book().title }}</h2>
+			@if (description(); as description) {
+				<p class="description" [class.description--full]="compactDescription()">{{ description }}</p>
+			}
+			@if (compactDescription(); as compactDescription) {
+				<p class="description description--compact">{{ compactDescription }}</p>
+			}
+		</div>
+		@if (progress(); as progress) {
+			<div class="progress">
+				<div class="track" aria-hidden="true">
+					<span [style.width.%]="progress.ratio * 100"></span>
+				</div>
+				<p class="progress-label">{{ progress.label }}</p>
+			</div>
+		}
+	</div>
+
+	<div class="actions">
+		<a class="action action--primary" [routerLink]="primaryAction().link">{{ primaryAction().label }}</a>
+		@if (secondaryAction(); as action) {
+			<a class="action action--secondary" [routerLink]="action.link">{{ action.label }}</a>
+		}
+	</div>
+
+	<ng-content />
+</div>
