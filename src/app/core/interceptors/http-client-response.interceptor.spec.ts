@@ -55,6 +55,18 @@ describe('httpClientResponseInterceptor', () => {
 		authQueue.reset();
 	});
 
+	it('não deve renovar o token por um 401 do logout, que já segura a vez do refresh', () => {
+		const errorSpy = jasmine.createSpy('error');
+		httpClient.get('/auth/logout').subscribe({ error: errorSpy });
+
+		httpMock
+			.expectOne('/auth/logout')
+			.flush({}, { status: 401, statusText: 'Unauthorized' });
+
+		expect(tokenServiceSpy.refreshTokens).not.toHaveBeenCalled();
+		expect(errorSpy).toHaveBeenCalledTimes(1);
+	});
+
 	it('deve permitir requisições normais passarem', () => {
 		httpClient.get('/data').subscribe((response) => {
 			expect(response).toEqual({ data: 'ok' });
@@ -85,6 +97,25 @@ describe('httpClientResponseInterceptor', () => {
 			'Bearer new-token',
 		);
 		retryReq.flush({ data: 'recovered' });
+	});
+
+	it('deve informar ao refresh qual token foi recusado, para não trocar um que já é novo', () => {
+		tokenServiceSpy.refreshTokens.and.returnValue(
+			refreshSubject.asObservable(),
+		);
+
+		httpClient
+			.get('/protected', {
+				headers: { Authorization: 'Bearer sent-token' },
+			})
+			.subscribe();
+		httpMock
+			.expectOne('/protected')
+			.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+
+		expect(tokenServiceSpy.refreshTokens).toHaveBeenCalledOnceWith(
+			'sent-token',
+		);
 	});
 
 	it('NÃO deve tentar refresh em erro 401 se NÃO houver intenção de sessão (Guest)', () => {

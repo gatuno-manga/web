@@ -18,24 +18,28 @@ import {
 } from '@core/services/storage/cross-tab-sync.service';
 import { payloadToken, Role } from '@models/user.models';
 import { jwtDecode } from 'jwt-decode';
-import { Observable, of, Subscription, throwError, timer } from 'rxjs';
+import { Observable, of, Subject, Subscription, throwError, timer } from 'rxjs';
 import {
 	catchError,
 	finalize,
 	shareReplay,
 	switchMap,
-	tap,
+	takeUntil,
+	throwIfEmpty,
 } from 'rxjs/operators';
 import { CookieService } from './cookie.service';
 import { CsrfService } from './csrf.service';
 import {
+	getAuthErrorCode,
 	isCsrfTokenInvalidError,
 	isDeadSessionRefreshError,
 	isRefreshInProgressError,
 	parseRetryAfterSeconds,
+	REFRESH_ERROR_CODES,
 	retryOnInvalidCsrf,
 	SESSION_EXPIRED_MESSAGE,
 } from './refresh-error.util';
+import { RefreshLockService } from './refresh-lock.service';
 
 type RefreshTokenResponse = {
 	accessToken: string;
@@ -54,14 +58,13 @@ export class UserTokenService {
 	private ngZone = inject(NgZone);
 	private destroyRef = inject(DestroyRef);
 	private crossTabSync = inject(CrossTabSyncService);
+	private refreshLock = inject(RefreshLockService);
 
 	private router = inject(Router);
 	private notificationService = inject(NotificationService);
 
 	private readonly ACCESSKEY = 'accessToken';
-	private readonly REFRESH_LOCK_KEY = 'gatuno-refresh-lock';
 	private readonly SESSION_INTENT_KEY = 'gatuno-session-intent';
-	private readonly LOCK_TIMEOUT_MS = 10000;
 	private readonly REFRESH_MARGIN_SEC = 60;
 	private readonly AUTO_REFRESH_BACKOFF_MS = [
 		30_000, 60_000, 120_000, 240_000, 300_000,
@@ -72,6 +75,7 @@ export class UserTokenService {
 
 	private refreshObservable: Observable<RefreshTokenResponse> | null = null;
 	private refreshSubscription?: Subscription;
+	private readonly sessionEnd$ = new Subject<void>();
 
 	private _accessToken = signal<string | null>(null);
 
@@ -158,15 +162,20 @@ export class UserTokenService {
 						this.scheduleAutoRefresh();
 					}
 				} else if (message.type === 'TOKEN_REMOVE') {
-					this.stopAutoRefresh();
-					this.sessionMayExist = false;
-					if (isPlatformBrowser(this.platformId)) {
-						localStorage.removeItem(this.SESSION_INTENT_KEY);
-					}
-					this._accessToken.set(null);
-					this.csrfService.clear();
+					this.forgetSession();
 				}
 			});
+	}
+
+	private forgetSession(): void {
+		this.sessionEnd$.next();
+		this.stopAutoRefresh();
+		this.sessionMayExist = false;
+		if (isPlatformBrowser(this.platformId)) {
+			localStorage.removeItem(this.SESSION_INTENT_KEY);
+		}
+		this._accessToken.set(null);
+		this.csrfService.clear();
 	}
 
 	setTokens(accessToken: string, csrfToken?: string) {
@@ -187,6 +196,7 @@ export class UserTokenService {
 	}
 
 	removeTokens(notifyUser = false): void {
+		this.sessionEnd$.next();
 		this.stopAutoRefresh();
 		this.cookieService.delete(this.ACCESSKEY, false);
 
@@ -251,12 +261,12 @@ export class UserTokenService {
 		return this.sessionMayExist;
 	}
 
-	private startRefreshTimer(delayMs: number, useCrossTabLock: boolean): void {
+	private startRefreshTimer(delayMs: number): void {
 		if (!isPlatformBrowser(this.platformId) || !this.accessToken) return;
 		this.clearRefreshTimer();
 		this.ngZone.runOutsideAngular(() => {
 			this.refreshSubscription = timer(delayMs).subscribe(() => {
-				this.ngZone.run(() => this.executeAutoRefresh(useCrossTabLock));
+				this.ngZone.run(() => this.executeAutoRefresh());
 			});
 		});
 	}
@@ -275,42 +285,22 @@ export class UserTokenService {
 
 			if (timeToRefresh > 0) {
 				const jitter = Math.floor(Math.random() * 5000);
-				this.startRefreshTimer(timeToRefresh + jitter, true);
+				this.startRefreshTimer(timeToRefresh + jitter);
 			} else {
-				this.startRefreshTimer(5000, false);
+				this.startRefreshTimer(5000);
 			}
 		} catch (_e) {
 			this.removeTokens(false);
 		}
 	}
 
-	private executeAutoRefresh(useCrossTabLock: boolean): void {
-		if (useCrossTabLock) {
-			const lock = localStorage.getItem(this.REFRESH_LOCK_KEY);
-			const now = Date.now();
-
-			if (lock && now - parseInt(lock, 10) < this.LOCK_TIMEOUT_MS) {
-				this.startRefreshTimer(this.LOCK_TIMEOUT_MS, true);
-				return;
-			}
-
-			localStorage.setItem(this.REFRESH_LOCK_KEY, now.toString());
-		}
-
-		this.refreshTokens()
-			.pipe(
-				finalize(() => {
-					if (useCrossTabLock) {
-						localStorage.removeItem(this.REFRESH_LOCK_KEY);
-					}
-				}),
-			)
-			.subscribe({
-				next: () => {
-					this.autoRefreshFailureCount = 0;
-				},
-				error: (err) => this.handleAutoRefreshError(err),
-			});
+	private executeAutoRefresh(): void {
+		this.refreshTokens().subscribe({
+			next: () => {
+				this.autoRefreshFailureCount = 0;
+			},
+			error: (err) => this.handleAutoRefreshError(err),
+		});
 	}
 
 	private handleAutoRefreshError(err: unknown): void {
@@ -324,7 +314,7 @@ export class UserTokenService {
 			this.autoRefreshFailureCount - 1,
 			this.AUTO_REFRESH_BACKOFF_MS.length - 1,
 		);
-		this.startRefreshTimer(this.AUTO_REFRESH_BACKOFF_MS[index], true);
+		this.startRefreshTimer(this.AUTO_REFRESH_BACKOFF_MS[index]);
 	}
 
 	private clearRefreshTimer() {
@@ -344,7 +334,13 @@ export class UserTokenService {
 		this.clearRefreshTimer();
 	}
 
-	refreshTokens(): Observable<RefreshTokenResponse> {
+	/**
+	 * @param rejectedToken token de acesso que não serve mais. Se outra aba já
+	 * o trocou, o novo é devolvido sem gastar o refresh token de novo.
+	 */
+	refreshTokens(
+		rejectedToken: string | null = this._accessToken(),
+	): Observable<RefreshTokenResponse> {
 		if (this.refreshObservable) {
 			return this.refreshObservable;
 		}
@@ -358,32 +354,33 @@ export class UserTokenService {
 			);
 		}
 
-		const initialAccessToken = this._accessToken();
-		const hadSession = this.sessionMayExist;
+		const hadSession = !this.sessionEnded;
 
 		// O fonte HTTP inclui tap, retries e finalize antes do shareReplay.
 		// Assim, refreshObservable só é limpo quando o fluxo completa
 		// (não quando um subscriber individual cancela a subscription).
-		const source = this.executeRefreshWithConflictRetry(
-			initialAccessToken,
-			hadSession,
-		).pipe(
-			catchError((err) => {
-				if (isCsrfTokenInvalidError(err) && !this.csrfWarningShown) {
-					this.csrfWarningShown = true;
-					this.ngZone.run(() => {
-						this.notificationService.show(
-							'Não foi possível validar o token de segurança (CSRF). Tente novamente.',
-							'warning',
-						);
-					});
-				}
-				return throwError(() => err);
-			}),
-			finalize(() => {
-				this.refreshObservable = null;
-			}),
-		);
+		const source = this.refreshLock
+			.run(() => this.refreshInTurn(rejectedToken, hadSession))
+			.pipe(
+				catchError((err) => {
+					if (
+						isCsrfTokenInvalidError(err) &&
+						!this.csrfWarningShown
+					) {
+						this.csrfWarningShown = true;
+						this.ngZone.run(() => {
+							this.notificationService.show(
+								'Não foi possível validar o token de segurança (CSRF). Tente novamente.',
+								'warning',
+							);
+						});
+					}
+					return throwError(() => err);
+				}),
+				finalize(() => {
+					this.refreshObservable = null;
+				}),
+			);
 
 		const obs = source.pipe(
 			shareReplay({ bufferSize: 1, refCount: false }),
@@ -393,7 +390,84 @@ export class UserTokenService {
 		return obs;
 	}
 
-	private postRefresh(): Observable<RefreshTokenResponse> {
+	private refreshInTurn(
+		rejectedToken: string | null,
+		hadSession: boolean,
+	): Observable<RefreshTokenResponse> {
+		if (hadSession && this.sessionEnded) return this.abandonRefresh();
+
+		const renewed = this.findTokenRenewedElsewhere(rejectedToken);
+		if (renewed) return of(renewed);
+
+		return this.executeRefreshWithConflictRetry(
+			rejectedToken,
+			hadSession,
+		).pipe(
+			// A resposta atrasada de uma sessão encerrada não pode trocar os
+			// tokens de um login feito depois.
+			takeUntil(this.sessionEnd$),
+			throwIfEmpty(() => new Error('Sessão encerrada durante o refresh')),
+			catchError((err) => {
+				// Um login em outra aba durante o refresh também invalida o
+				// refresh token enviado; a sessão nova não pode cair por isso.
+				const renewedMeanwhile =
+					isDeadSessionRefreshError(err) &&
+					getAuthErrorCode(err) !==
+						REFRESH_ERROR_CODES.REFRESH_TOKEN_REUSED &&
+					this.findTokenRenewedElsewhere(rejectedToken);
+				return renewedMeanwhile
+					? of(renewedMeanwhile)
+					: throwError(() => err);
+			}),
+		);
+	}
+
+	/** O armazenamento é compartilhado: mostra a saída antes do aviso da outra aba. */
+	private get sessionEnded(): boolean {
+		return (
+			!this.sessionMayExist ||
+			!isPlatformBrowser(this.platformId) ||
+			localStorage.getItem(this.SESSION_INTENT_KEY) !== 'true'
+		);
+	}
+
+	private abandonRefresh(): Observable<never> {
+		this.forgetSession();
+		return throwError(() => new Error('Sessão encerrada em outra aba'));
+	}
+
+	private findTokenRenewedElsewhere(
+		rejectedToken: string | null,
+	): RefreshTokenResponse | null {
+		const token = [
+			this._accessToken(),
+			this.cookieService.get(this.ACCESSKEY, false),
+		].find(
+			(candidate) =>
+				!!candidate &&
+				candidate !== rejectedToken &&
+				this.isUnexpired(candidate),
+		);
+		if (!token) return null;
+
+		if (token !== this._accessToken()) {
+			this._accessToken.set(token);
+			this.resetAutoRefreshState();
+			this.scheduleAutoRefresh();
+		}
+		return { accessToken: token, csrfToken: this.csrfToken ?? undefined };
+	}
+
+	private isUnexpired(token: string): boolean {
+		try {
+			const { exp } = jwtDecode<payloadToken>(token);
+			return !!exp && exp > Math.floor(Date.now() / 1000);
+		} catch {
+			return false;
+		}
+	}
+
+	private postRefresh(hadSession: boolean): Observable<RefreshTokenResponse> {
 		const csrfToken = this.csrfToken?.trim();
 		if (!csrfToken) {
 			return throwError(
@@ -409,26 +483,32 @@ export class UserTokenService {
 				headers: { 'x-csrf-token': csrfToken },
 			})
 			.pipe(
-				tap((body) => {
+				switchMap((body) => {
+					if (hadSession && this.sessionEnded) {
+						return this.abandonRefresh();
+					}
 					if (body?.accessToken) {
 						this.setTokens(body.accessToken, body.csrfToken);
 					}
+					return of(body);
 				}),
 			);
 	}
 
-	private executeRefreshWithCsrfRetry(): Observable<RefreshTokenResponse> {
+	private executeRefreshWithCsrfRetry(
+		hadSession: boolean,
+	): Observable<RefreshTokenResponse> {
 		return retryOnInvalidCsrf(
-			() => this.postRefresh(),
+			() => this.postRefresh(hadSession),
 			() => !!this.csrfToken?.trim(),
 		);
 	}
 
 	private executeRefreshWithConflictRetry(
-		initialAccessToken: string | null,
+		rejectedToken: string | null,
 		hadSession: boolean,
 	): Observable<RefreshTokenResponse> {
-		return this.executeRefreshWithCsrfRetry().pipe(
+		return this.executeRefreshWithCsrfRetry(hadSession).pipe(
 			catchError((err) => {
 				if (!isRefreshInProgressError(err)) {
 					return throwError(() => err);
@@ -437,23 +517,14 @@ export class UserTokenService {
 				return timer(waitSeconds * 1000).pipe(
 					switchMap(() => {
 						const latestCsrf = this.csrfToken?.trim();
-						if (
-							(hadSession && !this.hasValidRefreshToken) ||
-							!latestCsrf
-						) {
+						if ((hadSession && this.sessionEnded) || !latestCsrf) {
 							return throwError(() => err);
 						}
-						const currentToken = this._accessToken();
-						if (
-							currentToken &&
-							currentToken !== initialAccessToken
-						) {
-							return of({
-								accessToken: currentToken,
-								csrfToken: this.csrfToken ?? undefined,
-							});
-						}
-						return this.executeRefreshWithCsrfRetry();
+						const renewed =
+							this.findTokenRenewedElsewhere(rejectedToken);
+						return renewed
+							? of(renewed)
+							: this.executeRefreshWithCsrfRetry(hadSession);
 					}),
 				);
 			}),

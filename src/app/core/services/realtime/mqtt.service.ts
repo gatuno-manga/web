@@ -81,6 +81,8 @@ export class MqttService implements OnDestroy {
 	private client: MqttClient | null = null;
 	/** Tentativa que ainda carrega a biblioteca; trocá-la ou zerá-la descarta a anterior. */
 	private pendingConnection: symbol | null = null;
+	/** Token que o broker recusou e que ainda não foi trocado por um aceito. */
+	private rejectedToken: string | null = null;
 	private destroyRef = inject(DestroyRef);
 
 	private readonly _connected = signal<boolean>(false);
@@ -169,6 +171,9 @@ export class MqttService implements OnDestroy {
 	) {
 		this.isBrowser = typeof this.window.location !== 'undefined';
 		this.setupNetworkListener();
+		toObservable(this.userTokenService.accessTokenSignal)
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe(() => this.reconnectWithRenewedToken());
 	}
 
 	ngOnDestroy(): void {
@@ -237,6 +242,26 @@ export class MqttService implements OnDestroy {
 			message.includes('identifier rejected') ||
 			message.includes('connection refused')
 		);
+	}
+
+	private recoverFromRejectedToken(token: string): void {
+		this.dropConnection();
+		this._connected.set(false);
+		this.rejectedToken = token;
+		// Se a renovação falhar agora, o próximo token que chegar reconecta.
+		this.userTokenService.refreshTokens(token).subscribe({
+			next: () => this.reconnectWithRenewedToken(),
+			error: () => {},
+		});
+	}
+
+	private reconnectWithRenewedToken(): void {
+		if (
+			this.rejectedToken &&
+			this.rejectedToken !== this.userTokenService.accessToken
+		) {
+			this.connect();
+		}
 	}
 
 	private disconnectForOffline(): void {
@@ -339,14 +364,12 @@ export class MqttService implements OnDestroy {
 		}
 
 		const { brokerUrl, protocol } = this.getBrokerConfig();
-		const userId = this.userTokenService.userIdSignal();
 
 		this.client = this.createMqttClient(connect, brokerUrl, {
 			protocolId: 'MQTT',
 			protocolVersion: 4,
 			clientId: `gatuno_web_${Math.random().toString(16).substring(2, 8)}`,
-			username: userId || 'gatuno-user',
-			password: token,
+			...this.buildCredentials(token),
 			protocol,
 			keepalive: 5,
 			clean: true,
@@ -354,6 +377,15 @@ export class MqttService implements OnDestroy {
 		});
 
 		this.setupClientListeners();
+	}
+
+	private buildCredentials(
+		token: string,
+	): Pick<IClientOptions, 'username' | 'password'> {
+		return {
+			username: this.userTokenService.userIdSignal() || 'gatuno-user',
+			password: token,
+		};
 	}
 
 	protected createMqttClient(
@@ -409,6 +441,7 @@ export class MqttService implements OnDestroy {
 			);
 			this._connected.set(true);
 			this.reconnectAttempts = 0;
+			this.rejectedToken = null;
 			this.resubscribeAll();
 
 			// Assinar tópicos globais dinamicamente via API
@@ -482,6 +515,13 @@ export class MqttService implements OnDestroy {
 			this.transitionTo(WebSocketConnectionState.ERROR, err.message);
 
 			if (this.isAuthError(err)) {
+				const token = String(client.options.password);
+				const renewedTokenAlsoRejected =
+					this.rejectedToken !== null && this.rejectedToken !== token;
+				if (!renewedTokenAlsoRejected) {
+					this.recoverFromRejectedToken(token);
+					return;
+				}
 				logConnectionEvent(
 					this.serviceName,
 					'auth-error',
@@ -505,6 +545,14 @@ export class MqttService implements OnDestroy {
 				this.disconnect();
 				return;
 			}
+
+			const token = this.userTokenService.accessToken;
+			if (!token) {
+				this.disconnect();
+				return;
+			}
+			// O mqtt.js monta cada reconexão com as opções da criação do cliente.
+			Object.assign(client.options, this.buildCredentials(token));
 
 			this.transitionTo(
 				WebSocketConnectionState.RECONNECTING,
@@ -653,6 +701,7 @@ export class MqttService implements OnDestroy {
 
 	disconnect(): void {
 		this.dropConnection();
+		this.rejectedToken = null;
 		this.transitionTo(
 			WebSocketConnectionState.DISCONNECTED,
 			'Desconexão manual',

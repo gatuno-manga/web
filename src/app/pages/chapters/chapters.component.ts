@@ -63,6 +63,7 @@ import { AsideComponent } from '@ui/organisms/aside/aside.component';
 import { ContextMenuService } from '@ui/organisms/context-menu/context-menu.service';
 import { fromEvent, lastValueFrom } from 'rxjs';
 import { throttleTime } from 'rxjs/operators';
+import { resolveResumePageIndex } from './resume-position';
 
 type ChapterLoadOrigin =
 	| 'route'
@@ -162,6 +163,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	private suppressChapterLoadErrorOnClose = true;
 	private currentChapterRouteId: string | null = null;
 	private currentLoadRequestId = 0;
+	private readonly READER_WAIT_LIMIT_MS = 20_000;
 
 	private pageObjectUrls: string[] = [];
 	private destroyRef = inject(DestroyRef);
@@ -829,33 +831,65 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		const currentChapter = this.chapter();
 		if (!currentChapter) return;
 
+		const requestId = this.currentLoadRequestId;
 		const progress = await this.readingProgressService.getProgress(
 			currentChapter.id,
 		);
+		if (this.currentLoadRequestId !== requestId) return;
 		const totalPages = currentChapter.pages?.length || 0;
 		const savedPageIndex = progress?.pageIndex || 0;
 
-		const isLastPage = savedPageIndex >= totalPages - 1;
-		const targetPageIndex = isLastPage ? 0 : savedPageIndex;
+		const targetPageIndex = resolveResumePageIndex(
+			savedPageIndex,
+			totalPages,
+		);
 
 		this.maxReadPageIndex = targetPageIndex;
-		this.savedPageIndex.set(targetPageIndex);
+		// O template converte este valor em rolagem supondo 10 páginas, o que
+		// adiantaria o texto; nele, só scrollToPage conhece o total.
+		this.savedPageIndex.set(
+			currentChapter.contentType === 'text' ? 0 : targetPageIndex,
+		);
 
 		if (targetPageIndex > 0) {
-			// Delay to ensure readers are rendered and ready
-			setTimeout(() => {
-				if (this.imageReader) {
-					this.imageReader.scrollToPage(targetPageIndex);
-				} else if (this.documentReader) {
-					this.documentReader.scrollToPage(targetPageIndex);
-				} else if (this.textReader) {
-					this.textReader.scrollToPage(targetPageIndex);
-				}
-			}, 200);
+			this.scrollToPageWhenReady(targetPageIndex, requestId);
 		} else {
 			this.readingProgress.set(0);
 			setTimeout(() => this.scrollToTop(), 200);
 		}
+	}
+
+	private scrollToPageWhenReady(
+		pageIndex: number,
+		requestId: number,
+		deadline = Date.now() + this.READER_WAIT_LIMIT_MS,
+	) {
+		// Delay to ensure readers are rendered and ready
+		setTimeout(() => {
+			if (
+				this.destroyRef.destroyed ||
+				this.currentLoadRequestId !== requestId
+			) {
+				return;
+			}
+			// O texto aparece depois do leitor; sem ele não há altura para rolar.
+			const textIsRendered = !!this.textReader
+				?.contentRef()
+				?.nativeElement.textContent.trim();
+			const reader =
+				this.imageReader ??
+				this.documentReader ??
+				(textIsRendered ? this.textReader : undefined);
+			if (reader) {
+				reader.scrollToPage(pageIndex);
+				return;
+			}
+			// Um capítulo vazio ou que falhou ao renderizar nunca fica pronto.
+			if (Date.now() >= deadline) return;
+			// O @defer que cria o leitor não atualiza o @ViewChild desta tela.
+			this.cdr.markForCheck();
+			this.scrollToPageWhenReady(pageIndex, requestId, deadline);
+		}, 200);
 	}
 
 	async nextPage() {
@@ -893,7 +927,6 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	}
 
 	private async markChapterAsCompleted() {
-		this.readingProgressService.cancelPendingSync();
 		await this.markCurrentChapterAsRead();
 
 		const current = this.chapter();
@@ -1058,6 +1091,11 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	onPagesDoubleClick(event: MouseEvent) {
 		const host = event.currentTarget as HTMLElement | null;
 		if (!host) {
+			return;
+		}
+
+		const selectedText = window.getSelection()?.toString().trim();
+		if (selectedText && !this.isImageReader()) {
 			return;
 		}
 
