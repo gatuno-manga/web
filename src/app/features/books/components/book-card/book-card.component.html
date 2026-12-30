@@ -1,13 +1,23 @@
-<article class="card">
+<article class="card" [class.has-flag]="flag()">
 	<div class="frame">
 		<div class="cover">
-			@if (book().cover; as cover) {
+			@if (offlineCover(); as cover) {
+				<img
+					class="cover-image"
+					[src]="cover"
+					width="165"
+					height="248"
+					[alt]="'Capa de ' + book().title"
+					appImageFallback
+				/>
+			} @else if (book().cover; as cover) {
 				<img
 					class="cover-image"
 					[ngSrc]="cover"
 					width="165"
 					height="248"
-					[loading]="coverLoading()"
+					[priority]="loading === 'priority'"
+					[loading]="loading === 'priority' ? undefined : loading"
 					[alt]="'Capa de ' + book().title"
 					appImageFallback
 				/>
@@ -20,8 +30,8 @@
 					alt="Sem capa"
 				/>
 			}
-			@if (book().description; as synopsis) {
-				<div class="synopsis"><p>{{ synopsis }}</p></div>
+			@if (layout() !== 'list' && synopsis()) {
+				<div class="synopsis"><p>{{ synopsis() }}</p></div>
 			}
 			@if (flag(); as flag) {
 				<img
@@ -33,17 +43,25 @@
 					[alt]="flag.alt"
 				/>
 			}
+			@if (downloadStatus()) {
+				<app-download-badge [bookId]="book().id" />
+			}
 		</div>
 	</div>
 
-	<div class="progress" [class.progress--hidden]="!hasProgress()" aria-hidden="true">
-		<span [style.width.%]="(progress() ?? 0) * 100"></span>
-	</div>
+	@if (layout() === 'grid') {
+		<div class="progress" [class.progress--hidden]="!hasProgress()" aria-hidden="true">
+			<span [style.width.%]="(progress() ?? 0) * 100"></span>
+		</div>
+	}
 
 	<div class="texts">
 		<h3 class="title">
 			<a class="link" [routerLink]="['/books', book().id]">{{ book().title }}</a>
 		</h3>
+		@if (layout() === 'list' && synopsis()) {
+			<p class="summary">{{ synopsis() }}</p>
+		}
 		@if (meta(); as meta) {
 			<p class="meta">{{ meta }}</p>
 		}
