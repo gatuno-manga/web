@@ -7,7 +7,7 @@ import {
 import { ActivatedRoute, Router } from '@angular/router';
 import { BookService } from '@features/books/services/book.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { SearchMoleculeComponent } from './search.molecule';
 
 describe('SearchMoleculeComponent', () => {
@@ -157,5 +157,34 @@ describe('SearchMoleculeComponent', () => {
 		});
 		expect(component.searchResults().length).toBe(1);
 		expect(component.searchResults()[0].id).toBe('1');
+	}));
+
+	it('should ignore a response that arrives after the field was cleared', fakeAsync(() => {
+		const response = new Subject<any>();
+		mockBookService.getBooks.and.returnValue(response);
+
+		component.searchControl.setValue('test');
+		tick(300);
+		expect(component.isSearching()).toBeTrue();
+
+		component.searchControl.setValue('');
+		response.next({ data: [{ id: '1', title: 'Test Book' }] });
+
+		expect(component.searchResults()).toEqual([]);
+		expect(component.isSearching()).toBeFalse();
+	}));
+
+	it('should wait for a pause in typing before searching', fakeAsync(() => {
+		mockBookService.getBooks.and.returnValue(of({ data: [] } as any));
+
+		component.searchControl.setValue('te');
+		tick(200);
+		component.searchControl.setValue('test');
+		tick(300);
+
+		expect(mockBookService.getBooks).toHaveBeenCalledOnceWith({
+			search: 'test',
+			limit: 5,
+		});
 	}));
 });

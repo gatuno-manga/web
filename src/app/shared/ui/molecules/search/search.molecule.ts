@@ -15,13 +15,9 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { BookService } from '@features/books/services/book.service';
 import { BookList } from '@models/book.models';
 import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
-import {
-	debounceTime,
-	distinctUntilChanged,
-	filter,
-	switchMap,
-	tap,
-} from 'rxjs';
+import { distinctUntilChanged, EMPTY, switchMap, tap, timer } from 'rxjs';
+
+const SEARCH_DELAY_MS = 300;
 
 @Component({
 	selector: 'app-search',
@@ -55,18 +51,28 @@ export class SearchMoleculeComponent {
 	constructor() {
 		this.searchControl.valueChanges
 			.pipe(
-				debounceTime(300),
 				distinctUntilChanged(),
 				tap((term) => {
+					this.isSearching.set(false);
 					if (!term) {
 						this.searchResults.set([]);
 						this.focusedIndex.set(-1);
 					}
 				}),
-				filter((term) => term.length >= 2),
-				tap(() => this.isSearching.set(true)),
+				// A espera fica dentro do switchMap para que qualquer tecla já
+				// descarte a busca anterior, inclusive ao limpar o campo.
 				switchMap((term) =>
-					this.bookService.getBooks({ search: term, limit: 5 }),
+					term.length < 2
+						? EMPTY
+						: timer(SEARCH_DELAY_MS).pipe(
+								tap(() => this.isSearching.set(true)),
+								switchMap(() =>
+									this.bookService.getBooks({
+										search: term,
+										limit: 5,
+									}),
+								),
+							),
 				),
 				tap(() => this.isSearching.set(false)),
 				takeUntilDestroyed(),
