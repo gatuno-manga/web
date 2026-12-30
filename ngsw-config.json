@@ -19,13 +19,25 @@
 					"/index.html",
 					"/manifest.webmanifest",
 					"/*.css",
-					"/*.js"
+					"/*.js",
+					"!/custom-sw.js",
+					"!/dashboard-charts-*.js",
+					"!/sensitive-content.component-*.js",
+					"!/mqtt.esm-*.js",
+					"!/index.esm-*.js"
 				]
 			}
 		},
 		{
+			"name": "online-only",
+			"installMode": "lazy",
+			"resources": {
+				"files": ["/*.js", "!/custom-sw.js"]
+			}
+		},
+		{
 			"name": "assets",
-			"installMode": "prefetch",
+			"installMode": "lazy",
 			"updateMode": "prefetch",
 			"resources": {
 				"files": [
