@@ -281,8 +281,7 @@ export class MqttService implements OnDestroy {
 			'Iniciando conexão MQTT',
 		);
 
-		// Sem rede o import() falharia, e o navegador pode guardar a falha no
-		// mapa de módulos até a página recarregar.
+		// Sem rede o import() só falharia; quem retoma é o evento de volta da rede.
 		if (!this.networkStatusService.isOnline()) {
 			this.transitionTo(
 				WebSocketConnectionState.OFFLINE_PAUSED,
