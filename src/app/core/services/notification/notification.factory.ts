@@ -118,6 +118,7 @@ export class NotificationFactory {
 			useBackdrop: config.useBackdrop ?? true,
 			backdropOpacity: config.backdropOpacity,
 			size: config.size,
+			closeButton: config.closeButton,
 		};
 		return { kind: 'modal', data: modal };
 	}

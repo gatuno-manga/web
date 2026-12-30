@@ -1,40 +1,58 @@
-<div class="prompt-modal-content" role="dialog" aria-labelledby="prompt-title">
-	<div class="settings-header">
+<div
+	class="prompt"
+	role="dialog"
+	aria-modal="true"
+	aria-labelledby="prompt-title"
+	[attr.aria-describedby]="message() ? 'prompt-message' : null"
+	(keydown.escape)="cancel()"
+>
+	<div class="prompt-header">
 		<h2 id="prompt-title">{{ title() }}</h2>
 		@if (message()) {
-			<p class="subtitle">{{ message() }}</p>
+			<p id="prompt-message">{{ message() }}</p>
 		}
 	</div>
-	<div class="settings-body">
-		<div class="setting-item column">
-			<app-text-area
-				id="prompt-input"
-				[ngModel]="inputValue()"
-				(ngModelChange)="inputValue.set($event)"
-				[placeholder]="placeholder()"
-				[rows]="3"
-				aria-describedby="prompt-title"
-			></app-text-area>
-		</div>
 
-		@if (showIsPublicToggle()) {
-			<div class="setting-item switch-row">
-				<div class="label-col">
-					<label for="prompt-public">Público</label>
-					<span class="hint">Visível para outros usuários</span>
-				</div>
-				<div class="action-col">
-					<app-switch
-						id="prompt-public"
-						[ngModel]="isPublic()"
-						(ngModelChange)="isPublic.set($event)"
-					></app-switch>
-				</div>
-			</div>
-		}
-	</div>
-	<div class="settings-footer">
-		<app-button (click)="cancel()" variant="text">Cancelar</app-button>
-		<app-button (click)="confirm()" variant="primary">Confirmar</app-button>
+	<app-text-area
+		[id]="'prompt-input'"
+		[ngModel]="inputValue()"
+		(ngModelChange)="inputValue.set($event)"
+		[ariaLabel]="fieldLabel() || title()"
+		[placeholder]="placeholder()"
+		[maxLength]="maxLength()"
+		[readonly]="pending()"
+		[invalid]="!!error()"
+		[describedBy]="error() ? 'prompt-error' : null"
+	/>
+
+	@if (error()) {
+		<p id="prompt-error" class="prompt-error" role="alert">{{ error() }}</p>
+	}
+
+	@if (showIsPublicToggle()) {
+		<app-switch
+			class="prompt-switch"
+			[ngModel]="isPublic()"
+			(ngModelChange)="isPublic.set($event)"
+		>
+			<span class="prompt-switch-text">
+				<span class="prompt-switch-title">Página pública</span>
+				<span class="prompt-switch-hint">Aparece no seu perfil para outras pessoas.</span>
+			</span>
+		</app-switch>
+	}
+
+	<div class="prompt-actions">
+		<app-button
+			variant="outline"
+			tone="neutral"
+			rounded="small"
+			(click)="cancel()"
+		>
+			Cancelar
+		</app-button>
+		<app-button rounded="small" [disabled]="pending()" (click)="confirm()">
+			{{ pending() ? pendingLabel() : confirmLabel() }}
+		</app-button>
 	</div>
 </div>

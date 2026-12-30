@@ -1122,59 +1122,85 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	}
 
 	private savePage(page: Page, chapter: Chapter) {
+		if (
+			!this.userTokenService.hasValidAccessTokenSignal() &&
+			!this.userTokenService.hasValidRefreshToken
+		) {
+			this.modalNotificationService.show(
+				'Entre para salvar páginas',
+				'As páginas salvas ficam na sua conta. Deseja fazer login?',
+				[
+					{ label: 'Cancelar', type: 'secondary' },
+					{
+						label: 'Fazer login',
+						type: 'primary',
+						callback: () =>
+							this.router.navigate(['/auth/login'], {
+								queryParams: { returnUrl: this.router.url },
+							}),
+					},
+				],
+			);
+			return;
+		}
+
+		const save = async (
+			comment: string,
+			isPublic: boolean,
+		): Promise<string | null> => {
+			if (!page.id) return 'ID da página não encontrado.';
+			try {
+				await lastValueFrom(
+					this.savedPagesService.savePage({
+						pageId: page.id,
+						chapterId: chapter.id,
+						bookId: chapter.bookId,
+						comment,
+						isPublic,
+					}),
+				);
+			} catch (err) {
+				console.error('Error saving page', err);
+				return err instanceof HttpErrorResponse && err.status === 400
+					? 'Esta página já está salva.'
+					: 'Não foi possível salvar a página. Tente de novo.';
+			}
+			// The user may have closed this dialog and opened another one.
+			if (
+				this.notificationService.modal()?.componentData ===
+				componentData
+			) {
+				this.modalNotificationService.close();
+			}
+			this.notificationService.success('Página salva com sucesso!');
+			return null;
+		};
+
+		const componentData = {
+			title: 'Salvar página',
+			message: 'A nota é opcional.',
+			placeholder: 'Cena importante…',
+			fieldLabel: 'Nota',
+			maxLength: 1000,
+			confirmLabel: 'Salvar',
+			showIsPublicToggle: true,
+			close: (comment: string | null, isPublic = false) => {
+				if (comment !== null) return save(comment, isPublic);
+				this.modalNotificationService.close();
+				return undefined;
+			},
+		};
+
 		this.notificationService.notify({
 			message: '',
 			level: 'custom',
 			severity: NotificationSeverity.CRITICAL,
 			component: PromptModalComponent,
-			componentData: {
-				title: 'Salvar Página',
-				message: 'Deseja adicionar uma nota a esta página?',
-				placeholder: 'Ex: Cena importante...',
-				showIsPublicToggle: true,
-				close: (comment: string | null, isPublic?: boolean) => {
-					this.modalNotificationService.close();
-
-					if (comment !== null) {
-						if (!page.id) {
-							this.notificationService.error(
-								'ID da página não encontrado.',
-							);
-							return;
-						}
-
-						this.savedPagesService
-							.savePage({
-								pageId: page.id,
-								chapterId: chapter.id,
-								bookId: chapter.bookId,
-								comment: comment,
-								isPublic: isPublic ?? false,
-							})
-							.subscribe({
-								next: () => {
-									this.notificationService.success(
-										'Página salva com sucesso!',
-									);
-								},
-								error: (err) => {
-									console.error('Error saving page', err);
-									if (err.status === 400) {
-										this.notificationService.info(
-											'Esta página já está salva.',
-										);
-									} else {
-										this.notificationService.error(
-											'Erro ao salvar página.',
-										);
-									}
-								},
-							});
-					}
-				},
-			},
+			componentData,
 			useBackdrop: true,
-			backdropOpacity: 0.5,
+			backdropOpacity: 0.65,
+			size: 'small',
+			closeButton: false,
 		});
 	}
 }

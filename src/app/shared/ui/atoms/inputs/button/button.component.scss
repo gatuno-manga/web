@@ -100,6 +100,16 @@ button {
 		}
 	}
 
+	&.btn-outline.tone-neutral {
+		border: 1px solid var(--border-color);
+		color: var(--app-text-color);
+
+		&:not(:disabled):hover {
+			background-color: var(--hover-color);
+			color: var(--app-text-color);
+		}
+	}
+
 	&:disabled {
 		opacity: 0.6;
 		cursor: not-allowed;

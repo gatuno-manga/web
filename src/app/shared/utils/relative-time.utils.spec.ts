@@ -25,4 +25,12 @@ describe('formatRelativeTime', () => {
 	it('shows nothing for an invalid date', () => {
 		expect(formatRelativeTime('', now)).toBe('');
 	});
+
+	it('should write the unit in full in the long style', () => {
+		const fiveHoursAgo = new Date(now.getTime() - 5 * 3_600_000);
+
+		expect(formatRelativeTime(fiveHoursAgo, now, 'long')).toBe(
+			'há 5 horas',
+		);
+	});
 });

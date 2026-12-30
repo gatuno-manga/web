@@ -1,0 +1,48 @@
+<app-text-area
+	#field
+	class="field"
+	[id]="fieldId()"
+	[value]="draft()"
+	(valueChange)="draftChange.emit($event)"
+	(focus)="opened.emit()"
+	[ariaLabel]="label()"
+	[placeholder]="placeholder()"
+	[maxLength]="maxLength"
+	[showCounter]="nearLimit()"
+	[allowResize]="!collapsed()"
+	[readonly]="pending()"
+	[invalid]="!!error()"
+	[describedBy]="error() ? fieldId() + '-error' : null"
+/>
+
+@if (error()) {
+	<p class="error" role="alert" [id]="fieldId() + '-error'">{{ error() }}</p>
+}
+
+@if (!collapsed()) {
+	<div class="footer">
+		<div class="toolbar" role="group" aria-label="Formatação">
+			<button type="button" aria-label="Negrito" (click)="wrap('**', 'texto em negrito')">N</button>
+			<button type="button" aria-label="Itálico" (click)="wrap('*', 'texto em itálico')">I</button>
+			<button type="button" (click)="wrap('||', 'spoiler')">Spoiler</button>
+			<button type="button" (click)="insertLink()">Link</button>
+			<button type="button" (click)="insertImage()">Imagem</button>
+		</div>
+		<div class="actions">
+			@if (cancelable()) {
+				<app-button
+					variant="outline"
+					tone="neutral"
+					rounded="small"
+					[disabled]="pending()"
+					(click)="cancelled.emit()"
+				>
+					Cancelar
+				</app-button>
+			}
+			<app-button rounded="small" [disabled]="pending()" (click)="submitted.emit()">
+				{{ pending() ? 'Enviando…' : submitLabel() }}
+			</app-button>
+		</div>
+	</div>
+}

@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { NotificationService } from '@core/services/notification/notification.service';
@@ -89,5 +90,60 @@ describe('OverlayNotificationComponent', () => {
 		fixture.detectChanges();
 
 		expect(notificationService.modal()?.title).toBe('Aguarde');
+	});
+
+	describe('keyboard', () => {
+		let opener: HTMLButtonElement;
+		const pressEscape = () =>
+			fixture.nativeElement
+				.querySelector('.modal-content')
+				.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+		const focusMoved = async () => {
+			for (let i = 0; i < 50 && document.activeElement === opener; i++) {
+				await new Promise((resolve) => setTimeout(resolve, 10));
+			}
+		};
+
+		beforeEach(() => {
+			opener = document.createElement('button');
+			document.body.append(opener);
+			opener.focus();
+		});
+
+		afterEach(() => opener.remove());
+
+		it('should move the focus into the modal and give it back on Escape', async () => {
+			notificationService.showModal('Mensagem', 'info', 'Título');
+			fixture.detectChanges();
+			await focusMoved();
+			expect(
+				fixture.nativeElement
+					.querySelector('.modal-content')
+					.contains(document.activeElement),
+			).toBeTrue();
+
+			pressEscape();
+			fixture.detectChanges();
+
+			expect(notificationService.modal()).toBeNull();
+			expect(document.activeElement).toBe(opener);
+		});
+
+		it('should leave Escape to modals with their own component', () => {
+			@Component({ template: '<button type="button">Ok</button>' })
+			class CustomModalComponent {}
+			notificationService.notify({
+				message: '',
+				level: 'custom',
+				severity: NotificationSeverity.CRITICAL,
+				component: CustomModalComponent,
+				componentData: {},
+			});
+			fixture.detectChanges();
+
+			pressEscape();
+
+			expect(notificationService.modal()).not.toBeNull();
+		});
 	});
 });

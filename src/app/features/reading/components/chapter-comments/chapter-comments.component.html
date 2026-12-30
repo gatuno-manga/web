@@ -1,251 +1,240 @@
-<section class="chapter-comments">
-	<div class="chapter-comments__header">
-		<h3>Comunidade</h3>
-		@if (commentsPage(); as pageInfo) {
-			<span>{{ pageInfo.metadata.total | number: '1.0-0' : 'pt-BR' }} COMENTÁRIO{{ pageInfo.metadata.total !== 1 ? 'S' : '' }}</span>
+<section class="comments" aria-labelledby="comments-title">
+	<header class="heading">
+		<h2 id="comments-title" tabindex="-1">Comunidade</h2>
+		@if (commentsPage(); as page) {
+			<span>
+				{{ page.metadata.total | number: '1.0-0' : 'pt-BR' }}
+				{{ page.metadata.total === 1 ? 'comentário' : 'comentários' }}
+			</span>
 		}
-	</div>
+	</header>
 
-	<div class="chapter-comments__new">
-		<div class="chapter-comments__avatar">
-			@if (userProfile()?.profileImageUrl; as avatar) {
-				<img [src]="avatar" alt="Avatar" />
-			} @else {
-				<span>{{ (userProfile()?.name || userProfile()?.userName || userEmail() || '?') | commentInitials }}</span>
+	@if (signedIn() || draftFor('new')) {
+		<div class="composer">
+			@if (composerOpen()) {
+				<span class="avatar">
+					@if (userProfile()?.profileImageUrl; as photo) {
+						<img [src]="photo" alt="" width="36" height="36" />
+					} @else {
+						{{ (userProfile()?.name || userProfile()?.userName || userEmail()) | commentInitials }}
+					}
+				</span>
 			}
-		</div>
-		<div class="chapter-comments__new-content">
-			<textarea
-				id="new-comment-textarea"
+			<app-comment-editor
+				fieldId="comment-new"
+				label="Novo comentário"
 				placeholder="Junte-se à discussão..."
-				[value]="newCommentContent()"
-				(input)="onNewCommentInput($event)"
-				maxlength="2000"
-			></textarea>
-			
-			<div class="chapter-comments__new-footer">
-				<div class="chapter-comments__toolbar">
-					<button
-						type="button"
-						(click)="applyBold('new-comment-textarea')"
-					>
-						N
-					</button>
-					<button
-						type="button"
-						(click)="applyItalic('new-comment-textarea')"
-					>
-						I
-					</button>
-					<button
-						type="button"
-						(click)="applySpoiler('new-comment-textarea')"
-					>
-						Spoiler
-					</button>
-					<button
-						type="button"
-						(click)="insertLink('new-comment-textarea')"
-					>
-						Link
-					</button>
-					<button
-						type="button"
-						(click)="insertImage('new-comment-textarea')"
-					>
-						Imagem
-					</button>
-				</div>
-				<button type="button" class="btn-publish" (click)="submitComment()">
-					Publicar Comentário
-				</button>
-			</div>
-		</div>
-	</div>
-
-	<div class="chapter-comments__filters-wrapper">
-		<button type="button" class="filter-toggle" (click)="showFilters.set(!showFilters())">
-			<app-icons name="settings" size="18" />
-			Configurações
-		</button>
-		
-		@if (showFilters()) {
-			<div class="chapter-comments__filters">
-				<label>
-					Raízes por página
-					<select (change)="onRootLimitChange($event)">
-						<option [selected]="commentsRootLimit() === 5" value="5">
-							5
-						</option>
-						<option [selected]="commentsRootLimit() === 10" value="10">
-							10
-						</option>
-						<option [selected]="commentsRootLimit() === 20" value="20">
-							20
-						</option>
-					</select>
-				</label>
-
-				<label>
-					Profundidade de respostas
-					<select (change)="onRepliesDepthChange($event)">
-						<option [selected]="repliesMaxDepth() === 2" value="2">
-							2 níveis
-						</option>
-						<option [selected]="repliesMaxDepth() === 4" value="4">
-							4 níveis
-						</option>
-						<option [selected]="repliesMaxDepth() === 8" value="8">
-							8 níveis
-						</option>
-						<option [selected]="repliesMaxDepth() === 12" value="12">
-							12 níveis
-						</option>
-					</select>
-				</label>
-			</div>
-		}
-	</div>
-
-	@if (commentsLoading()) {
-		<div class="chapter-comments__empty">Carregando comentários...</div>
-	} @else if (flatComments().length === 0) {
-		<div class="chapter-comments__empty">
-			Seja o primeiro a comentar neste capítulo.
+				submitLabel="Publicar"
+				[draft]="draftFor('new') ?? ''"
+				(draftChange)="setDraft('new', $event)"
+				[collapsed]="!composerOpen()"
+				(opened)="composerFocused.set(true)"
+				[pending]="pending() === 'new'"
+				[error]="errorFor('new')"
+				(submitted)="submitComment()"
+			/>
 		</div>
 	} @else {
-		<div class="chapter-comments__list">
-			@for (item of flatComments(); track item.comment.id) {
+		<a class="sign-in" routerLink="/auth/login" [queryParams]="{ returnUrl: router.url }">
+			Entre na sua conta para participar da discussão
+		</a>
+	}
+
+	@if (loadError(); as message) {
+		<div class="state" role="alert">
+			<p>{{ message }}</p>
+			<app-button variant="outline" tone="neutral" rounded="small" (click)="reload()">
+				Tentar novamente
+			</app-button>
+		</div>
+	}
+
+	@if (commentsPage(); as page) {
+		@if (comments().length === 0) {
+			<p class="state">Seja o primeiro a comentar neste capítulo.</p>
+		}
+
+		<div
+			class="list"
+			[attr.aria-busy]="commentsLoading()"
+			(click)="revealSpoiler($event)"
+			(keydown.enter)="revealSpoiler($event)"
+			(keydown.space)="revealSpoiler($event)"
+		>
+			@for (item of comments(); track item.comment.id) {
+				@let comment = item.comment;
+				@let replyTarget = 'reply-' + comment.id;
+				@let editTarget = 'edit-' + comment.id;
 				<article
-					class="chapter-comments__item"
-					[style.width.%]="100 - (item.depth * 6.25)"
-					[class.is-reply]="item.depth > 0"
+					class="comment"
+					tabindex="-1"
+					[id]="'comment-' + comment.id"
+					[style.--depth]="item.depth"
+					[attr.aria-label]="(item.replyTo ? 'Resposta de ' + comment.userName + ' a ' + item.replyTo : 'Comentário de ' + comment.userName)"
 				>
-					<div class="chapter-comments__avatar" [class.small]="item.depth > 0">
-						@if (item.comment.profileImageUrl) {
-							<img
-								[src]="item.comment.profileImageUrl"
-								alt="Avatar de {{ item.comment.userName }}"
-							/>
+					<span class="avatar">
+						@if (comment.profileImageUrl) {
+							<img [src]="comment.profileImageUrl" alt="" width="36" height="36" loading="lazy" />
 						} @else {
-							<span>
-								{{ (item.comment.userName) | commentInitials }}
+							{{ comment.userName | commentInitials }}
+						}
+					</span>
+
+					<div class="body">
+						<div class="author">
+							<a [routerLink]="['/users', comment.userId]">{{ comment.userName }}</a>
+							<span class="meta">
+								<time
+									[attr.datetime]="comment.createdAt"
+									[title]="comment.createdAt | date: 'short' : '' : 'pt-BR'"
+								>{{ item.time }}</time>
+								@if (item.edited) {
+									(editado)
+								}
 							</span>
-						}
-					</div>
-
-					<div class="chapter-comments__item-body">
-						<header>
-							<div class="chapter-comments__author">
-								<button
-									type="button"
-									class="chapter-comments__author-trigger"
-									(click)="openCommentAuthor(item.comment.userId, $event)"
-								>
-									<span class="chapter-comments__author-link">
-										{{ item.comment.userName }}
-									</span>
-								</button>
-								<span class="chapter-comments__timestamp">
-									{{ item.comment.createdAt | date: 'short' : '' : 'pt-BR' }}
-									@if (wasCommentEdited(item.comment)) {
-										(editado)
-									}
-								</span>
-							</div>
-						</header>
-
-						@if (editingCommentId() === item.comment.id) {
-							<div class="chapter-comments__edit">
-								<textarea
-									id="edit-comment-textarea"
-									[value]="editingDraft()"
-									(input)="onEditDraftInput($event)"
-									maxlength="2000"
-								></textarea>
-								<div class="chapter-comments__edit-footer">
-									<div class="chapter-comments__toolbar">
-										<button type="button" (click)="applyBold('edit-comment-textarea')">N</button>
-										<button type="button" (click)="applyItalic('edit-comment-textarea')">I</button>
-										<button type="button" (click)="applySpoiler('edit-comment-textarea')">Spoiler</button>
-										<button type="button" (click)="insertLink('edit-comment-textarea')">Link</button>
-										<button type="button" (click)="insertImage('edit-comment-textarea')">Imagem</button>
-									</div>
-									<div class="chapter-comments__actions">
-										<button type="button" (click)="saveEdit(item.comment.id)">Salvar</button>
-										<button type="button" (click)="cancelEdit()">Cancelar</button>
-									</div>
-								</div>
-							</div>
-						} @else {
-							<markdown
-								class="chapter-comments__markdown"
-								[data]="formatCommentContent(item.comment.content)"
-							/>
-						}
-
-						<div class="chapter-comments__actions">
-							<button type="button" class="btn-reply" (click)="setReplyParent(item.comment.id)">
-								Responder
-							</button>
-							@if (canEditComment(item.comment) && !item.comment.isDeleted) {
-								<button type="button" (click)="startEdit(item.comment)">Editar</button>
-								<button type="button" (click)="deleteComment(item.comment.id)">Excluir</button>
-							}
 						</div>
 
-						@if (activeReplyParentId() === item.comment.id) {
-							<div class="chapter-comments__reply-box">
-								<textarea
-									[id]="'reply-comment-' + item.comment.id"
-									placeholder="Escreva uma resposta..."
-									[value]="replyDrafts()[item.comment.id] || ''"
-									(input)="onReplyDraftInput(item.comment.id, $event)"
-									maxlength="2000"
-								></textarea>
-								<div class="chapter-comments__reply-footer">
-									<div class="chapter-comments__toolbar">
-										<button type="button" (click)="applyBold('reply-comment-' + item.comment.id)">N</button>
-										<button type="button" (click)="applyItalic('reply-comment-' + item.comment.id)">I</button>
-										<button type="button" (click)="applySpoiler('reply-comment-' + item.comment.id)">Spoiler</button>
-										<button type="button" (click)="insertLink('reply-comment-' + item.comment.id)">Link</button>
-										<button type="button" (click)="insertImage('reply-comment-' + item.comment.id)">Imagem</button>
-									</div>
-									<div class="chapter-comments__actions">
-										<button type="button" (click)="submitReply(item.comment.id)">Enviar resposta</button>
-										<button type="button" (click)="setReplyParent(null)">Cancelar</button>
-									</div>
+						@if (activeEditor() === editTarget) {
+							<app-comment-editor
+								[fieldId]="'comment-' + editTarget"
+								label="Editar comentário"
+								submitLabel="Salvar"
+								[cancelable]="true"
+								[draft]="draftFor(editTarget) ?? comment.content"
+								(draftChange)="setDraft(editTarget, $event)"
+								[pending]="pending() === editTarget"
+								[error]="errorFor(editTarget)"
+								(submitted)="saveEdit(comment)"
+								(cancelled)="cancelEdit(comment.id)"
+							/>
+						} @else {
+							@if (comment.isDeleted) {
+								<p class="removed">Comentário removido</p>
+							} @else {
+								<markdown class="text" [data]="item.markdown" />
+								<div class="actions">
+									<button
+										type="button"
+										[id]="'comment-reply-button-' + comment.id"
+										[attr.aria-expanded]="activeEditor() === replyTarget"
+										(click)="openEditor('reply', comment.id)"
+									>
+										Responder
+									</button>
+									@if (item.canManage) {
+										<button
+											type="button"
+											[id]="'comment-edit-button-' + comment.id"
+											(click)="openEditor('edit', comment.id)"
+										>
+											Editar
+										</button>
+										<button
+											type="button"
+											class="danger"
+											[disabled]="pending() === 'delete-' + comment.id"
+											(click)="deleteComment(comment.id)"
+										>
+											Excluir
+										</button>
+									}
 								</div>
-							</div>
+							}
+
+							@if (activeEditor() === replyTarget) {
+								<app-comment-editor
+									class="reply"
+									[fieldId]="'comment-' + replyTarget"
+									[label]="'Resposta a ' + comment.userName"
+									placeholder="Escreva uma resposta…"
+									submitLabel="Responder"
+									[cancelable]="true"
+									[draft]="draftFor(replyTarget) ?? ''"
+									(draftChange)="setDraft(replyTarget, $event)"
+									[pending]="pending() === replyTarget"
+									[error]="errorFor(replyTarget)"
+									(submitted)="submitReply(comment.id)"
+									(cancelled)="cancelReply(comment.id)"
+								/>
+							}
 						}
 					</div>
 				</article>
 			}
 		</div>
 
-		@if (commentsPage(); as pageInfo) {
-			<div class="chapter-comments__pagination">
-				<button
-					type="button"
-					(click)="goToPreviousCommentsPage()"
-					[disabled]="pageInfo.metadata.page <= 1"
+		@if (page.metadata.lastPage > 1) {
+			<nav class="pagination" aria-label="Páginas de comentários">
+				<app-button
+					variant="outline"
+					tone="neutral"
+					rounded="small"
+					[disabled]="commentsLoading() || page.metadata.page <= 1"
+					(click)="goToPage(page.metadata.page - 1)"
 				>
 					Anterior
-				</button>
-				<span>
-					Página {{ pageInfo.metadata.page }} de
-					{{ pageInfo.metadata.lastPage }}
-				</span>
-				<button
-					type="button"
-					(click)="goToNextCommentsPage()"
-					[disabled]="
-						pageInfo.metadata.page >= pageInfo.metadata.lastPage
-					"
+				</app-button>
+				<span>Página {{ page.metadata.page }} de {{ page.metadata.lastPage }}</span>
+				<app-button
+					variant="outline"
+					tone="neutral"
+					rounded="small"
+					[disabled]="commentsLoading() || page.metadata.page >= page.metadata.lastPage"
+					(click)="goToPage(page.metadata.page + 1)"
 				>
 					Próxima
+				</app-button>
+			</nav>
+		}
+
+		@if (page.metadata.total > 0) {
+			<div class="settings">
+				<button
+					type="button"
+					class="settings-toggle"
+					[attr.aria-expanded]="showFilters()"
+					(click)="showFilters.set(!showFilters())"
+				>
+					<app-icons name="settings" size="16" />
+					Configurações
 				</button>
+				@if (showFilters()) {
+					<div class="filters">
+						<label>
+							Comentários por página
+							<select (change)="onRootLimitChange($event)">
+								@for (limit of [5, 10, 20]; track limit) {
+									<option [value]="limit" [selected]="commentsRootLimit() === limit">
+										{{ limit }}
+									</option>
+								}
+							</select>
+						</label>
+						<label>
+							Profundidade das respostas
+							<select (change)="onRepliesDepthChange($event)">
+								@for (depth of [2, 4, 8, 12]; track depth) {
+									<option [value]="depth" [selected]="repliesMaxDepth() === depth">
+										{{ depth }} níveis
+									</option>
+								}
+							</select>
+						</label>
+					</div>
+				}
 			</div>
 		}
+	} @else if (commentsLoading()) {
+		<div class="list" role="status" aria-label="Carregando comentários">
+			@for (row of [1, 2, 3]; track row) {
+				<div class="comment" aria-hidden="true">
+					<span class="avatar"></span>
+					<div class="body">
+						<span class="placeholder placeholder--author"></span>
+						<span class="placeholder placeholder--text"></span>
+					</div>
+				</div>
+			}
+		</div>
 	}
 </section>
