@@ -24,6 +24,9 @@ export class CsrfService {
 		if (isPlatformBrowser(this.platformId)) {
 			const cookieToken = this.cookieService.get('csrfToken', false);
 			if (cookieToken) return cookieToken;
+			// Outra aba pode ter trocado o token antes que o aviso chegue aqui.
+			const stored = localStorage.getItem(this.CSRF_KEY);
+			if (stored) return stored;
 		}
 		return this._csrfToken();
 	}

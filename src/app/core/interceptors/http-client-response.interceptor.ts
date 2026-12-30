@@ -55,7 +55,7 @@ const handle401Error = (
 		}
 		authQueue.startRefreshing();
 
-		return tokenService.refreshTokens().pipe(
+		return tokenService.refreshTokens(getSentToken(req)).pipe(
 			catchError((err) => {
 				console.error(
 					'[GATUNO_INTERCEPTOR] Erro no refreshTokens:',
@@ -120,6 +120,9 @@ const handle401Error = (
 		}),
 	);
 };
+
+const getSentToken = (req: HttpRequest<unknown>): string | undefined =>
+	req.headers.get('Authorization')?.replace(/^Bearer /, '');
 
 const addToken = (
 	req: HttpRequest<unknown>,

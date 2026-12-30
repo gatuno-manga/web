@@ -87,6 +87,25 @@ describe('httpClientResponseInterceptor', () => {
 		retryReq.flush({ data: 'recovered' });
 	});
 
+	it('deve informar ao refresh qual token foi recusado, para não trocar um que já é novo', () => {
+		tokenServiceSpy.refreshTokens.and.returnValue(
+			refreshSubject.asObservable(),
+		);
+
+		httpClient
+			.get('/protected', {
+				headers: { Authorization: 'Bearer sent-token' },
+			})
+			.subscribe();
+		httpMock
+			.expectOne('/protected')
+			.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
+
+		expect(tokenServiceSpy.refreshTokens).toHaveBeenCalledOnceWith(
+			'sent-token',
+		);
+	});
+
 	it('NÃO deve tentar refresh em erro 401 se NÃO houver intenção de sessão (Guest)', () => {
 		Object.defineProperty(tokenServiceSpy, 'hasValidRefreshToken', {
 			get: () => false,

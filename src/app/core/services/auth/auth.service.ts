@@ -12,6 +12,7 @@ import { of } from 'rxjs';
 import { catchError, tap } from 'rxjs/operators';
 import { CsrfService } from './csrf.service';
 import { retryOnInvalidCsrf } from './refresh-error.util';
+import { RefreshLockService } from './refresh-lock.service';
 import { UserTokenService } from './user-token.service';
 
 @Injectable({
@@ -21,6 +22,7 @@ export class AuthService {
 	private readonly http = inject(HttpClient);
 	private readonly userTokenService = inject(UserTokenService);
 	private readonly csrfService = inject(CsrfService);
+	private readonly refreshLock = inject(RefreshLockService);
 
 	login(payload: loginRequest) {
 		return this.http
@@ -62,13 +64,19 @@ export class AuthService {
 	}
 
 	logout() {
-		return retryOnInvalidCsrf(() =>
-			this.executeLogout(this.csrfService.csrfToken?.trim() || undefined),
-		).pipe(
-			catchError(() => of(undefined)),
-			tap(() => {
-				this.userTokenService.removeTokens(false);
-			}),
+		// Na vez do refresh: um refresh em andamento em outra aba trocaria o token
+		// que o servidor acabou de encerrar por um novo, e a sessão continuaria.
+		return this.refreshLock.run(() =>
+			retryOnInvalidCsrf(() =>
+				this.executeLogout(
+					this.csrfService.csrfToken?.trim() || undefined,
+				),
+			).pipe(
+				catchError(() => of(undefined)),
+				tap(() => {
+					this.userTokenService.removeTokens(false);
+				}),
+			),
 		);
 	}
 
