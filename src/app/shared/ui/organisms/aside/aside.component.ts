@@ -29,6 +29,8 @@ export class AsideComponent implements OnInit, OnDestroy {
 	edgeThreshold = input<number>(150, { alias: 'EDGE_THRESHOLD' });
 	asideWidth = input<number>(400, { alias: 'ASIDE_WIDTH' });
 
+	/** Sem cabeçalho nem espaçamento: o conteúdo traz os seus. */
+	bare = input(false);
 	closed = output<void>();
 
 	isOpen = model(false);

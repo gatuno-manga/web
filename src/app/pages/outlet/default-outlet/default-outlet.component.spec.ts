@@ -9,7 +9,7 @@ describe('DefaultOutletComponent', () => {
 	let fixture: ComponentFixture<DefaultOutletComponent>;
 
 	const mockHeaderState = {
-		isFixedSignal: signal(false),
+		isHiddenSignal: signal(false),
 	};
 
 	beforeEach(async () => {
@@ -43,7 +43,7 @@ describe('DefaultOutletComponent', () => {
 		expect(sidebar.hasAttribute('inert')).toBeFalse();
 	});
 
-	it('should make the header solid only when sticky over scrolled content', () => {
+	it('should make the header solid only over scrolled content', () => {
 		const header = () =>
 			fixture.nativeElement.querySelector('app-header header');
 
@@ -52,10 +52,22 @@ describe('DefaultOutletComponent', () => {
 		component.isScrolled.set(true);
 		fixture.detectChanges();
 		expect(header().classList).toContain('solid');
+	});
 
-		mockHeaderState.isFixedSignal.set(true);
+	it('should leave the screen to a page that hides the header', () => {
+		component.openSideNav();
+		mockHeaderState.isHiddenSignal.set(true);
 		fixture.detectChanges();
-		expect(header().classList).not.toContain('solid');
-		mockHeaderState.isFixedSignal.set(false);
+
+		const host: HTMLElement = fixture.nativeElement;
+		expect(host.querySelector('app-header')).toBeNull();
+		expect(host.querySelector('.sidebar-open')).toBeNull();
+		expect(
+			host.querySelector('#side-menu')?.hasAttribute('inert'),
+		).toBeTrue();
+
+		mockHeaderState.isHiddenSignal.set(false);
+		fixture.detectChanges();
+		expect(host.querySelector('app-header')).toBeTruthy();
 	});
 });

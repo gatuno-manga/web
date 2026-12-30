@@ -106,4 +106,46 @@ describe('TextReaderComponent', () => {
 
 		expect(component.getVirtualPages()).toBe(2);
 	});
+
+	it('should open the chapter with its title and reading time', () => {
+		fixture.componentRef.setInput('title', 'A cidade sob a neve');
+		fixture.componentRef.setInput('chapterLabel', 'Capítulo 12');
+		fixture.componentRef.setInput('languageCode', 'pt-BR');
+		fixture.componentRef.setInput('content', 'palavra '.repeat(800));
+		fixture.detectChanges();
+
+		const article = fixture.nativeElement.querySelector('article');
+		expect(article.lang).toBe('pt-BR');
+		expect(article.querySelector('h1').textContent.trim()).toBe(
+			'A cidade sob a neve',
+		);
+		expect(
+			article
+				.querySelector('.opening p')
+				.textContent.replace(/\s+/g, ' '),
+		).toContain('Capítulo 12 · cerca de 4 min de leitura');
+	});
+
+	it('should move the reading ruler one line at a time', () => {
+		settingsService.updateSettings({
+			readingRuler: true,
+			fontSize: 20,
+			lineHeight: 1,
+		});
+		// Between two paragraphs there is no line to snap to.
+		spyOn(document, 'caretPositionFromPoint').and.returnValue(null);
+		fixture.componentRef.setInput('format', 'plain');
+		fixture.componentRef.setInput('content', 'linha de texto\n'.repeat(80));
+		fixture.detectChanges();
+		const top = () =>
+			fixture.nativeElement
+				.querySelector('.ruler')
+				.getBoundingClientRect().top;
+
+		component.moveRuler(1);
+		const first = top();
+		component.moveRuler(1);
+		expect(Math.round(top() - first)).toBe(20);
+		settingsService.resetSettings();
+	});
 });
