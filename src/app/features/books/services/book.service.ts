@@ -32,6 +32,8 @@ import { DownloadService } from './download.service';
 import { SensitiveContentService } from './sensitive-content.service';
 import { TagsService } from './tags.service';
 
+/** Smallest `limit` the REST lists accept. */
+const MIN_PAGE_SIZE = 5;
 const HOME_SHELF_SIZE = 7;
 const READ_STATES_LIMIT = 2000;
 const SYNOPSIS_MAX_LENGTH = 320;
@@ -349,6 +351,29 @@ export class BookService {
 						})),
 					);
 				}),
+			);
+	}
+
+	/**
+	 * Uses the REST list because one GraphQL field per book goes over the limit
+	 * of 5 root fields, and GraphQL does not expose the sensitive content.
+	 * Books the user has no access to are left out.
+	 */
+	getBooksByIds(ids: string[]): Observable<BookBasic[]> {
+		if (ids.length === 0) return of([]);
+
+		return this.http
+			.get<Paginated<BookBasic>>('books', {
+				params: { ids, limit: Math.max(ids.length, MIN_PAGE_SIZE) },
+			})
+			.pipe(
+				map(({ data }) =>
+					data.map((book) => ({
+						...book,
+						blurHash: book.coverMetadata?.blurHash,
+						dominantColor: book.coverMetadata?.dominantColor,
+					})),
+				),
 			);
 	}
 
