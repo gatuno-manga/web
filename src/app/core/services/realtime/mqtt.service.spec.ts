@@ -10,7 +10,7 @@ import { NotificationService } from '@core/services/notification/notification.se
 import { ENVIRONMENT } from '@core/tokens/environment.token';
 import { NOTIFICATIONS_ENABLED } from '@core/tokens/notifications-enabled.token';
 import { WINDOW } from '@core/tokens/window.token';
-import type { MqttClient } from 'mqtt';
+import type { IClientOptions, MqttClient } from 'mqtt';
 import { Subject } from 'rxjs';
 import { MqttService } from './mqtt.service';
 import { NetworkStatusService } from './network-status.service';
@@ -22,6 +22,7 @@ describe('MqttService', () => {
 	let networkStatusServiceSpy: jasmine.SpyObj<NetworkStatusService>;
 	let notificationServiceSpy: jasmine.SpyObj<NotificationService>;
 	let notificationsEnabledSignal = signal(true);
+	const accessToken = signal<string | null>('mock-jwt-token');
 
 	let mockEnv: {
 		production?: boolean;
@@ -47,6 +48,7 @@ describe('MqttService', () => {
 
 	beforeEach(() => {
 		isOnline.set(true);
+		accessToken.set('mock-jwt-token');
 		mockEnv = {
 			production: false,
 			apiURL: 'http://localhost:3000/api',
@@ -65,12 +67,16 @@ describe('MqttService', () => {
 
 		userTokenServiceSpy = jasmine.createSpyObj(
 			'UserTokenService',
-			['userIdSignal'],
+			['userIdSignal', 'refreshTokens'],
 			{
-				accessToken: 'mock-jwt-token',
+				accessTokenSignal: accessToken,
 				hasValidAccessToken: true,
 			},
 		);
+		Object.defineProperty(userTokenServiceSpy, 'accessToken', {
+			get: () => accessToken(),
+			configurable: true,
+		});
 		userTokenServiceSpy.userIdSignal.and.returnValue('user-123');
 
 		networkStatusServiceSpy = jasmine.createSpyObj(
@@ -804,6 +810,166 @@ describe('MqttService', () => {
 
 			expect(service.connected()).toBeTrue();
 			expect(clients[1].client.end).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('Token renewal while connected', () => {
+		let refresh$: Subject<{ accessToken: string }>;
+		let clients: {
+			client: jasmine.SpyObj<MqttClient>;
+			emit: (event: string, ...args: unknown[]) => void;
+			options: IClientOptions;
+		}[];
+
+		const lastClient = () => clients[clients.length - 1];
+
+		const renewToken = (token: string) => {
+			accessToken.set(token);
+			refresh$.next({ accessToken: token });
+			refresh$.complete();
+		};
+
+		const connectAndWatchBook = async () => {
+			service.connect();
+			service.watchBook('book-1').subscribe();
+			await settleLibraryLoad();
+			lastClient().emit('connect');
+		};
+
+		const refuse = () =>
+			lastClient().emit(
+				'error',
+				new Error('Connection refused: Not authorized'),
+			);
+
+		const dropAndRefuseReconnection = () => {
+			lastClient().emit('close');
+			lastClient().emit('reconnect');
+			refuse();
+		};
+
+		beforeEach(() => {
+			clients = [];
+			refresh$ = new Subject();
+			userTokenServiceSpy.refreshTokens.and.callFake(() =>
+				refresh$.asObservable(),
+			);
+			spyOn<any>(service, 'createMqttClient').and.callFake(((
+				_connect: unknown,
+				_url: string,
+				options: IClientOptions,
+			) => {
+				const mock = createMockMqttClient();
+				Object.assign(mock.client, { options });
+				clients.push({ ...mock, options });
+				return mock.client;
+			}) as any);
+			TestBed.tick();
+		});
+
+		it('should reconnect with the token that is current, not the one it was created with', async () => {
+			await connectAndWatchBook();
+			accessToken.set('renewed-token');
+
+			lastClient().emit('close');
+			lastClient().emit('reconnect');
+
+			expect(clients.length).toBe(1);
+			expect(lastClient().options.password).toBe('renewed-token');
+			expect(lastClient().options.username).toBe('user-123');
+		});
+
+		it('should not reconnect with the old token after sign out', async () => {
+			await connectAndWatchBook();
+			accessToken.set(null);
+
+			lastClient().emit('close');
+			lastClient().emit('reconnect');
+
+			expect(lastClient().client.end).toHaveBeenCalled();
+			expect(service.connectionState()).toBe(
+				WebSocketConnectionState.DISCONNECTED,
+			);
+		});
+
+		it('should renew a token refused by the broker, reconnect and keep the watched topics', async () => {
+			await connectAndWatchBook();
+			dropAndRefuseReconnection();
+
+			expect(userTokenServiceSpy.refreshTokens).toHaveBeenCalledOnceWith(
+				'mock-jwt-token',
+			);
+			expect(clients[0].client.end).toHaveBeenCalled();
+			expect(service.connected()).toBeFalse();
+
+			renewToken('renewed-token');
+			await settleLibraryLoad();
+			expect(clients.length).toBe(2);
+			expect(lastClient().options.password).toBe('renewed-token');
+
+			lastClient().emit('connect');
+			expect(service.connected()).toBeTrue();
+			expect(lastClient().client.subscribe).toHaveBeenCalledWith(
+				'books/events/book/book-1',
+				{ qos: 1 },
+				jasmine.any(Function),
+			);
+		});
+
+		it('should give up when the renewed token is refused too', async () => {
+			await connectAndWatchBook();
+			dropAndRefuseReconnection();
+			renewToken('renewed-token');
+			await settleLibraryLoad();
+			refuse();
+
+			expect(userTokenServiceSpy.refreshTokens).toHaveBeenCalledTimes(1);
+			expect(service.connectionState()).toBe(
+				WebSocketConnectionState.DISCONNECTED,
+			);
+			accessToken.set('another-token');
+			TestBed.tick();
+			await settleLibraryLoad();
+			expect(clients.length).toBe(2);
+		});
+
+		it('should reconnect with the next token when the renewal itself fails', async () => {
+			await connectAndWatchBook();
+			dropAndRefuseReconnection();
+			refresh$.error(new Error('offline'));
+			await settleLibraryLoad();
+			expect(clients.length).toBe(1);
+
+			accessToken.set('later-token');
+			TestBed.tick();
+			await settleLibraryLoad();
+
+			expect(clients.length).toBe(2);
+			expect(lastClient().options.password).toBe('later-token');
+		});
+
+		it('should open a single client when the token arrives both ways', async () => {
+			await connectAndWatchBook();
+			dropAndRefuseReconnection();
+			renewToken('renewed-token');
+			TestBed.tick();
+			await settleLibraryLoad();
+
+			expect(clients.length).toBe(2);
+		});
+
+		it('should stay disconnected when the user signs out during the renewal', async () => {
+			await connectAndWatchBook();
+			dropAndRefuseReconnection();
+			service.disconnect();
+			renewToken('renewed-token');
+			TestBed.tick();
+			await settleLibraryLoad();
+
+			expect(clients.length).toBe(1);
+			expect(service.connectionState()).toBe(
+				WebSocketConnectionState.DISCONNECTED,
+			);
 		});
 	});
 });
