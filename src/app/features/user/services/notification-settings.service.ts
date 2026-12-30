@@ -9,7 +9,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SwPush } from '@angular/service-worker';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
 
 @Injectable({
 	providedIn: 'root',
@@ -22,6 +22,8 @@ export class NotificationSettingsService {
 
 	public isPushSupported = signal(false);
 	public isPushEnabled = signal(false);
+	/** O usuário bloqueou as notificações deste site no navegador. */
+	public isPushDenied = signal(false);
 	public enableAllNotifications = signal(true);
 
 	constructor() {
@@ -34,6 +36,7 @@ export class NotificationSettingsService {
 
 			// Verificar suporte ao Push
 			this.isPushSupported.set(this.swPush?.isEnabled ?? false);
+			this.watchPermission();
 
 			// Inscrever para saber se o Push está ativo
 			if (this.swPush?.isEnabled) {
@@ -44,6 +47,28 @@ export class NotificationSettingsService {
 					});
 			}
 		}
+	}
+
+	private refreshPermission(): void {
+		this.isPushDenied.set(
+			'Notification' in window && Notification.permission === 'denied',
+		);
+	}
+
+	private watchPermission(): void {
+		this.refreshPermission();
+		navigator.permissions
+			?.query({ name: 'notifications' })
+			.then((status) => {
+				const refresh = () => this.refreshPermission();
+				status.addEventListener('change', refresh);
+				this.destroyRef.onDestroy(() =>
+					status.removeEventListener('change', refresh),
+				);
+			})
+			.catch(() => {
+				// Navegador sem essa consulta: vale o que foi lido acima.
+			});
 	}
 
 	toggleAllNotifications(enable: boolean) {
@@ -86,13 +111,19 @@ export class NotificationSettingsService {
 			} catch (e) {
 				console.error('Erro ao inscrever para push notifications:', e);
 				this.isPushEnabled.set(false);
+				this.refreshPermission();
 				throw e;
 			}
 		} else {
 			try {
 				// 1. Dizer para o backend apagar
+				const sub = await firstValueFrom(
+					this.swPush?.subscription ?? of(null),
+				);
 				await firstValueFrom(
-					this.http.delete('/notifications/push/unsubscribe'),
+					this.http.delete('/notifications/push/unsubscribe', {
+						params: { endpoint: sub?.endpoint ?? '' },
+					}),
 				);
 				// 2. Desinscrever localmente no Service Worker
 				await this.swPush?.unsubscribe();
