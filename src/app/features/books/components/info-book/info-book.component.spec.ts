@@ -3,13 +3,14 @@ import localePt from '@angular/common/locales/pt';
 import { LOCALE_ID, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { EMPTY, of, Subject } from 'rxjs';
+import { EMPTY, firstValueFrom, of, Subject } from 'rxjs';
 
 import { InfoBookComponent } from './info-book.component';
 
 registerLocaleData(localePt, 'pt-BR');
 
 import { UserTokenService } from '@core/services/auth/user-token.service';
+import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { BookService } from '@features/books/services/book.service';
@@ -380,5 +381,55 @@ describe('InfoBookComponent', () => {
 		expect(
 			items.some((i: any) => i.label === 'Marcar como Não Lido'),
 		).toBeFalse();
+	});
+
+	it('should hold site updates between the chapters of a selection', async () => {
+		const ongoingWork = TestBed.inject(OngoingWorkService);
+		const first = new Subject<void>();
+		spyOn(component, 'downloadChapter').and.returnValue(
+			firstValueFrom(first),
+		);
+		component.chapters.set([{ id: 'c1' } as any]);
+		component.selectedChapters.set(new Set(['c1']));
+
+		const downloads = component.downloadSelectedChapters();
+		expect(ongoingWork.isWorking()).toBeTrue();
+		first.next();
+		await Promise.resolve();
+		expect(ongoingWork.isWorking()).toBeTrue();
+
+		await downloads;
+		expect(ongoingWork.isWorking()).toBeFalse();
+	});
+
+	it('should hold site updates while an image is being downloaded', async () => {
+		const ongoingWork = TestBed.inject(OngoingWorkService);
+		spyOn(HTMLAnchorElement.prototype, 'click');
+		spyOn(window, 'fetch').and.resolveTo(new Response('image'));
+
+		const download = component.downloadImage('/cover.webp', 'capa');
+		expect(ongoingWork.isWorking()).toBeTrue();
+
+		await download;
+		expect(ongoingWork.isWorking()).toBeFalse();
+	});
+
+	it('should hold site updates while saving a single chapter', async () => {
+		const ongoingWork = TestBed.inject(OngoingWorkService);
+		const fullChapter = new Subject<any>();
+		mockChapterService.getChapter.and.returnValue(fullChapter);
+		mockBookService.getBook = () => of({ id: 'book-1' });
+		mockDownloadService.downloadChapter = jasmine
+			.createSpy('downloadChapter')
+			.and.resolveTo();
+		fixture.componentRef.setInput('bookBasic', { id: 'book-1' });
+
+		const download = component.downloadChapter({ id: 'c1' } as any);
+		expect(ongoingWork.isWorking()).toBeTrue();
+
+		fullChapter.next({ id: 'c1' });
+		await download;
+		expect(mockDownloadService.downloadChapter).toHaveBeenCalled();
+		expect(ongoingWork.isWorking()).toBeFalse();
 	});
 });

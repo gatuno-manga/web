@@ -1,6 +1,7 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Inject, Injectable, PLATFORM_ID } from '@angular/core';
+import { Inject, Injectable, inject, PLATFORM_ID } from '@angular/core';
+import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { environment } from '@environments/environment';
 import {
 	Book,
@@ -18,6 +19,7 @@ import { DBSchema, IDBPDatabase, openDB } from 'idb';
 import {
 	BehaviorSubject,
 	distinctUntilChanged,
+	finalize,
 	firstValueFrom,
 	map,
 	Observable,
@@ -39,6 +41,7 @@ interface GatunoOfflineDB extends DBSchema {
 	providedIn: 'root',
 })
 export class DownloadService {
+	private ongoingWork = inject(OngoingWorkService);
 	private dbPromise?: Promise<IDBPDatabase<GatunoOfflineDB>>;
 	private progressSubject = new BehaviorSubject<
 		Map<string, DownloadProgress>
@@ -159,14 +162,16 @@ export class DownloadService {
 		if (!this.dbPromise) return;
 		const db = await this.dbPromise;
 
-		// Deletar todos os capítulos do livro
-		const chapters = await this.getChaptersByBook(bookId);
-		for (const chapter of chapters) {
-			await db.delete('chapters', chapter.id);
-		}
+		await this.ongoingWork.track(async () => {
+			// Deletar todos os capítulos do livro
+			const chapters = await this.getChaptersByBook(bookId);
+			for (const chapter of chapters) {
+				await db.delete('chapters', chapter.id);
+			}
 
-		// Deletar o livro
-		await db.delete('books', bookId);
+			// Deletar o livro
+			await db.delete('books', bookId);
+		});
 
 		// Limpar progresso se existir
 		const currentMap = this.progressSubject.value;
@@ -699,6 +704,7 @@ export class DownloadService {
 			a.click();
 			URL.revokeObjectURL(objectUrl);
 		};
+		const finish = this.ongoingWork.start();
 
 		if (this.isExternalUrl(resolvedUrl)) {
 			// Use native fetch for external URLs to avoid CORS from Angular interceptor headers
@@ -711,14 +717,18 @@ export class DownloadService {
 				.then(triggerDownload)
 				.catch((err) =>
 					console.error('Failed to save image to device', err),
-				);
+				)
+				.finally(finish);
 			return;
 		}
 
 		// Use a proxy-relative URL so the dev server follows any storage redirects server-side
 		const proxyUrl = this.toProxyRelativeUrl(resolvedUrl);
-		this.http.get(proxyUrl, { responseType: 'blob' }).subscribe((blob) => {
-			triggerDownload(blob);
-		});
+		this.http
+			.get(proxyUrl, { responseType: 'blob' })
+			.pipe(finalize(finish))
+			.subscribe((blob) => {
+				triggerDownload(blob);
+			});
 	}
 }

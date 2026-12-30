@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { UserTokenService } from '@core/services/auth/user-token.service';
+import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { environment } from '@environments/environment';
 import { BehaviorSubject, Subject } from 'rxjs';
@@ -23,6 +24,7 @@ export interface DownloadTask {
 	providedIn: 'root',
 })
 export class DownloadManagerService {
+	private ongoingWork = inject(OngoingWorkService);
 	private tasks = new Map<string, DownloadTask>();
 
 	// Observable para componentes se inscreverem
@@ -67,7 +69,7 @@ export class DownloadManagerService {
 		this.emitTasks();
 
 		// Iniciar download em background
-		this.executeDownload(task, chapterIds);
+		this.ongoingWork.track(() => this.executeDownload(task, chapterIds));
 
 		return taskId;
 	}

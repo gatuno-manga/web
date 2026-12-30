@@ -28,6 +28,7 @@ import { provideServiceWorker } from '@angular/service-worker';
 import { HttpClientRequestInterceptor } from '@core/interceptors/http-client-request.interceptor';
 import { httpClientResponseInterceptor } from '@core/interceptors/http-client-response.interceptor';
 import { isTransferable } from '@core/interceptors/transfer-cache';
+import { writeTrackingInterceptor } from '@core/interceptors/write-tracking.interceptor';
 import { scrollToTopOnNewPage } from '@core/routing/scroll-to-top';
 import { SelectivePreloadingStrategy } from '@core/routing/selective-preloading.strategy';
 import { reloadOnStaleChunk } from '@core/routing/stale-chunk.handler';
@@ -57,6 +58,8 @@ export const appConfig: ApplicationConfig = {
 		provideHttpClient(
 			withFetch(),
 			withInterceptors([
+				// Por fora dos demais, para contar também o reenvio após um 401.
+				writeTrackingInterceptor,
 				HttpClientRequestInterceptor,
 				httpClientResponseInterceptor,
 			]),
