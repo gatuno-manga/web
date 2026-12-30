@@ -1,174 +1,264 @@
 @use 'mixins' as *;
-.reader-settings-form {
-	width: 100%;
+@use 'reading-themes' as *;
+
+:host {
+	display: flex;
+	flex-direction: column;
+	gap: 48px;
+	color: var(--app-text-color);
+}
+
+:host,
+:host * {
+	font-family: var(--font-ui);
+}
+
+:host app-icons {
+	flex: none;
+}
+
+section {
 	display: flex;
 	flex-direction: column;
 }
 
-.settings-body {
-	padding: 16px 24px;
-	max-height: 60vh;
-	overflow-y: auto;
-
-	&.flat-mode {
-		max-height: none;
-		overflow-y: visible;
-	}
+.heading {
+	margin-bottom: 8px;
+	font-family: var(--font-display);
+	font-size: 20px;
+	font-weight: 500;
+	line-height: 1.4;
 }
 
-.view-selector {
-	margin-bottom: 24px;
-	display: flex;
-	gap: 8px;
-	flex-wrap: wrap;
-
-	.selector-btn {
-		flex: 1;
-		min-width: 100px;
-	}
-}
-
-.settings-group {
-	margin-bottom: 32px;
-
-	&:last-of-type {
-		margin-bottom: 0;
-	}
-}
-
-.group-title {
-	margin: 0 0 4px 0;
-	font-size: 18px;
-	font-weight: 600;
-	color: var(--app-text-color);
-}
-
-.group-desc {
-	margin: 0 0 16px 0;
+.hint {
+	font-family: var(--font-body);
 	font-size: 14px;
-	color: var(--app-text-color);
-	opacity: 0.7;
+	line-height: 1.5;
+	color: var(--app-text-color-secondary);
 }
 
-.setting-item {
+.setting-item:not(.themes) {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	padding: 16px 0;
-	border-bottom: 1px solid color-mix(in srgb, var(--app-text-color) 10%, transparent);
+	gap: 16px;
+	min-height: 60px;
+	padding-block: 12px;
+	border-bottom: 1px solid var(--border-color);
 
-	&.column {
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 12px;
-
-		app-select {
-			width: 100%;
-		}
+	// The switch lays its label and its track out by itself.
+	&:is(app-switch) {
+		display: block;
+		padding-block: 16px;
 	}
 
-	&:last-child {
-		border-bottom: none;
-	}
-
-	.setting-info {
-		display: flex;
-		align-items: center;
-		gap: 16px;
-		flex: 1;
-	}
-
-	.setting-icon {
-		background-color: var(--primary-color);
-		width: 40px;
-		height: 40px;
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		border-radius: 10px;
-		color: white;
-	}
-
-	.setting-text {
-		flex: 1;
-
-		h3 {
-			margin: 0;
-			font-size: 16px;
-			font-weight: 500;
-			color: var(--app-text-color);
-		}
-
-		p {
-			margin: 4px 0 0 0;
-			font-size: 13px;
-			color: var(--app-text-color);
-			opacity: 0.8;
-			line-height: 1.4;
-		}
+	app-select {
+		flex: none;
+		min-width: 96px;
 	}
 }
 
-.font-size-controls {
+.label {
+	min-width: 0;
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 20px;
+	text-transform: none;
+
+	small {
+		display: block;
+		margin-top: 2px;
+		font-family: var(--font-body);
+		font-size: 14px;
+		font-weight: 400;
+		color: var(--app-text-color-secondary);
+	}
+}
+
+.stepper {
 	display: flex;
+	flex: none;
+	gap: 6px;
+
+	button {
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		border: 1px solid var(--border-color);
+		border-radius: 8px;
+		background-color: var(--hover-color);
+		color: var(--app-text-color);
+		cursor: pointer;
+
+		&:disabled {
+			opacity: 0.35;
+			cursor: not-allowed;
+		}
+	}
+}
+
+.themes {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 	gap: 12px;
-	width: 100%;
+	margin-top: 12px;
+}
 
-	app-button {
-		flex: 1;
+.theme {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	padding-bottom: 8px;
+	cursor: pointer;
+
+	input {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		cursor: pointer;
 	}
 }
 
-.custom-separator-input {
+.swatch {
+	@include reading-themes;
+	display: grid;
+	place-items: center;
 	width: 100%;
-	margin-top: 8px;
+	height: 56px;
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	font-family: 'Lexend', sans-serif;
+	font-size: 20px;
+	font-weight: 500;
+}
 
-	app-input {
-		width: 100%;
+.theme-name {
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.theme:has(:checked) {
+	.swatch {
+		border-color: transparent;
+		outline: 2px solid var(--primary-color);
+		outline-offset: -2px;
+	}
+
+	.theme-name {
+		font-weight: 600;
+
+		&::after {
+			content: '';
+			position: absolute;
+			bottom: 0;
+			left: 50%;
+			width: 4px;
+			height: 4px;
+			margin-left: -2px;
+			border-radius: 50%;
+			background-color: var(--primary-color);
+		}
 	}
 }
 
-.spacing-slider-group {
+.preview {
+	@include reading-themes;
+	margin-block: 4px 8px;
+	padding: 20px 24px;
+	border-radius: 12px;
+
+	&:not([data-reading-theme]),
+	&[data-reading-theme='default'] {
+		background-color: var(--secondary-color);
+	}
+}
+
+.reset {
 	display: flex;
 	align-items: center;
-	gap: 12px;
-	width: 100%;
-}
-
-.spacing-slider {
-	flex: 1;
-	accent-color: var(--primary-color);
-}
-
-.spacing-slider-value {
-	min-width: 60px;
-	text-align: right;
-	font-size: 14px;
-	font-weight: 600;
-	color: var(--app-text-color);
-	font-variant-numeric: tabular-nums;
-}
-
-.settings-footer {
-	padding-top: 24px;
-	border-top: 1px solid color-mix(in srgb, var(--app-text-color) 10%, transparent);
-	display: flex;
 	justify-content: center;
+	align-self: flex-start;
+	gap: 8px;
+	height: 48px;
+	padding-inline: 24px;
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	background: transparent;
+	color: var(--app-text-color);
+	font-size: 13px;
+	font-weight: 500;
+	cursor: pointer;
+
+	&:hover {
+		background-color: var(--hover-color);
+	}
+}
+
+button:focus-visible,
+.theme:has(:focus-visible) .swatch {
+	outline: 2px solid var(--primary-color);
+	outline-offset: 2px;
+}
+
+:host(.panel) {
+	gap: 20px;
+
+	section {
+		padding-top: 16px;
+		border-top: 1px solid var(--border-color);
+	}
+
+	.heading {
+		margin-bottom: 4px;
+		font-family: var(--font-ui);
+		font-size: 12px;
+		font-weight: 500;
+		line-height: 16px;
+		color: var(--app-text-color-secondary);
+	}
+
+	.hint {
+		font-size: 12px;
+	}
+
+	.setting-item:not(.themes) {
+		min-height: 44px;
+		padding-block: 6px;
+		border-bottom: none;
+
+		&:is(app-switch) {
+			min-height: 0;
+			padding-block: 12px;
+		}
+	}
+
+	.label {
+		font-size: 14px;
+
+		small {
+			margin-top: 0;
+			font-size: 12px;
+			line-height: 16px;
+		}
+	}
+
+	.themes {
+		grid-template-columns: 1fr 1fr;
+		margin-top: 4px;
+	}
+
+	.reset {
+		align-self: stretch;
+		height: 44px;
+	}
 }
 
 @include mobile {
-	.view-selector {
-		.selector-btn {
-			min-width: calc(50% - 4px);
-		}
-	}
-
-	.setting-item {
-		padding: 12px 0;
-
-		.setting-icon {
-			width: 36px;
-			height: 36px;
-		}
+	.stepper button {
+		width: 44px;
+		height: 44px;
 	}
 }

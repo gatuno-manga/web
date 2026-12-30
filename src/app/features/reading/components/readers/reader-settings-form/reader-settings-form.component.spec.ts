@@ -1,129 +1,173 @@
-import { HttpClientTestingModule } from '@angular/common/http/testing';
+import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { LocalStorageService } from '@core/services/storage/local-storage.service';
+import { FullscreenService } from '@core/services/browser/fullscreen.service';
 import { SettingsService } from '@features/user/services/settings.service';
+import { DEFAULT_SETTINGS, ReaderSettings } from '@models/settings.models';
+import { SwitchComponent } from '@ui/atoms/inputs/switch/switch.component';
 import { ReaderSettingsFormComponent } from './reader-settings-form.component';
 
 describe('ReaderSettingsFormComponent', () => {
-	let component: ReaderSettingsFormComponent;
 	let fixture: ComponentFixture<ReaderSettingsFormComponent>;
 	let settingsService: SettingsService;
 
-	beforeEach(async () => {
-		await TestBed.configureTestingModule({
-			imports: [ReaderSettingsFormComponent, HttpClientTestingModule],
-			providers: [SettingsService, LocalStorageService],
-		}).compileComponents();
-
-		fixture = TestBed.createComponent(ReaderSettingsFormComponent);
-		component = fixture.componentInstance;
-		settingsService = TestBed.inject(SettingsService);
+	const host = (): HTMLElement => fixture.nativeElement;
+	const headings = () =>
+		Array.from(host().querySelectorAll('[role="heading"]'), (h) =>
+			h.textContent?.trim(),
+		);
+	const button = (label: string) =>
+		host().querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
+	const flipSwitch = (label: string) => {
+		const row = Array.from(host().querySelectorAll('app-switch')).find(
+			(element) => element.textContent?.includes(label),
+		);
+		row?.querySelector('input')?.click();
 		fixture.detectChanges();
-	});
+	};
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
+	const render = (
+		inputs: Record<string, unknown> = {},
+		saved: Partial<ReaderSettings> = {},
+	) => {
+		settingsService.updateSettings(saved);
+		fixture = TestBed.createComponent(ReaderSettingsFormComponent);
+		for (const [name, value] of Object.entries(inputs)) {
+			fixture.componentRef.setInput(name, value);
+		}
+		fixture.detectChanges();
+	};
 
-	it('should load settings on init', () => {
-		const mockSettings = {
-			grayScale: true,
-			asidePosition: 'left' as const,
-			showKeybinds: false,
-			showPageNumbers: false,
-			brightness: 100,
-			contrast: 100,
-			invert: 0,
-			nightMode: false,
-			fontSize: 18,
-			fontFamily: 'sans-serif',
-			lineHeight: 1.8,
-			letterSpacing: 0,
-			textAlign: 'justify' as const,
-			progressBarPosition: 'top' as const,
-		};
-		spyOn(settingsService, 'getSettings').and.returnValue(mockSettings);
-
-		component.ngOnInit();
-
-		expect(component.settings).toEqual(mockSettings);
-	});
-
-	it('should update gray scale setting', () => {
-		spyOn(settingsService, 'toggleGrayScale');
-		spyOn(settingsService, 'getSettings').and.returnValue({
-			...settingsService.getSettings(),
-			grayScale: true,
+	beforeEach(() => {
+		localStorage.removeItem('reader-settings');
+		TestBed.configureTestingModule({
+			imports: [ReaderSettingsFormComponent],
+			providers: [provideHttpClient()],
 		});
-
-		component.onGrayScaleChange();
-
-		expect(settingsService.toggleGrayScale).toHaveBeenCalled();
-		expect(component.settings.grayScale).toBeTrue();
+		settingsService = TestBed.inject(SettingsService);
 	});
 
-	it('should update aside position setting', () => {
-		spyOn(settingsService, 'setAsidePosition');
-		spyOn(settingsService, 'getSettings').and.returnValue({
-			...settingsService.getSettings(),
-			asidePosition: 'left',
-		});
+	afterEach(() => localStorage.removeItem('reader-settings'));
 
-		component.onAsidePositionChange('left');
+	it('should only offer the settings that act on the open chapter', () => {
+		render({ contentType: 'image', layout: 'panel' });
+		expect(headings()).toEqual(['Imagem', 'Leitor', 'Privacidade e tela']);
 
-		expect(settingsService.setAsidePosition).toHaveBeenCalledWith('left');
-		expect(component.settings.asidePosition).toBe('left');
+		render({ contentType: 'text', layout: 'panel' });
+		expect(headings()).toEqual([
+			'Tema de leitura',
+			'Texto',
+			'Apoio à leitura',
+			'Leitor',
+			'Privacidade e tela',
+		]);
 	});
 
-	it('should update show page numbers setting', () => {
-		spyOn(settingsService, 'toggleShowPageNumbers');
-		spyOn(settingsService, 'getSettings').and.returnValue({
-			...settingsService.getSettings(),
-			showPageNumbers: true,
-		});
+	it('should save each switch and show the saved state', () => {
+		render({ contentType: 'all' });
 
-		component.onShowPageNumbersChange();
+		flipSwitch('Escala de cinza');
+		flipSwitch('Números de página');
+		flipSwitch('Manter a tela ligada');
+		flipSwitch('Régua de leitura');
 
-		expect(settingsService.toggleShowPageNumbers).toHaveBeenCalled();
-		expect(component.settings.showPageNumbers).toBeTrue();
+		expect(settingsService.getSettings()).toEqual(
+			jasmine.objectContaining({
+				grayScale: true,
+				showPageNumbers: true,
+				keepAwake: true,
+				readingRuler: true,
+			}),
+		);
+		const on = fixture.debugElement
+			.queryAll(
+				(node) => node.componentInstance instanceof SwitchComponent,
+			)
+			.filter((node) => node.componentInstance.value()).length;
+		expect(on).toBeGreaterThanOrEqual(4);
 	});
 
-	it('should reset settings', () => {
-		spyOn(settingsService, 'resetSettings');
-		spyOn(settingsService, 'getSettings').and.returnValue({
-			grayScale: false,
-			asidePosition: 'right',
-			showPageNumbers: true,
-			brightness: 100,
-			contrast: 100,
-			invert: 0,
-			nightMode: false,
-			fontSize: 18,
-			fontFamily: 'sans-serif',
-			lineHeight: 1.8,
-			letterSpacing: 0,
+	it('should change the reading theme and mark the chosen one', () => {
+		render({ contentType: 'text' });
+		host().querySelector<HTMLInputElement>('input[value="sepia"]')?.click();
+		fixture.detectChanges();
+
+		expect(settingsService.getSettings().readingTheme).toBe('sepia');
+		expect(
+			host().querySelector<HTMLInputElement>(
+				'input[name="reading-theme"]:checked',
+			)?.value,
+		).toBe('sepia');
+	});
+
+	it('should step the text values and stop at the limits', () => {
+		render({ contentType: 'text' }, { fontSize: 39, lineHeight: 1.8 });
+
+		button('Aumentar altura da linha')?.click();
+		expect(settingsService.getSettings().lineHeight).toBe(1.9);
+
+		button('Aumentar tamanho')?.click();
+		fixture.detectChanges();
+		expect(settingsService.getSettings().fontSize).toBe(40);
+		expect(button('Aumentar tamanho')?.disabled).toBeTrue();
+	});
+
+	it('should give the own typography back when the dyslexia mode is turned off', () => {
+		const own: Partial<ReaderSettings> = {
+			fontFamily: 'Georgia, serif',
+			fontSize: 23,
 			textAlign: 'justify',
-			progressBarPosition: 'top',
-		});
+			readingTheme: 'sepia',
+			readingRuler: false,
+		};
+		render({ contentType: 'text' }, own);
 
-		component.resetSettings();
+		flipSwitch('Modo dislexia');
+		expect(settingsService.getSettings()).toEqual(
+			jasmine.objectContaining({
+				dyslexiaMode: true,
+				fontFamily: jasmine.stringContaining('Lexend'),
+				readingTheme: 'cream',
+				textAlign: 'left',
+			}),
+		);
 
-		expect(settingsService.resetSettings).toHaveBeenCalled();
-		expect(component.settings.grayScale).toBeFalse();
+		flipSwitch('Modo dislexia');
+		expect(settingsService.getSettings()).toEqual(
+			jasmine.objectContaining({ ...own, dyslexiaMode: false }),
+		);
 	});
 
-	it('should set initial view filter based on content type', () => {
-		fixture.componentRef.setInput('contentType', 'text');
-		component.ngOnInit();
-		expect(component.viewFilter).toBe('text');
+	it('should only show the idle time while the idle blur is on, as it does nothing otherwise', () => {
+		render({}, { privacyBlurOnIdle: false });
+		expect(button('Aumentar tempo parado')).toBeNull();
 
-		fixture.componentRef.setInput('contentType', 'all');
-		component.ngOnInit();
-		expect(component.viewFilter).toBe('all');
+		flipSwitch('Borrar por inatividade');
+		button('Aumentar tempo parado')?.click();
+		expect(settingsService.getSettings().idleTimeoutSeconds).toBe(70);
 	});
 
-	it('should update view filter', () => {
-		component.setView('pages');
-		expect(component.viewFilter).toBe('pages');
+	it('should keep a custom decimal separator editable', () => {
+		render({ layout: 'panel' }, { decimalSeparator: '·' });
+		expect(host().querySelector('app-input')).toBeTruthy();
+
+		fixture.componentInstance.onCustomDecimalSeparatorChange('');
+		expect(settingsService.getSettings().decimalSeparator).toBe('·');
+
+		fixture.componentInstance.onDecimalSeparatorChange('.');
+		fixture.detectChanges();
+		expect(settingsService.getSettings().decimalSeparator).toBe('.');
+		expect(host().querySelector('app-input')).toBeNull();
+	});
+
+	it('should only offer full screen where the browser has it', () => {
+		TestBed.inject(FullscreenService).isSupported.set(false);
+		render({ layout: 'panel' });
+		expect(host().textContent).not.toContain('Tela cheia');
+	});
+
+	it('should restore the defaults', () => {
+		render({}, { grayScale: true, fontSize: 30 });
+		host().querySelector<HTMLButtonElement>('.reset')?.click();
+		expect(settingsService.getSettings()).toEqual(DEFAULT_SETTINGS);
 	});
 });
