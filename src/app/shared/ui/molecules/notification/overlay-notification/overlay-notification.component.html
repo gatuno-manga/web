@@ -2,14 +2,24 @@
   @let currentModal = modal()!;
   <div class="modal-backdrop" [class.show]="currentModal.useBackdrop" [style.--backdrop-opacity]="currentModal.backdropOpacity || 0.4"></div>
   <div class="modal-container">
-      <div class="modal-content" [class]="currentModal.size ? 'size-' + currentModal.size : ''">
-          <button type="button" class="close-modal-btn" aria-label="Fechar modal" (click)="notificationService.dismissModal()">×</button>
+      <div
+          #modalContent
+          class="modal-content"
+          [class]="currentModal.size ? 'size-' + currentModal.size : ''"
+          [attr.role]="currentModal.component ? null : 'dialog'"
+          [attr.aria-modal]="currentModal.component ? null : true"
+          [attr.aria-labelledby]="currentModal.component ? null : 'modal-title'"
+          (keydown.escape)="onEscape()"
+      >
+          @if (currentModal.closeButton !== false) {
+              <button type="button" class="close-modal-btn" aria-label="Fechar modal" (click)="notificationService.dismissModal()">×</button>
+          }
           
           @if (currentModal.component) {
               <ng-container *ngComponentOutlet="currentModal.component; inputs: currentModal.componentData" />
           } @else {
               <div class="modal-header" [class]="currentModal.type">
-                  <h3>{{ currentModal.title }}</h3>
+                  <h3 id="modal-title">{{ currentModal.title }}</h3>
               </div>
               <div class="modal-body">
                   <p>{{ currentModal.description }}</p>
