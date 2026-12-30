@@ -32,6 +32,8 @@ import { DownloadService } from './download.service';
 import { SensitiveContentService } from './sensitive-content.service';
 import { TagsService } from './tags.service';
 
+/** Smallest `limit` the REST lists accept. */
+const MIN_PAGE_SIZE = 5;
 const HOME_SHELF_SIZE = 7;
 const READ_STATES_LIMIT = 2000;
 const SYNOPSIS_MAX_LENGTH = 320;
@@ -352,88 +354,26 @@ export class BookService {
 			);
 	}
 
-	getBooksBatchGraphQL(bookIds: string[]): Observable<BookBasic[]> {
-		if (!bookIds || bookIds.length === 0) return of([]);
-
-		const aliases = bookIds
-			.map((id, index) => {
-				return `book${index}: book(id: "${id}") {
-				id
-				title
-				covers {
-					url
-					isMain
-					metadata {
-						blurHash
-						dominantColor
-					}
-				}
-			}`;
-			})
-			.join('\n');
-
-		const query = `
-			query GetBatchBooks {
-				${aliases}
-			}
-		`;
+	/**
+	 * Uses the REST list because one GraphQL field per book goes over the limit
+	 * of 5 root fields, and GraphQL does not expose the sensitive content.
+	 * Books the user has no access to are left out.
+	 */
+	getBooksByIds(ids: string[]): Observable<BookBasic[]> {
+		if (ids.length === 0) return of([]);
 
 		return this.http
-			.post<{ data: Record<string, unknown> }>('graphql', { query })
+			.get<Paginated<BookBasic>>('books', {
+				params: { ids, limit: Math.max(ids.length, MIN_PAGE_SIZE) },
+			})
 			.pipe(
-				map((response) => {
-					const data = response.data;
-					const books: BookBasic[] = [];
-					for (const key in data) {
-						if (data[key]) {
-							const b = data[key];
-							let cover = '';
-							let blurHash = '';
-							let dominantColor = '';
-							const covers = (
-								b as {
-									covers?: {
-										isMain: boolean;
-										url: string;
-										metadata?: ImageMetadata;
-									}[];
-								}
-							).covers;
-							const mainCover =
-								covers?.find((c) => c.isMain) || covers?.[0];
-							if (mainCover) {
-								cover = mainCover.url;
-								if (mainCover.metadata) {
-									blurHash =
-										mainCover.metadata.blurHash || '';
-									dominantColor =
-										mainCover.metadata.dominantColor || '';
-								}
-							}
-							const bObj = b as Record<string, unknown>;
-							books.push({
-								id: bObj['id'] as string,
-								title: bObj['title'] as string,
-								cover: cover,
-								blurHash: blurHash,
-								dominantColor: dominantColor,
-								sensitiveContent: [],
-								description: '',
-								publication: 0,
-								scrapingStatus: ScrapingStatus.READY,
-								autoUpdate: false,
-								tags: [],
-								totalChapters: 0,
-								authors: [],
-							} as BookBasic);
-						}
-					}
-					return books;
-				}),
-				catchError((err) => {
-					console.error('Erro na batch query GraphQL', err);
-					return of([]);
-				}),
+				map(({ data }) =>
+					data.map((book) => ({
+						...book,
+						blurHash: book.coverMetadata?.blurHash,
+						dominantColor: book.coverMetadata?.dominantColor,
+					})),
+				),
 			);
 	}
 

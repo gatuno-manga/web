@@ -24,6 +24,7 @@ import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
 import { EChartsOption } from 'echarts';
 import { NgxEchartsDirective } from 'ngx-echarts';
+import { catchError, of } from 'rxjs';
 
 @Component({
 	selector: 'app-home',
@@ -278,11 +279,20 @@ export class HomeComponent implements OnInit {
 				const bookIds = progressBooks.books.map((b) => b.id);
 				if (bookIds.length > 0) {
 					this.bookService
-						.getBooksBatchGraphQL(bookIds)
-						.subscribe((graphqlBooks) => {
+						.getBooksByIds(bookIds)
+						.pipe(
+							catchError((error) => {
+								console.error(
+									'Erro ao carregar capas dos livros:',
+									error,
+								);
+								return of([]);
+							}),
+						)
+						.subscribe((books) => {
 							const updatedBooks = progressBooks.books.map(
 								(pb) => {
-									const gb = graphqlBooks.find(
+									const gb = books.find(
 										(b) => b.id === pb.id,
 									);
 									if (gb) {

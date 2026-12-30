@@ -1,77 +1,110 @@
-<div class="latest-reads-container">
+<div class="latest-reads">
 	<header class="page-header">
 		<div class="header-content">
 			<h1 class="page-title">Histórico de Leitura</h1>
 			<p class="page-subtitle">Capítulos que você leu recentemente</p>
 		</div>
 
-		<div class="header-actions">
-			<app-button
-				[variant]="showSensitiveContent() ? 'primary' : 'outline'"
-				rounded="small"
-				(click)="toggleSensitiveContent()"
-				title="Filtrar conteúdo sensível"
-			>
-				<app-icons name="eye" size="24" />
-			</app-button>
-		</div>
+		<app-icon-button
+			#sensitiveToggle
+			class="sensitive-toggle"
+			[class.sensitive-toggle--on]="showSensitiveContent()"
+			name="eye"
+			size="20px"
+			shape="square"
+			title="Mostrar conteúdo sensível"
+			aria-label="Mostrar conteúdo sensível"
+			[aria-pressed]="showSensitiveContent()"
+			(click)="toggleSensitiveContent()"
+		/>
 	</header>
 
-	@if (isLoading()) {
-		<div class="loading-state">
-			<div class="skeleton-list">
-				@for (i of [1, 2, 3, 4, 5]; track $index) {
-					<div class="skeleton-item placeholder"></div>
-				}
-			</div>
+	@if (loading()) {
+		<p class="visually-hidden" role="status">Carregando histórico…</p>
+		<div class="cards" aria-hidden="true">
+			@for (item of placeholders; track item) {
+				<div class="skeleton">
+					<div class="cover placeholder"></div>
+					<div class="skeleton-lines">
+						<div class="placeholder"></div>
+						<div class="placeholder"></div>
+						<div class="placeholder"></div>
+					</div>
+				</div>
+			}
+		</div>
+	} @else if (failed()) {
+		<div class="message" role="alert">
+			<h2>Não foi possível carregar seu histórico</h2>
+			<p>Verifique sua conexão e tente novamente.</p>
+			<button type="button" class="action action--primary" (click)="load()">Tentar novamente</button>
+		</div>
+	} @else if (empty()) {
+		<div class="message">
+			<app-icons name="clock" size="64" />
+			<h2>Seu histórico de leitura está vazio.</h2>
+			<a class="action action--primary" routerLink="/books">Explorar livros</a>
+		</div>
+	} @else if (allHidden()) {
+		<div class="message">
+			<app-icons name="eye-off" size="64" />
+			<h2>Suas leituras recentes estão ocultas.</h2>
+			<p>Todas são de livros com conteúdo sensível.</p>
+			<button type="button" class="action action--primary" (click)="revealSensitiveContent()">Mostrar conteúdo sensível</button>
 		</div>
 	} @else {
-		@if (historyEntries().length > 0) {
-			<div class="history-timeline">
-				@for (group of groupedHistory(); track group.date) {
-					<div class="date-group">
-						<h2 class="group-date">{{ group.date }}</h2>
-						<div class="entries-list">
-							@for (book of group.books; track book.bookId) {
-								<div class="history-item">
-									<div class="item-cover" [routerLink]="['/books', book.bookId]">
-										@if (book.bookBlurHash) {
-											<app-blurhash [hash]="book.bookBlurHash" class="blur-bg" />
-										}
-										<img [ngSrc]="book.bookCover" width="120" height="180" alt="{{ book.bookTitle }}" />
-									</div>
-									<div class="item-content">
-										<div class="book-header">
-											<a [routerLink]="['/books', book.bookId]" class="book-title">{{ book.bookTitle }}</a>
-											<app-button [routerLink]="['/books', book.bookId, 'chapters', book.chapters[0].chapter.id]" variant="primary" rounded="small" padding="normal">
-												Retomar
-											</app-button>
-										</div>
-										<div class="chapters-list">
-											@for (entry of book.chapters; track entry.progressId) {
-												<div class="chapter-row">
-													<div class="chapter-info">
-														<a [routerLink]="['/books', entry.bookId, 'chapters', entry.chapter.id]" class="chapter-title">
-															{{ entry.chapter.title }}
-														</a>
-														<span class="read-time">{{ entry.updatedAt | date:'HH:mm' }}</span>
-													</div>
-												</div>
-											}
-										</div>
-									</div>
-								</div>
-							}
-						</div>
-					</div>
-				}
-			</div>
-		} @else {
-			<div class="empty-state">
-				<app-icons name="clock" size="64" />
-				<p>Seu histórico de leitura está vazio.</p>
-				<app-button routerLink="/books" variant="primary" rounded="small" padding="normal">Explorar livros</app-button>
-			</div>
-		}
+		<div class="days">
+			@for (day of days(); track day.label; let firstDay = $first) {
+				<section>
+					<h2 class="day">{{ day.label }}</h2>
+					<ul class="cards">
+						@for (reads of day.books; track reads.book.id) {
+							<li class="card" [style.--cover-color]="reads.book.dominantColor || null">
+								<!-- Same destination as the title, so only pointers need it. -->
+								<a class="cover" [routerLink]="['/books', reads.book.id]" tabindex="-1" aria-hidden="true">
+									@if (reads.book.blurHash; as hash) {
+										<app-blurhash class="cover-blur" [hash]="hash" [width]="2" [height]="3" />
+									}
+									@if (reads.book.cover; as cover) {
+										<img
+											class="cover-image"
+											[ngSrc]="cover"
+											width="120"
+											height="180"
+											[priority]="reads.coverPriority"
+											alt=""
+											appImageFallback
+										/>
+									}
+									@if (reads.flag; as flag) {
+										<img class="flag" [src]="flag" width="24" height="18" alt="" />
+									}
+								</a>
+
+								<h3 class="title">
+									<a class="title-link" [routerLink]="['/books', reads.book.id]">{{ reads.book.title }}</a>
+								</h3>
+
+								<ul class="chapters">
+									@for (chapter of reads.chapters; track chapter.id) {
+										<li class="chapter">
+											<time class="time" [attr.datetime]="chapter.readAt.toISOString()">{{ chapter.readAt | date: 'HH:mm' }}</time>
+											<a class="chapter-link" [routerLink]="['/books', reads.book.id, chapter.id]">{{ chapter.label }}</a>
+										</li>
+									}
+								</ul>
+
+								<a
+									class="action resume"
+									[class.action--primary]="firstDay && $first"
+									[routerLink]="['/books', reads.book.id, reads.chapters[0].id]"
+									[attr.aria-label]="'Retomar ' + reads.book.title + ', ' + reads.chapters[0].label"
+								>Retomar</a>
+							</li>
+						}
+					</ul>
+				</section>
+			}
+		</div>
 	}
 </div>

@@ -6,7 +6,11 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { MqttService } from '@core/services/realtime/mqtt.service';
-import { HomeBooksData, HomeBooksRequest } from '@models/book.models';
+import {
+	BookBasic,
+	HomeBooksData,
+	HomeBooksRequest,
+} from '@models/book.models';
 import { OfflineBook } from '@models/offline.models';
 import { BookService } from './book.service';
 import { DownloadService } from './download.service';
@@ -138,6 +142,65 @@ describe('BookService', () => {
 		// Mock URL.createObjectURL
 		spyOn(URL, 'createObjectURL').and.returnValue('blob:url');
 		spyOn(URL, 'revokeObjectURL');
+	});
+
+	describe('getBooksByIds', () => {
+		const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+		const request = (wanted: string[]) => {
+			let result: BookBasic[] | undefined;
+			const failed = jasmine.createSpy('error');
+			service.getBooksByIds(wanted).subscribe({
+				next: (books) => (result = books),
+				error: failed,
+			});
+			const http = TestBed.inject(HttpTestingController).expectOne(
+				(req) => req.url === 'books',
+			);
+			return { http, failed, result: () => result };
+		};
+
+		it('asks for all the books at once, without hiding any', () => {
+			const { params } = request(ids).http.request;
+
+			expect(params.getAll('ids')).toEqual(ids);
+			expect(params.get('limit')).toBe('6');
+			expect(params.has('sensitiveContent')).toBeFalse();
+			expect(params.has('excludeTags')).toBeFalse();
+		});
+
+		it('respects the smallest page the API accepts', () => {
+			expect(request(['a']).http.request.params.get('limit')).toBe('5');
+		});
+
+		it('keeps the sensitive content and reads the colours of the cover', () => {
+			const { http, result } = request(['a']);
+			const sensitiveContent = [{ id: 's1', name: 'Gore' }];
+			http.flush({
+				data: [
+					{
+						id: 'a',
+						sensitiveContent,
+						coverMetadata: { blurHash: 'h', dominantColor: '#fff' },
+					},
+				],
+			});
+
+			expect(result()?.[0]).toEqual(
+				jasmine.objectContaining({
+					sensitiveContent,
+					blurHash: 'h',
+					dominantColor: '#fff',
+				}),
+			);
+		});
+
+		it('reports the failure instead of returning no books', () => {
+			const { http, failed, result } = request(['a']);
+			http.flush(null, { status: 500, statusText: 'Error' });
+
+			expect(failed).toHaveBeenCalled();
+			expect(result()).toBeUndefined();
+		});
 	});
 
 	describe('getHomeBooksData', () => {
