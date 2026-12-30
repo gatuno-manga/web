@@ -1,15 +1,20 @@
-<div class="mfa-container" (paste)="onPaste($event)">
-	@for (digit of digits; track $index) {
+<div class="mfa-container" role="group" [attr.aria-label]="label()" (paste)="onPaste($event)">
+	@for (digit of digits(); track $index) {
+		<!-- Without maxlength on the first box: the code filled in by the system arrives there whole. -->
 		<input
 			#inputBox
 			type="text"
-			maxlength="1"
+			[attr.maxlength]="$first ? null : 1"
 			inputmode="numeric"
 			pattern="[0-9]*"
+			[autocomplete]="$first ? 'one-time-code' : 'off'"
+			[attr.aria-label]="'Dígito ' + ($index + 1) + ' de 6'"
+			[attr.aria-invalid]="invalid() ? 'true' : null"
+			[attr.aria-describedby]="describedBy()"
 			[value]="digit"
 			(input)="onInput($index, $event)"
 			(keydown)="onKeyDown($index, $event)"
-			placeholder="_"
+			(focus)="inputBox.select()"
 		/>
 	}
 </div>

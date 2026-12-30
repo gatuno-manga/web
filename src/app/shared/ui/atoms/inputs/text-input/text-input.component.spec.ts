@@ -19,4 +19,20 @@ describe('TextInputComponent', () => {
 	it('should create', () => {
 		expect(component).toBeTruthy();
 	});
+
+	it('ties the error to the outlined field only after it is touched', () => {
+		fixture.componentRef.setInput('appearance', 'outlined');
+		fixture.componentRef.setInput('id', 'email');
+		fixture.componentRef.setInput('errors', { required: true });
+		fixture.detectChanges();
+		const input: HTMLInputElement =
+			fixture.nativeElement.querySelector('input');
+		expect(input.hasAttribute('aria-invalid')).toBeFalse();
+
+		fixture.componentRef.setInput('touched', true);
+		fixture.detectChanges();
+
+		expect(input.getAttribute('aria-invalid')).toBe('true');
+		expect(input.getAttribute('aria-describedby')).toContain('email-error');
+	});
 });

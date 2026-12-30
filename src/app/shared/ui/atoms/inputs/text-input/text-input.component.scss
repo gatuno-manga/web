@@ -30,7 +30,7 @@ input {
 	outline: none;
 	border: none;
 }
-label {
+.input-wrapper label {
 	display: block;
 	position: absolute;
 	font-weight: 500;
@@ -41,8 +41,8 @@ label {
 	left: 0rem;
 	pointer-events: none;
 }
-label.ative,
-input:focus + label {
+.input-wrapper label.ative,
+.input-wrapper input:focus + label {
 	top: -2.5rem;
 	left: 0;
 	transform: translateY(0);
@@ -54,56 +54,6 @@ input:focus + label {
 
 app-icons.clickable {
 	cursor: pointer;
-}
-
-.strength-meter {
-	display: flex;
-	gap: 4px;
-	margin-top: 8px;
-	height: 4px;
-	width: 100%;
-
-	.strength-bar {
-		flex: 1;
-		background-color: var(--secondary-color);
-		border-radius: 2px;
-		transition: background-color 0.3s ease;
-	}
-
-	&[data-score="1"] .strength-bar:nth-child(1) { background-color: var(--danger-color); }
-	&[data-score="2"] .strength-bar:nth-child(-n+2) { background-color: var(--warning-color); }
-	&[data-score="3"] .strength-bar:nth-child(-n+3) { background-color: var(--warning-color); }
-	&[data-score="4"] .strength-bar:nth-child(-n+4) { background-color: var(--primary-color); }
-}
-
-.password-rules {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	margin-top: 12px;
-	padding-left: 4px;
-
-	.rule-item {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		font-size: 0.8rem;
-		color: var(--app-text-color-secondary);
-		transition: color 0.3s ease;
-
-		app-icons {
-			transition: transform 0.2s ease;
-		}
-
-		&.met {
-			color: var(--primary-color);
-			font-weight: 500;
-
-			app-icons {
-				transform: scale(1.1);
-			}
-		}
-	}
 }
 
 .error-messages {
@@ -125,5 +75,159 @@ app-icons.clickable {
 		line-height: $line-height;
 		font-size: 0.9rem;
 		margin-left: 0.5rem;
+	}
+}
+
+.toggle-password {
+	display: flex;
+	flex-shrink: 0;
+	margin-right: -8px;
+	padding: 8px;
+	background: none;
+	border: none;
+	border-radius: 8px;
+	color: var(--app-text-color-secondary);
+	cursor: pointer;
+
+	&:hover {
+		color: var(--app-text-color);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--app-text-color);
+	}
+}
+
+.strength-meter {
+	display: flex;
+	gap: 4px;
+	height: 4px;
+	margin-top: 12px;
+}
+
+.strength-bar {
+	flex: 1;
+	border-radius: 2px;
+	background-color: var(--hover-color);
+	transition: background-color 0.3s ease;
+
+	&.filled {
+		background-color: var(--primary-color);
+	}
+}
+
+.password-rules {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+	gap: 8px 12px;
+	margin-top: 12px;
+}
+
+.rule-item {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--field-secondary-color, var(--app-text-color-secondary));
+
+	span {
+		font-family: var(--font-ui);
+		font-size: 12px;
+		font-weight: 500;
+		line-height: 1.3;
+	}
+
+	app-icons,
+	.rule-pending {
+		flex-shrink: 0;
+	}
+
+	&.met {
+		color: var(--app-text-color);
+	}
+}
+
+.rule-pending {
+	width: 14px;
+	height: 14px;
+	border: 1.5px solid var(--app-text-color-muted);
+	border-radius: 50%;
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+// The field of the design system: label on top and a border that shows the state.
+.outlined {
+	.field-label {
+		display: block;
+		margin-bottom: 8px;
+		font-family: var(--font-ui);
+		font-size: 13px;
+		font-weight: 500;
+		line-height: 1.3;
+	}
+
+	.input {
+		height: 48px;
+		margin-top: 0;
+		padding: 0 14px;
+		gap: 10px;
+		border: 1px solid var(--border-color);
+		border-radius: 8px;
+		transition: border-color 0.2s ease;
+
+		&.focused {
+			box-shadow: none;
+			outline: none;
+			border-color: var(--primary-color);
+		}
+
+		&.invalid {
+			border-color: var(--danger-color);
+		}
+
+		&.focused.invalid {
+			box-shadow: 0 0 0 1px var(--danger-color);
+		}
+	}
+
+	input {
+		padding: 0;
+		font-family: var(--font-body);
+		font-size: 16px;
+		line-height: 1.6;
+		text-overflow: ellipsis;
+
+		&::placeholder {
+			color: var(--field-secondary-color, var(--app-text-color-secondary));
+			opacity: 1;
+		}
+
+		&:-webkit-autofill {
+			-webkit-text-fill-color: var(--app-text-color);
+			caret-color: var(--app-text-color);
+			box-shadow: 0 0 0 48px var(--secondary-color) inset;
+		}
+	}
+
+	.error-messages {
+		height: auto;
+		margin-top: 0;
+	}
+
+	.error-message {
+		margin: 8px 0 0;
+		color: var(--field-danger-color, var(--danger-color));
+		font-family: var(--font-ui);
+		font-size: 12px;
+		font-weight: 500;
+		line-height: 1.3;
 	}
 }

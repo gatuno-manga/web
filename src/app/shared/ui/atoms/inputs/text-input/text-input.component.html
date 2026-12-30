@@ -1,9 +1,14 @@
-<div class="input-container">
+<div class="input-container" [class.outlined]="isOutlined()">
+  @let messages = errorMessages();
+  @if (isOutlined() && showLabel()) {
+    <label class="field-label" [for]="id()">{{ label() || placeholder() }}</label>
+  }
   <div
     class="input"
 		[ngClass]="{
 			label: showLabel() && (isFocused || touched() || value()),
-			focused: isFocused
+			focused: isFocused,
+			invalid: messages.length
 		}"
     >
     @if (leftIconInput()) {
@@ -17,16 +22,18 @@
       <input
         #input
         [id]="id()"
-        [type]="type() === 'password' ? passwordInputType : type()"
+        [type]="isPassword() && showPassword() ? 'text' : type()"
         [value]="value()"
-        [placeholder]="(!showLabel() || isFocused || value()) ? placeholder() : ''"
+        [placeholder]="(isOutlined() || !showLabel() || isFocused || value()) ? placeholder() : ''"
         [autocomplete]="autocomplete()"
         [disabled]="isDisabled()"
+        [attr.aria-invalid]="messages.length ? 'true' : null"
+        [attr.aria-describedby]="describedByIds(messages.length > 0)"
         (input)="onInput($event)"
         (blur)="onBlur(value()); isFocused = false"
         (focus)="onFocus()"
         />
-      @if (showLabel()) {
+      @if (showLabel() && !isOutlined()) {
         <label
           [for]="id()"
           [ngClass]="{ ative: touched() || value(), icons: leftIconInput() }"
@@ -35,40 +42,62 @@
         </label>
       }
     </div>
-    @if (rightIconInput() || (type() === 'password')) {
+    @if (isPassword()) {
+      <button
+        type="button"
+        class="toggle-password"
+        [attr.aria-label]="showPassword() ? 'Ocultar senha' : 'Mostrar senha'"
+        [attr.aria-controls]="id()"
+        (mousedown)="$event.preventDefault()"
+        (click)="togglePasswordVisibility()"
+        >
+        <app-icons [name]="showPassword() ? 'eye-off' : 'eye'" size="20px" />
+      </button>
+    } @else if (rightIconInput()) {
       <app-icons
-        [ngClass]="{ 'right-icon': true, clickable: !!rightIconClick() || type() === 'password' }"
-        [name]="type() === 'password' ? passwordRightIcon : rightIconInput()!"
+        [ngClass]="{ 'right-icon': true, clickable: !!rightIconClick() }"
+        [name]="rightIconInput()!"
         (click)="onRightIconClick($event)"
         />
     }
   </div>
 
-	@if (type() === 'password') {
+  <div
+    class="error-messages"
+    aria-live="polite"
+    [attr.id]="id() ? id() + '-error' : null"
+    [style.--error-count]="messages.length"
+    >
+    @for (item of messages; track $index) {
+      <span class="error-message">{{ item }}</span>
+    }
+  </div>
+
+	@if (isPassword()) {
 		@if (showStrength()) {
-			<div class="strength-meter" [attr.data-score]="strengthScore()">
-				<div class="strength-bar"></div>
-				<div class="strength-bar"></div>
-				<div class="strength-bar"></div>
-				<div class="strength-bar"></div>
+			<div class="strength-meter" aria-hidden="true">
+				@for (rule of passwordRequirements(); track rule.label) {
+					<div class="strength-bar" [class.filled]="$index < strengthScore()"></div>
+				}
 			</div>
 		}
 
 		@if (showRules()) {
-			<div class="password-rules">
+			<ul class="password-rules" [id]="id() + '-rules'">
 				@for (rule of passwordRequirements(); track rule.label) {
-					<div class="rule-item" [class.met]="rule.met">
-						<app-icons [name]="rule.met ? 'check' : 'close'" [size]="'14px'" />
-						<span>{{ rule.label }}</span>
-					</div>
+					<li class="rule-item" [class.met]="rule.met">
+						@if (rule.met) {
+							<app-icons name="check" size="14px" />
+						} @else {
+							<span class="rule-pending"></span>
+						}
+						<span>
+							<span class="visually-hidden">{{ rule.met ? 'Cumprida:' : 'Falta:' }}</span>
+							{{ rule.label }}
+						</span>
+					</li>
 				}
-			</div>
+			</ul>
 		}
 	}
-
-  <div class="error-messages" [style.--error-count]="errorMessages().length">
-    @for (item of errorMessages(); track $index) {
-      <span class="error-message">{{ item }}</span>
-    }
-  </div>
 </div>

@@ -1,70 +1,85 @@
-import { HttpClientTestingModule } from '@angular/common/http/testing';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
-import { RouterTestingModule } from '@angular/router/testing';
+import {
+	Component,
+	provideZonelessChangeDetection,
+	signal,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { OutletComponent } from './outlet.component';
 
-describe('OutletComponent', () => {
-	let component: OutletComponent;
-	let fixture: ComponentFixture<OutletComponent>;
+@Component({
+	template: `
+		<input type="email" />
+		<input type="password" autocomplete="new-password" />
+	`,
+})
+class StepsPage {
+	readonly canGoBack = signal(false);
+	goBack(): void {
+		this.canGoBack.set(false);
+	}
+}
+
+describe('Auth OutletComponent', () => {
+	let harness: RouterTestingHarness;
+	let host: HTMLElement;
 
 	beforeEach(async () => {
-		await TestBed.configureTestingModule({
-			imports: [
-				OutletComponent,
-				HttpClientTestingModule,
-				RouterTestingModule,
+		TestBed.configureTestingModule({
+			providers: [
+				provideZonelessChangeDetection(),
+				provideRouter([
+					{
+						path: 'auth',
+						component: OutletComponent,
+						children: [{ path: 'login', component: StepsPage }],
+					},
+				]),
 			],
-		}).compileComponents();
-
-		fixture = TestBed.createComponent(OutletComponent);
-		component = fixture.componentInstance;
-		fixture.detectChanges();
+		});
+		harness = await RouterTestingHarness.create('/auth/login');
+		host = harness.fixture.nativeElement;
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
+	const back = () => host.querySelector<HTMLElement>('.back');
+
+	it('leaves to the start from the first step', () => {
+		expect(back()?.getAttribute('href')).toBe('/');
 	});
 
-	it('should render the aurora scene background', () => {
-		const scene = fixture.debugElement.query(By.css('.aurora-scene'));
-		expect(scene).toBeTruthy();
+	it('returns to the previous step instead of leaving the page', async () => {
+		const page = harness.fixture.debugElement.query(
+			(node) => node.componentInstance instanceof StepsPage,
+		).componentInstance as StepsPage;
+		page.canGoBack.set(true);
+		await harness.fixture.whenStable();
+		expect(back()?.hasAttribute('href')).toBeFalse();
+
+		back()?.click();
+		await harness.fixture.whenStable();
+
+		expect(page.canGoBack()).toBeFalse();
+		expect(back()?.getAttribute('href')).toBe('/');
 	});
 
-	it('should render the auth header', () => {
-		const header = fixture.debugElement.query(By.css('.auth-header'));
-		expect(header).toBeTruthy();
+	it('closes the eyes of the cat only while a password field is in use', async () => {
+		const eyesClosed = async (selector: string, event: string) => {
+			host.querySelector(selector)?.dispatchEvent(
+				new FocusEvent(event, { bubbles: true }),
+			);
+			await harness.fixture.whenStable();
+			return host.querySelector('.cat--eyes-closed') !== null;
+		};
+
+		expect(await eyesClosed('[type=email]', 'focusin')).toBeFalse();
+		expect(await eyesClosed('[type=password]', 'focusin')).toBeTrue();
+		expect(await eyesClosed('[type=password]', 'focusout')).toBeFalse();
 	});
 
-	it('should render the auth card with glass styling', () => {
-		const card = fixture.debugElement.query(By.css('.auth-card'));
-		expect(card).toBeTruthy();
-	});
-
-	it('should render the back button link', () => {
-		const backBtn = fixture.debugElement.query(By.css('.back-btn'));
-		expect(backBtn).toBeTruthy();
-		expect(backBtn.nativeElement.getAttribute('aria-label')).toBe(
-			'Voltar para o início',
-		);
-	});
-
-	it('should render the logo link centered in header', () => {
-		const logoLink = fixture.debugElement.query(By.css('.logo-link'));
-		expect(logoLink).toBeTruthy();
-		expect(logoLink.nativeElement.getAttribute('aria-label')).toContain(
-			'Gatuno',
-		);
-	});
-
-	it('should render the card glow line decoration', () => {
-		const glowLine = fixture.debugElement.query(By.css('.card-glow-line'));
-		expect(glowLine).toBeTruthy();
-	});
-
-	it('should render the aurora footer', () => {
-		const footer = fixture.debugElement.query(By.css('.auth-footer'));
-		expect(footer).toBeTruthy();
-		expect(footer.nativeElement.textContent).toContain('Gatuno');
+	it('hides the scenery from assistive technology', () => {
+		for (const selector of ['.scene', '.moon', '.cat', '.paw']) {
+			expect(host.querySelector(selector)?.ariaHidden).toBe('true');
+		}
 	});
 });

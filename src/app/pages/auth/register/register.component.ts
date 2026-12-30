@@ -1,14 +1,27 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import {
+	afterNextRender,
+	ChangeDetectionStrategy,
+	Component,
+	DestroyRef,
+	ElementRef,
+	Injector,
+	inject,
+	signal,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
 	AbstractControl,
-	FormBuilder,
-	FormGroup,
+	NonNullableFormBuilder,
 	ReactiveFormsModule,
+	ValidationErrors,
 	Validators,
 } from '@angular/forms';
-import { Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { AuthService } from '@core/services/auth/auth.service';
 import { MetaDataService } from '@core/services/browser/meta-data.service';
+import { authErrorMessage } from '@features/authentication/utils/auth-error-message.util';
+import { emailValidator } from '@shared/validators/email.validator';
+import { minLowercaseValidator } from '@shared/validators/min-lowercase.validator';
 import { minNumberValidator } from '@shared/validators/min-number.validator';
 import { minSymbolValidator } from '@shared/validators/min-symbol.validator';
 import { minUppercaseValidator } from '@shared/validators/min-uppercase.validator';
@@ -34,84 +47,114 @@ import {
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class RegisterComponent {
-	form: FormGroup;
-	constructor(
-		private readonly fb: FormBuilder,
-		private readonly authService: AuthService,
-		private readonly router: Router,
-		private readonly metaService: MetaDataService,
-	) {
-		this.form = this.fb.nonNullable.group(
-			{
-				email: ['', [Validators.required, Validators.email]],
-				password: [
-					'',
-					[
-						Validators.required,
-						Validators.minLength(8),
-						minUppercaseValidator(1),
-						minNumberValidator(1),
-						minSymbolValidator(1),
-					],
-				],
-				confirmPassword: ['', [Validators.required]],
-			},
-			{ validators: [this.passwordsMatch] },
-		);
-		this.setMetaData();
-	}
+	private readonly authService = inject(AuthService);
+	private readonly router = inject(Router);
+	private readonly injector = inject(Injector);
+	private readonly destroyRef = inject(DestroyRef);
+	private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+	private readonly returnUrl =
+		inject(ActivatedRoute).snapshot.queryParamMap.get('returnUrl') ||
+		'/home';
 
-	setMetaData() {
-		this.metaService.setMetaData({
+	readonly form = inject(NonNullableFormBuilder).group({
+		email: ['', [Validators.required, emailValidator]],
+		password: [
+			'',
+			[
+				Validators.required,
+				Validators.minLength(8),
+				minUppercaseValidator(1),
+				minLowercaseValidator(1),
+				minNumberValidator(1),
+				minSymbolValidator(1),
+			],
+		],
+		confirmPassword: ['', [Validators.required, matchesPassword]],
+	});
+
+	readonly isLoading = signal(false);
+	readonly error = signal<string | null>(null);
+	protected readonly submitted = signal(false);
+
+	constructor() {
+		const { password, confirmPassword } = this.form.controls;
+		password.valueChanges
+			.pipe(takeUntilDestroyed())
+			.subscribe(() => confirmPassword.updateValueAndValidity());
+
+		inject(MetaDataService).setMetaData({
 			title: 'Registrar-se',
 			description: 'Crie sua conta para acessar conteúdos.',
 		});
+		this.focus('input');
 	}
 
-	private passwordsMatch(
-		control: AbstractControl,
-	): { [key: string]: string | boolean } | null {
-		const group = control as FormGroup;
-		const password = group.get('password')?.value;
-		const confirmPassword = group.get('confirmPassword')?.value;
-		if (password !== confirmPassword) {
-			group
-				.get('confirmPassword')
-				?.setErrors({ customError: 'As senhas não são iguais' });
-			return { customError: 'As senhas não são iguais' };
+	submit(): void {
+		if (this.isLoading()) return;
+
+		this.submitted.set(true);
+		this.error.set(null);
+		if (this.form.invalid) {
+			this.focus('[aria-invalid]');
+			return;
 		}
-		return null;
+
+		this.isLoading.set(true);
+		const { email, password } = this.form.getRawValue();
+		this.authService
+			.register({ email, password })
+			.pipe(takeUntilDestroyed(this.destroyRef))
+			.subscribe({
+				next: () => {
+					this.isLoading.set(false);
+					void this.router.navigateByUrl(this.returnUrl);
+				},
+				error: (error) => {
+					this.isLoading.set(false);
+					this.showApiError(error);
+				},
+			});
 	}
 
-	submit() {
-		if (this.form.invalid) return;
-		const data = {
-			email: this.form.get('email')?.value,
-			password: this.form.get('password')?.value,
-		};
-		this.authService.register(data).subscribe({
-			next: (_response) => {
-				this.router.navigate(['/home']);
-			},
-			error: (error) => {
-				const message = error.error?.message;
+	private showApiError(error: { error?: { message?: unknown } }): void {
+		const { email, password } = this.form.controls;
+		const messages = [error.error?.message].flat().map(String);
 
-				if (message === 'User already exists') {
-					this.form.get('email')?.setErrors({
-						customError: 'Este e-mail já está em uso.',
-					});
-				} else if (Array.isArray(message)) {
-					// Se for um erro de validação (DTO do NestJS), exibe a primeira mensagem no topo
-					this.form.setErrors({ registrationFailed: message[0] });
-				} else {
-					this.form.setErrors({
-						registrationFailed:
-							message || 'Falha ao registrar. Tente novamente.',
-					});
-				}
+		if (messages.includes('User already exists')) {
+			email.setErrors({ customError: 'Este e-mail já está em uso.' });
+		}
+		if (messages.some((message) => message.startsWith('email '))) {
+			email.setErrors({ email: true });
+		}
+		if (messages.some((message) => message.startsWith('password '))) {
+			password.setErrors({
+				customError: 'A senha não atende às regras abaixo',
+			});
+		}
 
-				console.error('Registration error:', error);
-			},
-		});
+		if (this.form.invalid) {
+			this.focus('[aria-invalid]');
+			return;
+		}
+		this.error.set(
+			authErrorMessage(error, 'Falha ao registrar. Tente novamente.'),
+		);
 	}
+
+	private focus(selector: string): void {
+		afterNextRender(
+			() =>
+				this.host.nativeElement
+					.querySelector<HTMLInputElement>(selector)
+					?.focus(),
+			{ injector: this.injector },
+		);
+	}
+}
+
+function matchesPassword(control: AbstractControl): ValidationErrors | null {
+	const password = control.parent?.get('password')?.value;
+	return !control.value || control.value === password
+		? null
+		: { customError: 'As senhas não são iguais' };
 }
