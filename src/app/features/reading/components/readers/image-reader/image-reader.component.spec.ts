@@ -1,4 +1,9 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import {
+	ComponentFixture,
+	fakeAsync,
+	TestBed,
+	tick,
+} from '@angular/core/testing';
 import { ImageReaderComponent } from './image-reader.component';
 
 describe('ImageReaderComponent', () => {
@@ -113,4 +118,46 @@ describe('ImageReaderComponent', () => {
 			fixture.nativeElement.querySelector('.page-container');
 		expect(container.style.aspectRatio).toBe('600 / 900');
 	});
+
+	it('should count a jump past the last page as the last page', fakeAsync(() => {
+		let notify: () => void = () => {};
+		class FakeObserver {
+			observe = () => {};
+			disconnect = () => {};
+			constructor(
+				callback: IntersectionObserverCallback,
+				options: IntersectionObserverInit,
+			) {
+				// The other observer only loads images.
+				if (options.threshold === 0) {
+					notify = () => callback([], {} as IntersectionObserver);
+				}
+			}
+		}
+		const original = window.IntersectionObserver;
+		window.IntersectionObserver = FakeObserver as never;
+		const pages: number[] = [];
+		component.progressChange.subscribe((e) => pages.push(e.pageIndex));
+		fixture.componentRef.setInput(
+			'pages',
+			['a', 'b', 'c'].map((name, index) => ({
+				index: `${index}`,
+				path: `http://localhost/${name}.webp`,
+			})),
+		);
+		fixture.detectChanges();
+		tick(100);
+		window.IntersectionObserver = original;
+
+		const rect = spyOn(
+			fixture.nativeElement.querySelector('#page-2'),
+			'getBoundingClientRect',
+		);
+		rect.and.returnValue(new DOMRect(0, window.innerHeight, 100, 100));
+		notify();
+		expect(pages).toEqual([]);
+		rect.and.returnValue(new DOMRect(0, -500, 100, 100));
+		notify();
+		expect(pages).toEqual([2]);
+	}));
 });

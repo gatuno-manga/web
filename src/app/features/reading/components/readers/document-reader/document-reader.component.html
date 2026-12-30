@@ -30,14 +30,14 @@
 
 			<!-- Virtualized PDF pages -->
 			@if (pagesArray().length > 0) {
-				<div class="pdf-pages-container">
+				<div class="pdf-pages-container" [style.--zoom]="zoom() / 100">
 					@for (pageNum of pagesArray(); track pageNum) {
 						<div
 							class="page-container"
 							id="page-{{ pageNum - 1 }}"
 							#pageRef
 							[attr.data-index]="pageNum - 1"
-							[style.min-height.px]="estimatedPageHeight"
+							[style.aspect-ratio]="pageRatio()"
 							(contextmenu)="onContextMenu($event, pageNum)"
 						>
 							@if (isPageVisible(pageNum)) {

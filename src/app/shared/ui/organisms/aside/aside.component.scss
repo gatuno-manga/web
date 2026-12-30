@@ -49,6 +49,20 @@
 	}
 }
 
+.aside-container.bare {
+	.aside-overlay {
+		background-color: rgb(from var(--app-background-color) r g b / 0.65);
+	}
+
+	.aside-content {
+		padding: 0;
+		background-color: var(--app-background-color);
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+		box-shadow: none;
+	}
+}
+
 .aside-header {
 	display: flex;
 	justify-content: flex-end;

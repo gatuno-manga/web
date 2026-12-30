@@ -1,4 +1,4 @@
-import { DecimalPipe, isPlatformBrowser, NgClass } from '@angular/common';
+import { DecimalPipe, isPlatformBrowser } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
 	AfterViewInit,
@@ -38,7 +38,8 @@ import { BookService } from '@features/books/services/book.service';
 import { DownloadService } from '@features/books/services/download.service';
 import { SavedPagesService } from '@features/books/services/saved-pages.service';
 import { ChapterCommentsComponent } from '@features/reading/components/chapter-comments/chapter-comments.component';
-import { ReaderSettingsNotificationComponent } from '@features/reading/components/reader-settings-notification/reader-settings-notification.component';
+import { ChapterListComponent } from '@features/reading/components/chapter-list/chapter-list.component';
+import { ReaderSettingsPanelComponent } from '@features/reading/components/reader-settings-panel/reader-settings-panel.component';
 import {
 	DocumentProgressEvent,
 	DocumentReaderComponent,
@@ -51,12 +52,18 @@ import { ChapterService } from '@features/reading/services/chapter.service';
 import { HighlightService } from '@features/reading/services/highlight.service';
 import { UnifiedReadingProgressService } from '@features/reading/services/unified-reading-progress.service';
 import { VisibilityPrivacyService } from '@features/reading/services/visibility-privacy.service';
+import { toggledDyslexiaMode } from '@features/reading/utils/dyslexia-mode';
+import { steppedFontSize } from '@features/reading/utils/font-size';
+import {
+	countWords,
+	readingMinutes,
+} from '@features/reading/utils/reading-time';
 import { SettingsService } from '@features/user/services/settings.service';
 import { Chapter, ContentType, ImageMetadata, Page } from '@models/book.models';
 import { ContextMenuItem } from '@models/context-menu.models';
 import { ChapterIndexPipe } from '@shared/utils/pipes/chapter-index.pipe';
+import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
-import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
 import { BlurhashComponent } from '@ui/molecules/blurhash/blurhash.component';
 import { PromptModalComponent } from '@ui/molecules/notification/custom-components/prompt-modal/prompt-modal.component';
 import { AsideComponent } from '@ui/organisms/aside/aside.component';
@@ -64,6 +71,11 @@ import { ContextMenuService } from '@ui/organisms/context-menu/context-menu.serv
 import { fromEvent, lastValueFrom } from 'rxjs';
 import { throttleTime } from 'rxjs/operators';
 import { resolveResumePageIndex } from './resume-position';
+
+const MAX_PAGE_MARKS = 60;
+const MIN_SCROLL_TO_TOGGLE_BARS = 4;
+const MIN_PDF_ZOOM = 50;
+const MAX_PDF_ZOOM = 150;
 
 type ChapterLoadOrigin =
 	| 'route'
@@ -98,11 +110,12 @@ type ChapterLoadFailureDiagnostic = {
 	imports: [
 		IconsComponent,
 		RouterModule,
-		NgClass,
 		DecimalPipe,
 		ChapterIndexPipe,
-		ButtonComponent,
 		AsideComponent,
+		IconButtonComponent,
+		ChapterListComponent,
+		ReaderSettingsPanelComponent,
 		ImageReaderComponent,
 		TextReaderComponent,
 		DocumentReaderComponent,
@@ -111,6 +124,7 @@ type ChapterLoadFailureDiagnostic = {
 	],
 	templateUrl: './chapters.component.html',
 	styleUrl: './chapters.component.scss',
+	host: { '(window:keydown)': 'onKeydown($event)' },
 })
 export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	private activatedRoute = inject(ActivatedRoute);
@@ -152,7 +166,17 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	bookDominantColor = signal<string | undefined>(undefined);
 	bookMetadata = signal<ImageMetadata | undefined>(undefined);
 	readingProgress = signal<number>(0);
-	showScrollToTopButton = signal<boolean>(false);
+	/** Page being read, from 0, and how many there are; 0 while unknown. */
+	currentPage = signal(0);
+	totalPages = signal(0);
+	chapterRead = signal(false);
+	/** Only narrow screens hide the bars; wide ones have room beside the page. */
+	barsVisible = signal(true);
+	listOpen = signal(false);
+	settingsOpen = signal(false);
+	pdfZoom = signal(100);
+	protected readonly minPdfZoom = MIN_PDF_ZOOM;
+	protected readonly maxPdfZoom = MAX_PDF_ZOOM;
 	savedPageIndex = signal<number>(0);
 
 	private readonly chapterLoadErrorModalTitle = 'Erro ao carregar capítulo';
@@ -181,11 +205,17 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	filterStyle = computed(() => {
 		const s = this.settings();
 		const parts: string[] = [];
-		if (s.brightness != null) parts.push(`brightness(${s.brightness}%)`);
-		if (s.contrast != null) parts.push(`contrast(${s.contrast}%)`);
-		if (s.grayScale) parts.push('grayscale(100%)');
-		if (s.invert != null && s.invert > 0)
-			parts.push(`invert(${s.invert}%)`);
+		// Text has reading themes instead. A neutral filter would still cost
+		// a layer as tall as the chapter.
+		if (!this.isTextReader()) {
+			if (s.brightness != null && s.brightness !== 100)
+				parts.push(`brightness(${s.brightness}%)`);
+			if (s.contrast != null && s.contrast !== 100)
+				parts.push(`contrast(${s.contrast}%)`);
+			if (s.grayScale) parts.push('grayscale(100%)');
+			if (s.invert != null && s.invert > 0)
+				parts.push(`invert(${s.invert}%)`);
+		}
 
 		// Apply CSS blur for non-image readers (Text/Document)
 		if (this.privacyService.isBlurred() && !this.isImageReader()) {
@@ -200,6 +230,53 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		const chapter = this.chapter();
 		return !chapter?.contentType || chapter?.contentType === 'image';
 	});
+
+	isTextReader = computed(() => this.chapter()?.contentType === 'text');
+	isPdf = computed(() => {
+		const chapter = this.chapter();
+		return (
+			chapter?.contentType === 'document' &&
+			(chapter.documentFormat ?? 'pdf') === 'pdf'
+		);
+	});
+
+	readingTheme = computed(() => {
+		const theme = this.settings().readingTheme;
+		return this.isTextReader() && theme !== 'default' ? theme : null;
+	});
+
+	/** How far the reader is, from 0 to 100. */
+	progress = computed(() =>
+		this.totalPages() > 0 && !this.isTextReader()
+			? ((this.currentPage() + 1) / this.totalPages()) * 100
+			: this.readingProgress(),
+	);
+
+	hasProgress = computed(() => this.isTextReader() || this.totalPages() > 0);
+
+	pageMarks = computed(() => {
+		const pages = this.isTextReader() ? 0 : this.totalPages();
+		return pages > 1 && pages <= MAX_PAGE_MARKS ? pages : null;
+	});
+
+	positionLabel = computed(() =>
+		this.isTextReader()
+			? `${Math.round(this.progress())}%`
+			: `${this.currentPage() + 1} de ${this.totalPages()}`,
+	);
+
+	private textMinutes = computed(() =>
+		this.isTextReader()
+			? readingMinutes(countWords(this.chapter()?.content ?? ''))
+			: 0,
+	);
+
+	minutesLeft = computed(() =>
+		Math.ceil(this.textMinutes() * (1 - this.progress() / 100)),
+	);
+
+	/** Read out by screen readers only at every tenth of the chapter. */
+	announcedProgress = computed(() => Math.floor(this.progress() / 10) * 10);
 
 	admin = this.userTokenService.isAdminSignal;
 
@@ -290,7 +367,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	}
 
 	ngOnInit(): void {
-		this.headerStateService.setFixed(true);
+		this.headerStateService.setHidden(true);
 	}
 
 	ngAfterViewInit() {
@@ -316,18 +393,11 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 						document.documentElement.scrollTop ||
 						0;
 
-					const isScrolledDown = currentScroll > 400;
-					const isScrollingUp =
-						currentScroll < this.lastScrollPosition;
+					const distance = currentScroll - this.lastScrollPosition;
+					if (Math.abs(distance) < MIN_SCROLL_TO_TOGGLE_BARS) return;
 
-					if (isScrolledDown && isScrollingUp) {
-						this.showScrollToTopButton.set(true);
-					} else {
-						this.showScrollToTopButton.set(false);
-					}
-
+					this.barsVisible.set(distance < 0 || currentScroll <= 0);
 					this.lastScrollPosition = currentScroll;
-					this.cdr.detectChanges(); // Use detectChanges instead of markForCheck since we are outside NgZone and want to force the update
 				});
 		});
 	}
@@ -353,7 +423,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 
 	ngOnDestroy() {
 		this.cleanupDragListeners();
-		this.headerStateService.setFixed(false);
+		this.headerStateService.setHidden(false);
 		for (const url of this.pageObjectUrls) {
 			URL.revokeObjectURL(url);
 		}
@@ -400,6 +470,11 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		this.maxReadPageIndex = 0;
 		this.hasMarkedCurrentChapterRead = false;
 		this.readingProgress.set(0);
+		this.currentPage.set(0);
+		this.totalPages.set(0);
+		this.chapterRead.set(false);
+		this.barsVisible.set(true);
+		this.pdfZoom.set(100);
 		this.chapter.set(null);
 		try {
 			const chapter = await this.resolveChapterData(id, forceOnline);
@@ -424,6 +499,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			}
 
 			this.chapter.set(chapter);
+			this.totalPages.set(chapter.pages?.length ?? 0);
 			this.dismissedChapterLoadErrorModalId = null;
 			this.updateMetadata(chapter);
 
@@ -681,6 +757,8 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		if (!current) return;
 
 		this.hasMarkedCurrentChapterRead = true;
+		// Visitors have no read marks: nothing is recorded for them.
+		this.chapterRead.set(this.userTokenService.hasValidAccessTokenSignal());
 		await this.readingProgressService.markChapterRead(current.id);
 	}
 
@@ -690,6 +768,8 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		scrollPercentage?: number;
 	}): void {
 		if (event.totalPages <= 0) return;
+		this.totalPages.set(event.totalPages);
+		if (!this.isDragging) this.currentPage.set(event.pageIndex);
 		const percent =
 			event.scrollPercentage !== undefined
 				? event.scrollPercentage
@@ -746,10 +826,6 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	scrollToTop() {
 		if (isPlatformBrowser(this.platformId)) {
 			window.scrollTo({ top: 0, behavior: 'instant' });
-			const header = document.getElementById('header');
-			if (header) {
-				header.scrollIntoView({ behavior: 'instant', block: 'start' });
-			}
 		}
 	}
 
@@ -781,6 +857,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 					Math.floor((percentage / 100) * total),
 					total - 1,
 				);
+				this.currentPage.set(pageIndex);
 				this.documentReader.scrollToPage(pageIndex);
 			} else if (this.imageReader) {
 				const total = chapter.pages?.length || 0;
@@ -789,6 +866,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 						Math.floor((percentage / 100) * total),
 						total - 1,
 					);
+					this.currentPage.set(pageIndex);
 					this.imageReader.scrollToPage(pageIndex);
 				}
 			}
@@ -985,19 +1063,97 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	}
 
 	openSettings() {
-		this.notificationService.notify({
-			message: '',
-			level: 'custom',
-			severity: NotificationSeverity.CRITICAL,
-			component: ReaderSettingsNotificationComponent,
-			componentData: {
-				title: 'Configurações do Leitor',
-				subtitle: 'Personalize sua experiência de leitura',
-				contentType: this.chapter()?.contentType || 'image',
-			},
-			useBackdrop: true,
-			backdropOpacity: 0.8,
-		});
+		this.settingsOpen.set(true);
+	}
+
+	confirmReset() {
+		this.listOpen.set(false);
+		this.resetChapter();
+	}
+
+	toggleDyslexiaMode() {
+		this.settingsService.updateSettings(
+			toggledDyslexiaMode(this.settings()),
+		);
+	}
+
+	changeZoom(delta: number) {
+		this.pdfZoom.update((zoom) =>
+			Math.min(MAX_PDF_ZOOM, Math.max(MIN_PDF_ZOOM, zoom + delta)),
+		);
+	}
+
+	/** On narrow screens, a tap on the middle of the page shows or hides the bars. */
+	onPagesClick(event: MouseEvent) {
+		const target = event.target as HTMLElement;
+		const height = event.clientY / window.innerHeight;
+		if (
+			target.closest('a, button, input') ||
+			height < 0.25 ||
+			height > 0.75 ||
+			window.getSelection()?.toString()
+		) {
+			return;
+		}
+		this.barsVisible.update((visible) => !visible);
+	}
+
+	onKeydown(event: KeyboardEvent) {
+		const target = event.target;
+		const isBusy =
+			event.defaultPrevented ||
+			this.listOpen() ||
+			!!this.notificationService.modal() ||
+			(target instanceof Element &&
+				!!target.closest(
+					'input, textarea, select, [contenteditable], [role="combobox"], [role="dialog"]',
+				));
+		if (isBusy || !this.chapter()) return;
+
+		if (this.runShortcut(event)) event.preventDefault();
+	}
+
+	private runShortcut(event: KeyboardEvent): boolean {
+		const isText = this.isTextReader();
+		const hasControl = event.ctrlKey || event.metaKey;
+
+		if (event.altKey) {
+			if (!isText || hasControl || event.code !== 'KeyD') return false;
+			this.toggleDyslexiaMode();
+			return true;
+		}
+		if (hasControl) {
+			const delta = { '=': 1, '+': 1, '-': -1 }[event.key];
+			if (!isText || !delta) return false;
+			this.settingsService.updateSettings({
+				fontSize: steppedFontSize(
+					this.settings().fontSize ?? 18,
+					delta,
+				),
+			});
+			return true;
+		}
+
+		switch (event.key) {
+			case 'ArrowLeft':
+			case 'ArrowRight':
+				if (event.shiftKey || event.repeat) return false;
+				if (event.key === 'ArrowLeft') void this.previousPage();
+				else void this.nextPage();
+				return true;
+			case 'ArrowUp':
+			case 'ArrowDown':
+				if (event.shiftKey || !isText || !this.settings().readingRuler)
+					return false;
+				this.textReader?.moveRuler(event.key === 'ArrowDown' ? 1 : -1);
+				return true;
+			case 's':
+			case 'S':
+				this.openSettings();
+				return true;
+			default:
+				return false;
+		}
 	}
 
 	openOriginalLink() {
