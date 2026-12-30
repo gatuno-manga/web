@@ -102,6 +102,13 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 	});
 
 	protected fontReady = signal(false);
+	private lateFont = signal<string | null>(null);
+	protected fontFamily = computed(() => {
+		const chosen = this.settings().fontFamily;
+		return chosen && chosen === this.lateFont()
+			? chosen.split(',').at(-1)?.trim()
+			: chosen;
+	});
 	private wordCount = signal(0);
 	protected minutes = computed(() => readingMinutes(this.wordCount()));
 	private virtualPages = signal(1);
@@ -139,16 +146,25 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 		}
 	}
 
-	/** Text that changes font under the reader's eyes moves every line. */
+	/**
+	 * Text that changes font under the reader's eyes moves every line, so a
+	 * font that misses the wait is only used from the next chapter on.
+	 */
 	private async waitForFont() {
-		const { fontFamily } = this.settings();
-		const timeout = new Promise((resolve) =>
-			setTimeout(resolve, MAX_FONT_WAIT),
+		const fontFamily = this.settings().fontFamily ?? 'serif';
+		const timeout = new Promise<boolean>((resolve) =>
+			setTimeout(() => resolve(false), MAX_FONT_WAIT),
 		);
-		const loading = document.fonts
-			.load(`1em ${fontFamily}`)
-			.catch(() => {});
-		await Promise.race([loading, timeout]);
+		const loading = Promise.all([
+			document.fonts.load(`1em ${fontFamily}`),
+			document.fonts.load(`italic 1em ${fontFamily}`),
+		]).then(
+			() => true,
+			() => true,
+		);
+		if (!(await Promise.race([loading, timeout]))) {
+			this.lateFont.set(fontFamily);
+		}
 		this.fontReady.set(true);
 	}
 

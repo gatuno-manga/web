@@ -98,6 +98,35 @@ describe('TextReaderComponent', () => {
 		expect(container.style.textAlign).toBe('left');
 	});
 
+	const shownFont = () =>
+		fixture.nativeElement.querySelector('.text-reader-container').style
+			.fontFamily;
+
+	it('does not swap the font of a chapter already being read', async () => {
+		spyOn(document.fonts, 'load').and.returnValue(new Promise(() => {}));
+		settingsService.updateSettings({ fontFamily: "'Literata', serif" });
+
+		fixture.detectChanges();
+		await new Promise((resolve) => setTimeout(resolve, 450));
+		fixture.detectChanges();
+		expect(shownFont()).toBe('serif');
+
+		settingsService.updateSettings({ fontFamily: "'Lexend', sans-serif" });
+		fixture.detectChanges();
+		expect(shownFont()).toContain('Lexend');
+	});
+
+	it('uses the chosen font when it arrives in time', async () => {
+		spyOn(document.fonts, 'load').and.resolveTo([]);
+		settingsService.updateSettings({ fontFamily: "'Literata', serif" });
+
+		fixture.detectChanges();
+		await new Promise((resolve) => setTimeout(resolve, 450));
+		fixture.detectChanges();
+
+		expect(shownFont()).toContain('Literata');
+	});
+
 	it('should calculate virtual pages based on word count', () => {
 		// 600 words should result in 2 virtual pages (300 words per page)
 		const words = Array(600).fill('word').join(' ');
