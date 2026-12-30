@@ -1,0 +1,51 @@
+<article class="card">
+	<div class="frame">
+		<div class="cover">
+			@if (book().cover; as cover) {
+				<img
+					class="cover-image"
+					[ngSrc]="cover"
+					width="165"
+					height="248"
+					[loading]="coverLoading()"
+					[alt]="'Capa de ' + book().title"
+					appImageFallback
+				/>
+			} @else {
+				<img
+					class="cover-placeholder"
+					src="assets/icons/image-placeholder-14824e.svg"
+					width="48"
+					height="48"
+					alt="Sem capa"
+				/>
+			}
+			@if (book().description; as synopsis) {
+				<div class="synopsis"><p>{{ synopsis }}</p></div>
+			}
+			@if (flag(); as flag) {
+				<img
+					class="flag"
+					[src]="flag.src"
+					width="24"
+					height="18"
+					loading="lazy"
+					[alt]="flag.alt"
+				/>
+			}
+		</div>
+	</div>
+
+	<div class="progress" [class.progress--hidden]="!hasProgress()" aria-hidden="true">
+		<span [style.width.%]="(progress() ?? 0) * 100"></span>
+	</div>
+
+	<div class="texts">
+		<h3 class="title">
+			<a class="link" [routerLink]="['/books', book().id]">{{ book().title }}</a>
+		</h3>
+		@if (meta(); as meta) {
+			<p class="meta">{{ meta }}</p>
+		}
+	</div>
+</article>

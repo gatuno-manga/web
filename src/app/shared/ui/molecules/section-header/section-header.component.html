@@ -1,0 +1,9 @@
+<h2 class="title">{{ title() }}</h2>
+@if (link(); as target) {
+	<a
+		class="see-all"
+		[routerLink]="target"
+		[queryParams]="queryParams()"
+		[attr.aria-label]="'Ver tudo: ' + title()"
+	>Ver tudo</a>
+}
