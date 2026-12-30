@@ -1,39 +1,47 @@
-.container {
+:host {
+	display: block;
+	width: max-content;
+}
+
+.options {
 	display: flex;
-	align-items: stretch;
-	justify-content: center;
-	border-radius: 12px;
+	gap: 4px;
+	padding: 4px;
 	border: 1px solid var(--border-color);
+	border-radius: 12px;
 	background-color: var(--secondary-color);
+}
+
+.option {
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	border: none;
+	border-radius: 8px;
+	background: none;
+	color: var(--app-text-color-secondary);
 	cursor: pointer;
-	overflow: hidden;
-	position: relative;
-    
-	&.disabled {
+	transition: background-color 0.2s ease-out, color 0.2s ease-out;
+
+	&:hover:enabled {
+		background-color: var(--hover-color);
+	}
+
+	&[aria-pressed='true'],
+	&[aria-pressed='true']:hover:enabled {
+		background-color: var(--primary-color);
+		// Only black passes AA over the primary colour of every theme.
+		color: var(--black);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--primary-color);
+		outline-offset: 2px;
+	}
+
+	&:disabled {
 		opacity: 0.5;
 		cursor: not-allowed;
 	}
-}
-
-.slider {
-	position: absolute;
-	top: 0;
-	left: 0;
-	height: 100%;
-	width: calc(100% / var(--total-items));
-	transform: translateX(calc(100% * var(--selected-index)));
-	background-color: var(--hover-color);
-	transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-	z-index: 1;
-}
-
-.icon {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	padding: 10px;
-	flex: 1;
-	position: relative;
-	z-index: 2;
-	transition: color 0.3s;
 }

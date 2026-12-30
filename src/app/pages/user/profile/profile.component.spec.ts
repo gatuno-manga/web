@@ -1,9 +1,12 @@
+import { provideZonelessChangeDetection, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ReactiveFormsModule } from '@angular/forms';
+import { ProfileVisibilityService } from '@features/user/services/profile-visibility.service';
 import { UserService } from '@features/user/services/user.service';
 import { UserProfile } from '@models/user.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
-import { of } from 'rxjs';
+import { FileInputComponent } from '@ui/molecules/file-input/file-input.component';
+import { of, throwError } from 'rxjs';
 import { ProfileComponent } from './profile.component';
 
 describe('ProfileComponent', () => {
@@ -21,12 +24,15 @@ describe('ProfileComponent', () => {
 		updatedAt: '',
 	};
 
+	const profile = signal<UserProfile | null>(null);
+
 	beforeEach(async () => {
+		profile.set(mockProfile);
 		userServiceSpy = jasmine.createSpyObj(
 			'UserService',
 			['updateProfile', 'uploadAvatar', 'uploadBanner'],
 			{
-				profileSignal: () => mockProfile,
+				profileSignal: profile,
 			},
 		);
 
@@ -36,7 +42,14 @@ describe('ProfileComponent', () => {
 				SharedTestingModule,
 				ReactiveFormsModule,
 			],
-			providers: [{ provide: UserService, useValue: userServiceSpy }],
+			providers: [
+				provideZonelessChangeDetection(),
+				{ provide: UserService, useValue: userServiceSpy },
+				{
+					provide: ProfileVisibilityService,
+					useValue: { getItems: () => of([]) },
+				},
+			],
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(ProfileComponent);
@@ -62,5 +75,51 @@ describe('ProfileComponent', () => {
 		expect(userServiceSpy.updateProfile).toHaveBeenCalledWith(
 			component.profileForm.value,
 		);
+	});
+
+	it('keeps what is being typed when the profile changes', async () => {
+		component.profileForm.controls['name'].setValue('Novo nome');
+		component.profileForm.markAsDirty();
+		profile.set({ ...mockProfile, profileImageUrl: '/new.webp' });
+		await fixture.whenStable();
+
+		expect(component.profileForm.value.name).toBe('Novo nome');
+	});
+
+	it('explains a refused save and keeps the changes to try again', async () => {
+		spyOn(console, 'error');
+		userServiceSpy.updateProfile.and.returnValue(
+			throwError(() => new Error('409')),
+		);
+		component.profileForm.controls['userName'].setValue('outro');
+		component.profileForm.markAsDirty();
+		await component.saveProfile();
+		await fixture.whenStable();
+
+		expect(
+			fixture.nativeElement.querySelector('[role=alert]').textContent,
+		).toContain('Não foi possível salvar');
+		expect(
+			fixture.nativeElement.querySelector('[type=submit]').disabled,
+		).toBeFalse();
+	});
+
+	it('does not leave the preview of an image that was not saved', async () => {
+		spyOn(console, 'error');
+		userServiceSpy.uploadAvatar.and.returnValue(
+			throwError(() => new Error('500')),
+		);
+		const input = { localPreviewUrl: signal<string | null>('blob:x') };
+		await component.onAvatarSelected(
+			new File([], 'a.png'),
+			input as unknown as FileInputComponent,
+		);
+		await fixture.whenStable();
+
+		expect(input.localPreviewUrl()).toBeNull();
+		expect(component.isAvatarLoading()).toBeFalse();
+		expect(
+			fixture.nativeElement.querySelector('[role=alert]').textContent,
+		).toContain('Não foi possível enviar a imagem');
 	});
 });

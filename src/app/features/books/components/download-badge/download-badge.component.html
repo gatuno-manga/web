@@ -1,0 +1,18 @@
+@if (isDownloading()) {
+	<div
+		class="badge badge--downloading"
+		role="progressbar"
+		aria-label="Baixando livro"
+		aria-valuemin="0"
+		aria-valuemax="100"
+		[attr.aria-valuenow]="percent()"
+		title="Baixando…"
+		[style.--percent]="percent() + '%'"
+	>
+		<app-icons name="download" size="14" />
+	</div>
+} @else if (menu.isDownloaded()) {
+	<div class="badge badge--downloaded" role="img" aria-label="Baixado" title="Baixado para leitura offline">
+		<app-icons name="check" size="14" />
+	</div>
+}

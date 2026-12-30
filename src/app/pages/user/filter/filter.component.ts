@@ -7,37 +7,47 @@ import {
 	input,
 	OnInit,
 	signal,
+	untracked,
 } from '@angular/core';
-import { MetaDataService } from '@core/services/browser/meta-data.service';
 import { DownloadService } from '@features/books/services/download.service';
 import { SensitiveContentService } from '@features/books/services/sensitive-content.service';
 import { TagsService } from '@features/books/services/tags.service';
-import { SearchService } from '@features/user/services/search.service';
+import { SettingsPageComponent } from '@features/user/components/settings-page/settings-page.component';
+import { SettingsRowComponent } from '@features/user/components/settings-row/settings-row.component';
+import { SettingsSectionComponent } from '@features/user/components/settings-section/settings-section.component';
+import { normalizeText } from '@features/user/utils/normalize-text';
 import { SensitiveContentResponse } from '@models/book.models';
 import { Tag } from '@models/tags.models';
-import { MultiSelectTagsComponent } from '@ui/organisms/multi-select-tags/multi-select-tags.component';
+import { IconsComponent } from '@ui/atoms/icons/icons.component';
+import { SwitchComponent } from '@ui/atoms/inputs/switch/switch.component';
 import { firstValueFrom } from 'rxjs';
+
+const SAFE_CONTENT = 'safe';
+const MAX_VISIBLE_TAGS = 100;
 
 @Component({
 	selector: 'app-filter',
 	standalone: true,
-	imports: [MultiSelectTagsComponent],
+	imports: [
+		IconsComponent,
+		SettingsPageComponent,
+		SettingsRowComponent,
+		SettingsSectionComponent,
+		SwitchComponent,
+	],
 	templateUrl: './filter.component.html',
 	styleUrl: './filter.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FilterComponent implements OnInit {
 	private readonly sensitiveContentService = inject(SensitiveContentService);
-	private readonly metaService = inject(MetaDataService);
 	private readonly downloadService = inject(DownloadService);
 	private readonly tagsService = inject(TagsService);
-	private readonly searchService = inject(SearchService);
 
 	isListView = input<boolean>(false);
-	private globalSearchQuery = this.searchService.query;
 
 	sensitiveContentList = signal<SensitiveContentResponse[]>([
-		{ id: '1', name: 'safe' },
+		{ id: '1', name: SAFE_CONTENT },
 	]);
 	allowContentIds = signal<string[]>([]);
 	private isInitialized = signal<boolean>(false);
@@ -46,43 +56,33 @@ export class FilterComponent implements OnInit {
 	tagsList = signal<Tag[]>([]);
 	selectedTags = signal<string[]>([]);
 
-	bookTypesList = signal<{ id: string; name: string }[]>([
-		{ id: 'manga', name: 'Manga' },
-		{ id: 'manhwa', name: 'Manhwa' },
-		{ id: 'manhua', name: 'Manhua' },
-		{ id: 'novel', name: 'Novel' },
-	]);
-	selectedBookTypes = signal<string[]>([]);
-
 	isLoading = signal<boolean>(false);
+	areTagsLoading = signal<boolean>(true);
 	tagSearchQuery = signal<string>('');
 
-	filteredTags = computed(() => {
-		const globalQ = this.globalSearchQuery().toLowerCase();
-		const localQ = this.tagSearchQuery().toLowerCase();
-
-		return this.tagsList()
-			.filter(
-				(tag) =>
-					tag.name.toLowerCase().includes(globalQ) &&
-					tag.name.toLowerCase().includes(localQ),
-			)
-			.slice(0, 15);
-	});
-
-	filteredBookTypes = computed(() => {
-		const q = this.globalSearchQuery().toLowerCase();
-		return this.bookTypesList().filter((type) =>
-			type.name.toLowerCase().includes(q),
+	private readonly matchingTags = computed(() => {
+		const query = normalizeText(this.tagSearchQuery().trim());
+		const tags = this.tagsList().filter((tag) =>
+			normalizeText(tag.name).includes(query),
 		);
+		// Untracked: a chip that moves when it is clicked leaves the pointer and the focus behind.
+		const selected = new Set(untracked(this.selectedTags));
+		return [
+			...tags.filter((tag) => selected.has(tag.id)),
+			...tags.filter((tag) => !selected.has(tag.id)),
+		];
 	});
+	readonly visibleTags = computed(() =>
+		this.matchingTags().slice(0, MAX_VISIBLE_TAGS),
+	);
+	readonly hiddenTagsCount = computed(
+		() => this.matchingTags().length - this.visibleTags().length,
+	);
 
-	filteredSensitiveContent = computed(() => {
-		const q = this.globalSearchQuery().toLowerCase();
-		return this.sensitiveContentList().filter((content) =>
-			content.name.toLowerCase().includes(q),
-		);
-	});
+	/** Books without sensitive content always appear, so this one is not a choice. */
+	readonly visibleSensitiveContent = computed(() =>
+		this.sensitiveContentList().filter((c) => c.name !== SAFE_CONTENT),
+	);
 
 	ngOnInit() {
 		this.initialAllowedNames =
@@ -90,7 +90,6 @@ export class FilterComponent implements OnInit {
 		this.selectedTags.set(this.tagsService.excludedTagsSignal());
 		this.loadSensitiveContent();
 		this.loadTags();
-		this.setMetaData();
 	}
 
 	constructor() {
@@ -115,9 +114,25 @@ export class FilterComponent implements OnInit {
 		});
 	}
 
+	toggleTag(id: string): void {
+		this.selectedTags.update((ids) =>
+			ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id],
+		);
+	}
+
+	setContentAllowed(id: string, allowed: boolean): void {
+		this.allowContentIds.update((ids) =>
+			allowed ? [...ids, id] : ids.filter((i) => i !== id),
+		);
+	}
+
 	async loadTags(allowedNames?: string[]) {
-		const sensitiveContent =
+		const names =
 			allowedNames || this.sensitiveContentService.getContentAllow();
+		// Without "safe" the API answers only with the tags of the sensitive books.
+		const sensitiveContent = names.length
+			? [SAFE_CONTENT, ...names]
+			: names;
 		try {
 			const tags = await firstValueFrom(
 				this.tagsService.getTags({ sensitiveContent }),
@@ -125,6 +140,8 @@ export class FilterComponent implements OnInit {
 			this.tagsList.set(tags);
 		} catch (err) {
 			console.error('Error loading tags', err);
+		} finally {
+			this.areTagsLoading.set(false);
 		}
 	}
 
@@ -174,12 +191,5 @@ export class FilterComponent implements OnInit {
 		} finally {
 			this.isLoading.set(false);
 		}
-	}
-
-	setMetaData() {
-		this.metaService.setMetaData({
-			title: 'Filtro',
-			description: 'Gerencie suas preferências de conteúdo sensível.',
-		});
 	}
 }

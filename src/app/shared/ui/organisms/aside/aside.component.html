@@ -1,4 +1,4 @@
-<div class="aside-container" [class.open]="isOpen()">
+<div class="aside-container" [class.open]="isOpen()" [class.bare]="bare()">
 	@if (isOpen()) {
 	<div class="aside-overlay" (click)="close()"></div>
 	}
@@ -12,14 +12,16 @@
 		[style.left.px]="position() === 'left' ? 0 : null"
 		[style.width.px]="asideWidth()"
 	>
-		<div class="aside-header">
-			<app-icons
-				name="close"
-				class="close-icon"
-				size="32"
-				(click)="close()"
-			/>
-		</div>
+		@if (!bare()) {
+			<div class="aside-header">
+				<app-icons
+					name="close"
+					class="close-icon"
+					size="32"
+					(click)="close()"
+				/>
+			</div>
+		}
 		<ng-content></ng-content>
 	</div>
 </div>

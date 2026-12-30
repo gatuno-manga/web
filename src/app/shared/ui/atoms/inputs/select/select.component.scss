@@ -18,6 +18,11 @@
 	--select-padding: 8px 12px;
 	--select-radius: 8px;
 	--option-padding: 8px 12px;
+
+	.selected-value {
+		font-family: var(--font-ui);
+		font-weight: 500;
+	}
 }
 
 :host([data-size='md']) {
@@ -193,6 +198,10 @@
 		--select-font: 13px;
 		--select-radius: 8px;
 		--option-padding: 8px 12px;
+
+		.option-label {
+			font-family: var(--font-ui);
+		}
 	}
 
 	&[data-size='md'] {
@@ -290,7 +299,8 @@
 		border-radius: 0 0 var(--select-radius) var(--select-radius);
 	}
 
-	&:hover:not(.disabled):not(.selected) {
+	&:hover:not(.disabled):not(.selected),
+	&.active:not(.selected) {
 		background: var(--hover-color);
 	}
 
@@ -310,6 +320,11 @@
 		.check-icon {
 			color: var(--primary-color);
 		}
+	}
+
+	&.active {
+		outline: 2px solid var(--app-text-color);
+		outline-offset: -2px;
 	}
 
 	&.disabled {

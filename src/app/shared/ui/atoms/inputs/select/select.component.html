@@ -13,10 +13,12 @@
     aria-expanded="{{ isOpen() }}"
     aria-haspopup="listbox"
     role="combobox"
-    tabindex="0"
-    (keydown.enter)="toggleDropdown()"
-    (keydown.space)="toggleDropdown()"
-    (keydown.escape)="closeDropdown()"
+    [attr.tabindex]="isDisabled() ? -1 : 0"
+    [attr.aria-label]="ariaLabel() || label() || placeholder()"
+    [attr.aria-disabled]="isDisabled()"
+    [attr.aria-controls]="isOpen() ? listId : null"
+    [attr.aria-activedescendant]="activeOptionId()"
+    (keydown)="onKeydown($event)"
     >
     @if (label()) {
       <span class="floating-label" [class.active]="hasValue() || isOpen()">
@@ -68,7 +70,7 @@
     [cdkConnectedOverlayPositions]="positions"
     (overlayOutsideClick)="closeDropdown()"
   >
-    <div class="select-dropdown app-theme-aware" [attr.data-size]="size()" role="listbox">
+    <div class="select-dropdown app-theme-aware" [attr.data-size]="size()">
       @if (searchable()) {
         <div class="search-bar" (click)="$event.stopPropagation()">
           <app-icons name="search" size="14px" class="search-icon" />
@@ -78,15 +80,24 @@
             [ngModel]="searchQuery()"
             (ngModelChange)="searchQuery.set($event)"
             (input)="onSearchInput($event)"
+            (keydown)="onSearchKeydown($event)"
+            aria-label="Pesquisar opções"
             autocomplete="off"
           />
         </div>
       }
 
-      <div class="options-list">
-        @for (option of filteredOptions(); track option.value) {
+      <div
+        class="options-list"
+        role="listbox"
+        [id]="listId"
+        [attr.aria-label]="ariaLabel() || label() || placeholder()"
+        >
+        @for (option of filteredOptions(); track option.value; let i = $index) {
           <div
             class="select-option"
+            [id]="listId + '-' + i"
+            [class.active]="i === activeIndex()"
             [class.selected]="isSelected(option)"
             [class.disabled]="option.disabled"
             (click)="selectOption(option)"

@@ -1,7 +1,7 @@
 <div
 	class="layout-container"
 	[class.large-screen]="isLargeScreen()"
-	[class.sidebar-open]="sidebarOpen()"
+	[class.sidebar-open]="sidebarOpen() && !headerState.isHiddenSignal()"
 >
 	<div class="sidebar">
 		@if (sidebarOpen() && !isLargeScreen()) {
@@ -12,7 +12,9 @@
 			[id]="sidebarId"
 			class="sidebar-content"
 			tabindex="-1"
-			[attr.inert]="sidebarOpen() ? null : ''"
+			[attr.inert]="
+				sidebarOpen() && !headerState.isHiddenSignal() ? null : ''
+			"
 		>
 			<app-side-nav (close)="closeSideNav()" />
 		</div>
@@ -20,13 +22,14 @@
 
 	<div class="content-wrapper">
 		<div #scrollSentinel class="scroll-sentinel"></div>
-		<app-header
-			[style.position]="headerState.isFixedSignal() ? 'static' : 'sticky'"
-			[solid]="isScrolled() && !headerState.isFixedSignal()"
-			[hideLogo]="sidebarOpen()"
-			[menuId]="sidebarId"
-			(toggleMenu)="openSideNav()"
-		/>
+		@if (!headerState.isHiddenSignal()) {
+			<app-header
+				[solid]="isScrolled()"
+				[hideLogo]="sidebarOpen()"
+				[menuId]="sidebarId"
+				(toggleMenu)="openSideNav()"
+			/>
+		}
 
 		<main>
 			<router-outlet />

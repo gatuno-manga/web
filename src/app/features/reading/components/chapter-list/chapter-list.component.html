@@ -1,0 +1,81 @@
+<div
+	class="list"
+	role="dialog"
+	aria-modal="true"
+	aria-labelledby="chapter-list-title"
+	cdkTrapFocus
+	cdkTrapFocusAutoCapture
+>
+	<header>
+		<div class="title">
+			<h2 id="chapter-list-title">{{ bookTitle() || 'Capítulos' }}</h2>
+			@if (totalChapters()) {
+				<p>
+					{{ totalChapters() }}
+					{{ totalChapters() === 1 ? 'capítulo' : 'capítulos' }}
+				</p>
+			}
+		</div>
+		<app-icon-button
+			name="close"
+			size="20px"
+			shape="square"
+			aria-label="Fechar lista de capítulos"
+			(click)="closed.emit()"
+		/>
+	</header>
+
+	<div class="body">
+		@if (state() === 'offline') {
+			<p class="notice" role="status">
+				Sem conexão: só os capítulos baixados aparecem aqui.
+			</p>
+		}
+		<ul>
+			@for (chapter of chapters(); track chapter.id) {
+				<li>
+					<a
+						class="chapter"
+						[routerLink]="['/books', bookId(), chapter.id]"
+						[attr.aria-current]="
+							chapter.id === currentChapterId() ? 'page' : null
+						"
+						(click)="closed.emit()"
+					>
+						<span class="number">{{ chapter.index | chapterIndex }}</span>
+						<span class="name">
+							{{ chapter.title || 'Capítulo ' + (chapter.index | chapterIndex) }}
+						</span>
+						@if (chapter.id === currentChapterId() && position()) {
+							<span class="position">{{ position() }}</span>
+						}
+					</a>
+				</li>
+			}
+		</ul>
+		@if (state() === 'loading') {
+			<p class="notice" role="status">Carregando capítulos…</p>
+		} @else if (state() === 'error') {
+			<div class="notice" role="alert">
+				<p>Não foi possível carregar os capítulos.</p>
+				<button type="button" (click)="load()">Tentar de novo</button>
+			</div>
+		}
+	</div>
+
+	@if (admin()) {
+		<footer>
+			<p>Administração</p>
+			<button type="button" (click)="resetChapter.emit()">
+				<app-icons name="refresh-ccw" size="18" />
+				Resetar capítulo
+			</button>
+			@if (hasOriginalLink()) {
+				<button type="button" (click)="openOriginalLink.emit()">
+					<app-icons name="globe" size="18" />
+					Link original
+				</button>
+			}
+		</footer>
+	}
+</div>

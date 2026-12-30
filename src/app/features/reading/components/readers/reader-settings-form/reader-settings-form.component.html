@@ -1,508 +1,283 @@
-<div class="reader-settings-form">
-	<div class="settings-body" [class.flat-mode]="flatMode()">
-		<!-- Seletor de Abas Modular -->
-		@if (!flatMode()) {
-			<div
-				class="view-selector"
-				role="tablist"
-				aria-label="Selecionar grupo de configurações"
-			>
-				<app-button
-					[variant]="viewFilter === 'all' ? 'primary' : 'outline'"
-					role="tab"
-					[attr.aria-selected]="viewFilter === 'all'"
-					class="selector-btn"
-					(click)="setView('all')"
-				>
-					Geral
-				</app-button>
+@let s = settings();
 
-				@if (contentType() === 'text' || contentType() === 'all') {
-				<app-button
-					[variant]="viewFilter === 'text' ? 'primary' : 'outline'"
-					role="tab"
-					[attr.aria-selected]="viewFilter === 'text'"
-					class="selector-btn"
-					(click)="setView('text')"
-				>
-					Texto
-				</app-button>
-				} @if (contentType() === 'image' || contentType() === 'document' ||
-				contentType() === 'all') {
-				<app-button
-					[variant]="viewFilter === 'pages' ? 'primary' : 'outline'"
-					role="tab"
-					[attr.aria-selected]="viewFilter === 'pages'"
-					class="selector-btn"
-					(click)="setView('pages')"
-				>
-					Páginas
-				</app-button>
-				} @if (contentType() === 'image' || contentType() === 'all') {
-				<app-button
-					[variant]="viewFilter === 'filters' ? 'primary' : 'outline'"
-					role="tab"
-					[attr.aria-selected]="viewFilter === 'filters'"
-					class="selector-btn"
-					(click)="setView('filters')"
-				>
-					Filtros
-				</app-button>
-				}
+<ng-template #heading let-text="text" let-id="id">
+	<div class="heading" role="heading" [id]="id" [attr.aria-level]="isPanel() ? 3 : 2">
+		{{ text }}
+	</div>
+</ng-template>
 
-				<app-button
-					[variant]="viewFilter === 'appearance' ? 'primary' : 'outline'"
-					role="tab"
-					[attr.aria-selected]="viewFilter === 'appearance'"
-					class="selector-btn"
-					(click)="setView('appearance')"
-				>
-					Aparência
-				</app-button>
-
-				<app-button
-					[variant]="viewFilter === 'privacy' ? 'primary' : 'outline'"
-					role="tab"
-					[attr.aria-selected]="viewFilter === 'privacy'"
-					class="selector-btn"
-					(click)="setView('privacy')"
-				>
-					Privacidade
-				</app-button>
-			</div>
-		}
-
-		<!-- Grupo: Privacidade & Avançado -->
-		@if(showPrivacySettings) {
-		<section class="settings-group">
-			<h3 class="group-title">Privacidade & Avançado</h3>
-			<p class="group-desc">Recursos do navegador e privacidade</p>
-
-			<div class="setting-item">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="sun" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Manter Tela Ligada</h3>
-						<p>Evita que o dispositivo desligue a tela durante a leitura</p>
-					</div>
-				</div>
-				<app-switch
-					[value]="settings.keepAwake ?? false"
-					(change)="onKeepAwakeToggle()"
-				/>
-			</div>
-
-			<div class="setting-item">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="eye-off" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Borrar ao sair</h3>
-						<p>Borra a tela automaticamente ao mudar de aba</p>
-					</div>
-				</div>
-				<app-switch
-					[value]="settings.privacyBlurOnHide ?? false"
-					(change)="onPrivacyBlurOnHideToggle()"
-				/>
-			</div>
-
-			<div class="setting-item">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="clock" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Borrar por inatividade</h3>
-						<p>Borra a tela se não houver interação por um tempo</p>
-					</div>
-				</div>
-				<app-switch
-					[value]="settings.privacyBlurOnIdle ?? false"
-					(change)="onPrivacyBlurOnIdleToggle()"
-				/>
-			</div>
-
-			@if (settings.privacyBlurOnIdle) {
-				<div class="setting-item column">
-					<div class="setting-info">
-						<div class="setting-text">
-							<h3>Tempo de Inatividade ({{ settings.idleTimeoutSeconds }} seg)</h3>
-						</div>
-					</div>
-					<div class="spacing-slider-group">
-						<input
-							type="range"
-							class="spacing-slider"
-							min="20"
-							max="300"
-							step="10"
-							[ngModel]="settings.idleTimeoutSeconds ?? 60"
-							(ngModelChange)="onIdleTimeoutChange($event)"
-						/>
-					</div>
-				</div>
+<ng-template #stepper let-item>
+	<div class="setting-item">
+		<div class="label">
+			{{ item.label }} · {{ formatNumber(stepperValue(item)) }}{{ item.unit }}
+			@if (item.description && !isPanel()) {
+				<small>{{ item.description }}</small>
 			}
-
-			<div class="setting-item">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="smartphone" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Alternar Tela Cheia</h3>
-						<p>Entrar ou sair do modo de tela cheia</p>
-					</div>
-				</div>
-				<app-button
-					[variant]="fullscreenService.isFullscreen() ? 'primary' : 'outline'"
-					(click)="toggleFullscreen()"
-				>
-					{{ fullscreenService.isFullscreen() ? 'Sair' : 'Entrar' }}
-				</app-button>
-			</div>
-		</section>
-		}
-
-		<!-- Grupo: Barra Lateral / Interface -->
-		@if(showSidebar) {
-		<section class="settings-group">
-			<h3 class="group-title">Aparência</h3>
-			<p class="group-desc">Ajustes da barra lateral e navegação</p>
-
-			<div class="setting-item column">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="panel-right" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Posição da Barra Lateral</h3>
-						<p>Lado onde a barra de navegação aparece</p>
-					</div>
-				</div>
-				<app-select
-					[(ngModel)]="settings.asidePosition"
-					(valueChange)="onAsidePositionChange($event)"
-					[options]="[
-						{ value: 'left', label: 'Esquerda' },
-						{ value: 'right', label: 'Direita' }
-					]"
-					placeholder="Escolha uma posição"
-				/>
-			</div>
-
-			<div class="setting-item column">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="minus" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Barra de Progresso</h3>
-						<p>Posição da barra de leitura (topo ou inferior)</p>
-					</div>
-				</div>
-				<app-select
-					[(ngModel)]="settings.progressBarPosition"
-					(valueChange)="onProgressBarPositionChange($event)"
-					[options]="[
-						{ value: 'top', label: 'Topo' },
-						{ value: 'bottom', label: 'Inferior' }
-					]"
-					placeholder="Escolha a posição"
-				/>
-			</div>
-
-			<div class="setting-item column">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="hash" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Separador Decimal</h3>
-						<p>Caractere que separa os decimais nos capítulos</p>
-					</div>
-				</div>
-				<app-select
-					[ngModel]="selectedDecimalOption"
-					(valueChange)="onDecimalSeparatorChange($event)"
-					[options]="decimalSeparatorOptions"
-					placeholder="Escolha o separador"
-				/>
-				@if (isCustomDecimal) {
-					<div class="custom-separator-input">
-						<app-input
-							type="text"
-							placeholder="Digite o separador (ex: . , -)"
-							[(value)]="customDecimalSeparator"
-							(valueChange)="onCustomDecimalSeparatorChange($event)"
-							maxlength="3"
-							[showLabel]="false"
-						/>
-					</div>
-				}
-			</div>
-		</section>
-		}
-
-		<!-- Grupo: Páginas (Imagens/PDF) -->
-		@if(showPages) {
-		<section class="settings-group">
-			<h3 class="group-title">Páginas</h3>
-			<p class="group-desc">Opções de visualização de páginas</p>
-
-			<div class="setting-item">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="hash" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Números de Página</h3>
-						<p>Exibe o índice no canto de cada conteúdo</p>
-					</div>
-				</div>
-				<app-switch
-					[value]="settings.showPageNumbers"
-					(change)="onShowPageNumbersChange()"
-				/>
-			</div>
-		</section>
-		}
-
-		<!-- Grupo: Texto (Apenas para leitores de texto) -->
-		@if(showTextSettings) {
-		<section class="settings-group">
-			<h3 class="group-title">Estilo de Texto</h3>
-			<p class="group-desc">Personalize a aparência do texto</p>
-
-			<div class="setting-item column">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="type" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Fonte</h3>
-					</div>
-				</div>
-				<app-select
-					[(ngModel)]="settings.fontFamily"
-					(valueChange)="onTextSettingChange('fontFamily', $event)"
-					[options]="fontFamilyOptions"
-				/>
-			</div>
-
-			<div class="setting-item column">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="type" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Tamanho da Fonte ({{ settings.fontSize }}px)</h3>
-					</div>
-				</div>
-				<div class="font-size-controls">
-					<app-button
-						variant="outline"
-						(click)="onTextSettingChange('fontSize', (settings.fontSize || 18) - 1)"
-					>
-						A-
-					</app-button>
-					<app-button
-						variant="outline"
-						(click)="onTextSettingChange('fontSize', (settings.fontSize || 18) + 1)"
-					>
-						A+
-					</app-button>
-				</div>
-			</div>
-
-			<div class="setting-item column">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="align-justify" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Espaçamento de Linhas ({{ settings.lineHeight }})</h3>
-						<p>Controla a distância vertical entre as linhas</p>
-					</div>
-				</div>
-				<div class="spacing-slider-group">
-					<input
-						type="range"
-						class="spacing-slider"
-						min="1"
-						max="3"
-						step="0.1"
-						[ngModel]="settings.lineHeight ?? 1.8"
-						(ngModelChange)="onLineHeightChange($event)"
-					/>
-					<span class="spacing-slider-value">
-						{{ settings.lineHeight ?? 1.8 }}
-					</span>
-				</div>
-				<div class="font-size-controls">
-					<app-button
-						variant="outline"
-						(click)="updateLineHeight(-0.1)"
-					>
-						-
-					</app-button>
-					<app-button
-						variant="outline"
-						(click)="updateLineHeight(0.1)"
-					>
-						+
-					</app-button>
-				</div>
-			</div>
-
-			<div class="setting-item column">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="type" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Espaçamento de Letras ({{ settings.letterSpacing }}px)</h3>
-						<p>Controla a distância horizontal entre os caracteres</p>
-					</div>
-				</div>
-				<div class="spacing-slider-group">
-					<input
-						type="range"
-						class="spacing-slider"
-						min="-2"
-						max="10"
-						step="0.1"
-						[ngModel]="settings.letterSpacing ?? 0"
-						(ngModelChange)="onLetterSpacingChange($event)"
-					/>
-					<span class="spacing-slider-value">
-						{{ settings.letterSpacing ?? 0 }}px
-					</span>
-				</div>
-				<div class="font-size-controls">
-					<app-button
-						variant="outline"
-						(click)="updateLetterSpacing(-0.5)"
-					>
-						-
-					</app-button>
-					<app-button
-						variant="outline"
-						(click)="updateLetterSpacing(0.5)"
-					>
-						+
-					</app-button>
-				</div>
-			</div>
-
-			<div class="setting-item column">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="align-left" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Alinhamento</h3>
-					</div>
-				</div>
-				<app-select
-					[(ngModel)]="settings.textAlign"
-					(valueChange)="onTextSettingChange('textAlign', $event)"
-					[options]="[
-						{ value: 'left', label: 'Esquerda' },
-						{ value: 'center', label: 'Centralizado' },
-						{ value: 'right', label: 'Direita' },
-						{ value: 'justify', label: 'Justificado' }
-					]"
-				/>
-			</div>
-		</section>
-		}
-
-		<!-- Grupo: Filtros (Mais relevante para imagens) -->
-		@if(showFilters) {
-		<section class="settings-group">
-			<h3 class="group-title">Filtros Visuais</h3>
-			<p class="group-desc">Ajustes aplicados ao conteúdo</p>
-
-			<div class="setting-item">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="image" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Escala de Cinza</h3>
-						<p>Remove as cores do conteúdo</p>
-					</div>
-				</div>
-				<app-switch
-					[value]="settings.grayScale"
-					(change)="onGrayScaleChange()"
-				/>
-			</div>
-
-			<div class="setting-item">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="sun" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Alto Brilho</h3>
-					</div>
-				</div>
-				<app-switch
-					[value]="(settings.brightness ?? 100) >= 150"
-					(change)="onBrightnessToggle($event)"
-				/>
-			</div>
-
-			<div class="setting-item">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="contrast" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Alto Contraste</h3>
-					</div>
-				</div>
-				<app-switch
-					[value]="(settings.contrast ?? 100) >= 150"
-					(change)="onContrastToggle($event)"
-				/>
-			</div>
-		</section>
-		}
-
-		<!-- Modo Noturno (Geral) -->
-		@if(viewFilter === 'all' || viewFilter === 'filters' || viewFilter ===
-		'text') {
-		<section class="settings-group">
-			<div class="setting-item">
-				<div class="setting-info">
-					<div class="setting-icon">
-						<app-icons name="moon" size="24" />
-					</div>
-					<div class="setting-text">
-						<h3>Modo Noturno</h3>
-						<p>Inverte cores e reduz fadiga ocular</p>
-					</div>
-				</div>
-				<app-switch
-					[value]="settings.nightMode ?? false"
-					(change)="onNightModeToggle($event)"
-				/>
-			</div>
-		</section>
-		}
+		</div>
+		<div class="stepper">
+			<button
+				type="button"
+				[attr.aria-label]="'Diminuir ' + item.label.toLowerCase()"
+				[disabled]="stepperValue(item) <= item.min"
+				(click)="step(item, -1)"
+			>
+				<app-icons name="minus" size="16" />
+			</button>
+			<button
+				type="button"
+				[attr.aria-label]="'Aumentar ' + item.label.toLowerCase()"
+				[disabled]="stepperValue(item) >= item.max"
+				(click)="step(item, 1)"
+			>
+				<app-icons name="plus" size="16" />
+			</button>
+		</div>
 	</div>
+</ng-template>
 
-	@if(showResetButton()) {
-	<div class="settings-footer">
-		<app-button (click)="resetSettings()" leftIcon="refresh-ccw">
-			<span>Restaurar Padrões</span>
-		</app-button>
+@if (showText()) {
+	<section class="settings-group" aria-labelledby="reading-theme-heading">
+		<ng-container
+			*ngTemplateOutlet="heading; context: { text: 'Tema de leitura', id: 'reading-theme-heading' }"
+		/>
+		@if (!isPanel()) {
+			<p class="hint">Cores usadas nos livros de texto</p>
+		}
+		<div class="themes setting-item" role="radiogroup" aria-labelledby="reading-theme-heading">
+			@for (theme of themes; track theme.value) {
+				<label class="theme">
+					<input
+						type="radio"
+						name="reading-theme"
+						[value]="theme.value"
+						[checked]="(s.readingTheme ?? 'default') === theme.value"
+						(change)="update({ readingTheme: theme.value })"
+					/>
+					<span class="swatch" [attr.data-reading-theme]="theme.value" aria-hidden="true">Aa</span>
+					<span class="theme-name">{{ theme.label }}</span>
+				</label>
+			}
+		</div>
+		@if (prefersMoreContrast && s.readingTheme !== 'high-contrast') {
+			<p class="hint">
+				Seu sistema pede mais contraste: experimente o tema Alto contraste.
+			</p>
+		}
+	</section>
+
+	<section class="settings-group" aria-labelledby="reading-text-heading">
+		<ng-container
+			*ngTemplateOutlet="heading; context: { text: 'Texto', id: 'reading-text-heading' }"
+		/>
+		@if (!isPanel()) {
+			<p
+				class="preview"
+				[attr.data-reading-theme]="s.readingTheme"
+				[style.font-family]="s.fontFamily"
+				[style.font-size.px]="s.fontSize"
+				[style.line-height]="s.lineHeight"
+				[style.letter-spacing.px]="s.letterSpacing"
+				[style.word-spacing.px]="s.wordSpacing"
+				[style.text-align]="s.textAlign"
+			>
+				A neve caía havia três dias quando Ilsa finalmente atravessou o portão norte.
+			</p>
+		}
+		<div class="setting-item">
+			<span class="label">Fonte</span>
+			<app-select
+				size="sm"
+				aria-label="Fonte"
+				[options]="fontFamilyOptions"
+				[ngModel]="s.fontFamily"
+				(ngModelChange)="update({ fontFamily: $event })"
+			/>
+		</div>
+		@for (item of textSteppers; track item.key) {
+			<ng-container *ngTemplateOutlet="stepper; context: { $implicit: item }" />
+		}
+		<div class="setting-item">
+			<span class="label">Largura da linha</span>
+			<app-select
+				size="sm"
+				aria-label="Largura da linha"
+				[options]="lineWidthOptions"
+				[ngModel]="'' + s.maxLineWidth"
+				(ngModelChange)="update({ maxLineWidth: +$event })"
+			/>
+		</div>
+		<div class="setting-item">
+			<span class="label">Alinhamento</span>
+			<app-select
+				size="sm"
+				aria-label="Alinhamento"
+				[options]="textAlignOptions"
+				[ngModel]="s.textAlign"
+				(ngModelChange)="update({ textAlign: $event })"
+			/>
+		</div>
+	</section>
+
+	<section class="settings-group" aria-labelledby="reading-support-heading">
+		<ng-container
+			*ngTemplateOutlet="heading; context: { text: 'Apoio à leitura', id: 'reading-support-heading' }"
+		/>
+		<app-switch class="setting-item" [value]="!!s.dyslexiaMode" (valueChange)="toggleDyslexiaMode()">
+			<span class="label">
+				Modo dislexia
+				<small>Fonte Lexend, fundo creme e mais espaço</small>
+			</span>
+		</app-switch>
+		<app-switch
+			class="setting-item"
+			[value]="!!s.readingRuler"
+			(valueChange)="update({ readingRuler: $event })"
+		>
+			<span class="label">
+				Régua de leitura
+				<small>Destaca a linha atual</small>
+			</span>
+		</app-switch>
+		<app-switch
+			class="setting-item"
+			[value]="!!s.reduceMotion"
+			(valueChange)="update({ reduceMotion: $event })"
+		>
+			<span class="label">Reduzir animações</span>
+		</app-switch>
+	</section>
+}
+
+@if (showImage()) {
+	<section class="settings-group" aria-labelledby="reading-image-heading">
+		<ng-container
+			*ngTemplateOutlet="heading; context: {
+				text: contentType() === 'document' ? 'Páginas' : 'Imagem',
+				id: 'reading-image-heading'
+			}"
+		/>
+		<app-switch
+			class="setting-item"
+			[value]="s.showPageNumbers"
+			(valueChange)="update({ showPageNumbers: $event })"
+		>
+			<span class="label">
+				Números de página
+				<small>No canto de cada página</small>
+			</span>
+		</app-switch>
+		<app-switch class="setting-item" [value]="s.grayScale" (valueChange)="toggleGrayScale()">
+			<span class="label">Escala de cinza</span>
+		</app-switch>
+		<app-switch class="setting-item" [value]="s.brightness === 150" (valueChange)="toggleBrightness()">
+			<span class="label">Alto brilho</span>
+		</app-switch>
+		<app-switch class="setting-item" [value]="s.contrast === 150" (valueChange)="toggleContrast()">
+			<span class="label">Alto contraste</span>
+		</app-switch>
+		<app-switch class="setting-item" [value]="!!s.nightMode" (valueChange)="toggleNightMode()">
+			<span class="label">
+				Modo noturno
+				<small>Inverte as cores</small>
+			</span>
+		</app-switch>
+	</section>
+}
+
+<section class="settings-group" aria-labelledby="reading-reader-heading">
+	<ng-container
+		*ngTemplateOutlet="heading; context: { text: 'Leitor', id: 'reading-reader-heading' }"
+	/>
+	<div class="setting-item">
+		<span class="label">Barra de progresso</span>
+		<app-select
+			size="sm"
+			aria-label="Barra de progresso"
+			[options]="progressBarOptions"
+			[ngModel]="s.progressBarPosition"
+			(ngModelChange)="update({ progressBarPosition: $event })"
+		/>
 	</div>
+	<div class="setting-item">
+		<span class="label">Lista de capítulos</span>
+		<app-select
+			size="sm"
+			aria-label="Lista de capítulos"
+			[options]="asideOptions"
+			[ngModel]="s.asidePosition"
+			(ngModelChange)="update({ asidePosition: $event })"
+		/>
+	</div>
+	@if (isPanel()) {
+		<div class="setting-item">
+			<span class="label">Separador decimal</span>
+			<app-select
+				size="sm"
+				aria-label="Separador decimal"
+				[options]="decimalSeparatorOptions"
+				[ngModel]="decimalOption()"
+				(ngModelChange)="onDecimalSeparatorChange($event)"
+			/>
+		</div>
+		@if (decimalOption() === 'custom') {
+			<app-input
+				type="text"
+				label="Caractere do separador"
+				[ngModel]="customDecimalSeparator()"
+				(ngModelChange)="onCustomDecimalSeparatorChange($event)"
+			/>
+		}
 	}
-</div>
+</section>
+
+<section class="settings-group" aria-labelledby="reading-privacy-heading">
+	<ng-container
+		*ngTemplateOutlet="heading; context: { text: 'Privacidade e tela', id: 'reading-privacy-heading' }"
+	/>
+	<app-switch class="setting-item" [value]="!!s.keepAwake" (valueChange)="update({ keepAwake: $event })">
+		<span class="label">Manter a tela ligada</span>
+	</app-switch>
+	@if (isPanel() && fullscreenService.isSupported()) {
+		<app-switch
+			class="setting-item"
+			[value]="fullscreenService.isFullscreen()"
+			(valueChange)="toggleFullscreen()"
+		>
+			<span class="label">Tela cheia</span>
+		</app-switch>
+	}
+	<app-switch
+		class="setting-item"
+		[value]="!!s.privacyBlurOnHide"
+		(valueChange)="update({ privacyBlurOnHide: $event })"
+	>
+		<span class="label">
+			Borrar ao sair
+			<small>Ao mudar de aba</small>
+		</span>
+	</app-switch>
+	<app-switch
+		class="setting-item"
+		[value]="!!s.privacyBlurOnIdle"
+		(valueChange)="update({ privacyBlurOnIdle: $event })"
+	>
+		<span class="label">
+			Borrar por inatividade
+			@if (isPanel()) {
+				<small>Depois de {{ s.idleTimeoutSeconds }} segundos parado</small>
+			}
+		</span>
+	</app-switch>
+	@if (s.privacyBlurOnIdle) {
+		<ng-container *ngTemplateOutlet="stepper; context: { $implicit: idleStepper }" />
+	}
+</section>
+
+@if (showResetButton()) {
+	<button type="button" class="reset" (click)="resetSettings()">
+		@if (isPanel()) {
+			<app-icons name="refresh-ccw" size="16" />
+		}
+		Restaurar padrões
+	</button>
+}

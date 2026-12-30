@@ -1,0 +1,56 @@
+<app-settings-section
+	heading="O que aparece no seu perfil"
+	description="Qualquer pessoa com o link vê o que estiver ligado aqui."
+	[large]="true"
+>
+	<div class="actions">
+		<a class="action" [routerLink]="['/users', userId()]">Ver meu perfil</a>
+		<button type="button" class="action" (click)="copyLink()">Copiar link</button>
+	</div>
+
+	@for (list of lists; track list.kind) {
+		<div class="list">
+			<p class="list-title" role="heading" [attr.aria-level]="embedded() ? 4 : 3">
+				{{ list.label }}
+			</p>
+			@for (item of list.visible(); track item.id) {
+				<div class="item" data-setting>
+					<span class="cover">
+						@if (item.imageUrl) {
+							<img [src]="item.imageUrl" alt="" loading="lazy" />
+						} @else {
+							<app-icons name="book" size="20px" />
+						}
+					</span>
+					<div class="text">
+						<p class="title">{{ item.title }}</p>
+						<p class="detail">{{ item.detail }}</p>
+					</div>
+					<app-switch
+						[aria-label]="'Mostrar no perfil: ' + item.title + ', ' + item.detail"
+						[value]="item.isPublic"
+						(valueChange)="setPublic(list, item, $event)"
+					/>
+				</div>
+			}
+			@switch (list.state()) {
+				@case ('loading') {
+					<p class="hint" role="status">Carregando…</p>
+				}
+				@case ('error') {
+					<p class="hint" role="alert">Não foi possível carregar esta lista.</p>
+					<button type="button" class="action" (click)="load(list)">Tentar de novo</button>
+				}
+				@default {
+					@if (!list.items().length) {
+						<p class="hint">{{ list.empty }}</p>
+					} @else if (list.items().length > list.visible().length) {
+						<button type="button" class="action more" (click)="list.expanded.set(true)">
+							Mostrar todas ({{ list.items().length }})
+						</button>
+					}
+				}
+			}
+		</div>
+	}
+</app-settings-section>

@@ -3,7 +3,9 @@ import {
 	Component,
 	ElementRef,
 	forwardRef,
+	input,
 	QueryList,
+	signal,
 	ViewChildren,
 } from '@angular/core';
 import {
@@ -28,7 +30,11 @@ import {
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MfaInputComponent implements ControlValueAccessor {
-	digits: string[] = ['', '', '', '', '', ''];
+	label = input<string>('Código de verificação');
+	invalid = input<boolean>(false);
+	describedBy = input<string | null>(null);
+
+	digits = signal<string[]>(Array(6).fill(''));
 	@ViewChildren('inputBox') inputBoxes!: QueryList<
 		ElementRef<HTMLInputElement>
 	>;
@@ -37,14 +43,9 @@ export class MfaInputComponent implements ControlValueAccessor {
 	onTouched: () => void = () => {};
 
 	writeValue(value: string): void {
-		if (value && typeof value === 'string') {
-			this.digits = value.split('').slice(0, 6);
-			while (this.digits.length < 6) {
-				this.digits.push('');
-			}
-		} else {
-			this.digits = ['', '', '', '', '', ''];
-		}
+		this.digits.set(
+			Array.from({ length: 6 }, (_, i) => String(value ?? '')[i] ?? ''),
+		);
 	}
 
 	registerOnChange(fn: (value: string) => void): void {
@@ -57,53 +58,43 @@ export class MfaInputComponent implements ControlValueAccessor {
 
 	onInput(index: number, event: Event): void {
 		const input = event.target as HTMLInputElement;
-		const val = input.value;
+		const typed = input.value.replace(/\D/g, '').slice(0, 6 - index);
 
-		if (val.length > 1) {
-			// Handle paste or multi-character input
-			const pasteData = val.slice(0, 6 - index);
-			for (let i = 0; i < pasteData.length; i++) {
-				this.digits[index + i] = pasteData[i];
-			}
-			input.value = this.digits[index];
-		} else {
-			this.digits[index] = val;
-		}
+		this.fill(index, typed || (input.value ? this.digits()[index] : ''));
+		input.value = this.digits()[index];
 
-		this.updateValue();
-
-		if (val && index < 5) {
-			this.inputBoxes.toArray()[index + 1].nativeElement.focus();
-		}
+		if (typed) this.focusBox(index + typed.length);
 	}
 
 	onKeyDown(index: number, event: KeyboardEvent): void {
-		if (event.key === 'Backspace' && !this.digits[index] && index > 0) {
-			this.inputBoxes.toArray()[index - 1].nativeElement.focus();
+		if (event.key === 'Backspace' && !this.digits()[index] && index > 0) {
+			this.focusBox(index - 1);
 		}
 	}
 
 	onPaste(event: ClipboardEvent): void {
 		event.preventDefault();
-		const pasteData = event.clipboardData?.getData('text') || '';
-		const digits = pasteData.replace(/\D/g, '').split('').slice(0, 6);
+		const pasted = (event.clipboardData?.getData('text') ?? '')
+			.replace(/\D/g, '')
+			.slice(0, 6);
+		if (!pasted) return;
 
-		digits.forEach((digit, i) => {
-			if (i < 6) {
-				this.digits[i] = digit;
-			}
-		});
-
-		this.updateValue();
-
-		// Focus the last filled input or the first empty one
-		const nextIndex = Math.min(digits.length, 5);
-		this.inputBoxes.toArray()[nextIndex].nativeElement.focus();
+		this.fill(0, pasted);
+		this.focusBox(pasted.length);
 	}
 
-	private updateValue(): void {
-		const value = this.digits.join('');
-		this.onChange(value);
+	private fill(start: number, value: string): void {
+		this.digits.update((digits) =>
+			digits.map((digit, i) => {
+				if (i === start && !value) return '';
+				return value[i - start] ?? digit;
+			}),
+		);
+		this.onChange(this.digits().join(''));
 		this.onTouched();
+	}
+
+	private focusBox(index: number): void {
+		this.inputBoxes.get(Math.min(index, 5))?.nativeElement.focus();
 	}
 }

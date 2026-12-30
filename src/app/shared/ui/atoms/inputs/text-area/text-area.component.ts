@@ -1,5 +1,4 @@
 import { TextFieldModule } from '@angular/cdk/text-field';
-import { NgClass } from '@angular/common';
 import {
 	AfterViewInit,
 	ChangeDetectionStrategy,
@@ -21,7 +20,7 @@ import { IconsComponent } from '@ui/atoms/icons/icons.component';
 
 @Component({
 	selector: 'app-text-area',
-	imports: [NgClass, IconsComponent, TextFieldModule],
+	imports: [IconsComponent, TextFieldModule],
 	providers: [
 		{
 			provide: NG_VALUE_ACCESSOR,
@@ -50,6 +49,10 @@ export class TextAreaComponent implements ControlValueAccessor, AfterViewInit {
 	leftIcon = input<string | null>(null);
 	clearable = input<boolean>(false);
 	allowResize = input<boolean>(true);
+	readonly = input<boolean>(false);
+	ariaLabel = input<string>('');
+	describedBy = input<string | null>(null);
+	invalid = input<boolean>(false);
 
 	errors = input<ValidationErrors | null | undefined>(null);
 	touched = input<boolean>(false);
@@ -58,7 +61,6 @@ export class TextAreaComponent implements ControlValueAccessor, AfterViewInit {
 
 	characterCount = computed(() => this.value()?.length || 0);
 
-	isFocused = false;
 	firstLostFocus = false;
 
 	inputErrorMessages: {
@@ -72,12 +74,10 @@ export class TextAreaComponent implements ControlValueAccessor, AfterViewInit {
 	ngAfterViewInit() {}
 
 	onFocus(): void {
-		this.isFocused = true;
 		this.focus.emit();
 	}
 
 	onBlur(_value: string): void {
-		this.isFocused = false;
 		this.firstLostFocus = true;
 		this.blur.emit();
 	}

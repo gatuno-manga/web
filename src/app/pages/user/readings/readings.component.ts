@@ -1,34 +1,14 @@
-import {
-	ChangeDetectionStrategy,
-	Component,
-	inject,
-	input,
-} from '@angular/core';
-import { MetaDataService } from '@core/services/browser/meta-data.service';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { ReaderSettingsFormComponent } from '@features/reading/components/readers';
+import { SettingsPageComponent } from '@features/user/components/settings-page/settings-page.component';
 
 @Component({
 	selector: 'app-readings',
 	standalone: true,
-	imports: [ReaderSettingsFormComponent],
+	imports: [ReaderSettingsFormComponent, SettingsPageComponent],
 	templateUrl: './readings.component.html',
-	styleUrl: './readings.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ReadingsComponent {
-	private readonly metaService = inject(MetaDataService);
-
 	isListView = input<boolean>(false);
-	searchQuery = input<string>('');
-
-	constructor() {
-		this.setMetaData();
-	}
-
-	setMetaData() {
-		this.metaService.setMetaData({
-			title: 'Leituras',
-			description: 'Configure sua experiência de leitura.',
-		});
-	}
 }

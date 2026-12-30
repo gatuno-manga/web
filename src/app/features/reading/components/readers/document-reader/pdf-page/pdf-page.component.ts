@@ -62,6 +62,7 @@ import { PDFDocumentProxy, PdfViewerModule } from 'ng2-pdf-viewer';
 export class PdfPageComponent implements OnChanges, AfterViewInit, OnDestroy {
 	src = input<string | PDFDocumentProxy>('');
 	page = input<number>(1);
+	zoom = input(100);
 	onLoadComplete = input<(pdf: PDFDocumentProxy) => void>();
 	onError = input<(error: unknown) => void>();
 
@@ -74,7 +75,10 @@ export class PdfPageComponent implements OnChanges, AfterViewInit, OnDestroy {
 	}
 
 	ngOnChanges(changes: SimpleChanges) {
-		if (this.isProxy(this.src()) && (changes['src'] || changes['page'])) {
+		if (
+			this.isProxy(this.src()) &&
+			(changes['src'] || changes['page'] || changes['zoom'])
+		) {
 			this.renderCanvasPage();
 		}
 	}

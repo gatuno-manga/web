@@ -47,13 +47,6 @@ describe('ItemBookComponent', () => {
 		expect(component).toBeTruthy();
 	});
 
-	it('should accept type input and default to grid', () => {
-		expect(component.type()).toBe('grid');
-		fixture.componentRef.setInput('type', 'list');
-		fixture.detectChanges();
-		expect(component.type()).toBe('list');
-	});
-
 	it('should truncate titles longer than 80 characters', () => {
 		const longTitle =
 			'This is a very long title that definitely exceeds eighty characters to test if the truncation logic works correctly';
@@ -75,18 +68,17 @@ describe('ItemBookComponent', () => {
 		} as any);
 		fixture.detectChanges();
 		expect(component.truncatedTitle()).toBe('');
-		expect(component.truncatedDescription()).toBe('');
 		expect(component.isBlobUrl(null)).toBe(false);
 	});
 
 	it('should check if book is downloaded and show badge', async () => {
 		downloadService.isBookDownloaded
-			.withArgs('b1')
+			.withArgs('b2')
 			.and.returnValue(Promise.resolve(true));
 
 		// Re-trigger the input setting and change detection to run the effect
 		fixture.componentRef.setInput('book', {
-			id: 'b1',
+			id: 'b2',
 			title: 'Test Book',
 			cover: 'test.jpg',
 		} as any);
@@ -96,11 +88,10 @@ describe('ItemBookComponent', () => {
 		await fixture.whenStable();
 		fixture.detectChanges(); // Trigger update for template based on signal
 
-		expect(downloadService.isBookDownloaded).toHaveBeenCalledWith('b1');
-		expect(component.isDownloaded()).toBeTrue();
+		expect(downloadService.isBookDownloaded).toHaveBeenCalledWith('b2');
 
 		const compiled = fixture.nativeElement as HTMLElement;
-		const badge = compiled.querySelector('.downloaded-badge');
+		const badge = compiled.querySelector('.badge--downloaded');
 		expect(badge).toBeTruthy();
 	});
 });

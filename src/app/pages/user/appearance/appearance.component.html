@@ -1,113 +1,122 @@
-@if (showPage()) {
-	<section [class.list-view]="isListView()" class="appearance-container">
-		@if (!isListView()) {
-			<h1>Aparência</h1>
-			<p class="subtitle">Mude como as coisas do seu aplicativo se parecem</p>
-		}
-
-		<div class="settings-group">
-			<h2>Tema</h2>
-			<p class="group-description">Escolha o esquema de cores global do aplicativo.</p>
-
-			<div class="setting-item">
-				<div class="setting-info">
-					<label>Tema Ativo</label>
-					<span>Altere entre temas claros e escuros conforme sua preferência.</span>
-				</div>
-				<div class="setting-control">
-					<app-select
-						[options]="themes"
-						[ngModel]="themeService.currentTheme()"
-						(valueChange)="onThemeChangeFromSelect($event)"
+<app-settings-page
+	heading="Aparência"
+	description="Tema, idioma e listas do site"
+	[embedded]="isListView()"
+>
+	<app-settings-section
+		heading="Tema"
+		description="A troca vale na hora, no site inteiro."
+	>
+		<div class="themes" role="radiogroup" aria-label="Tema">
+			@for (theme of themes; track theme.value) {
+				<label class="theme">
+					<input
+						type="radio"
+						name="theme"
+						[value]="theme.value"
+						[checked]="themeService.currentTheme() === theme.value"
+						(change)="onThemeChange(theme.value)"
 					/>
-				</div>
-			</div>
-
-			<div class="setting-item">
-				<div class="setting-info">
-					<label>Idioma do Aplicativo</label>
-					<span>Escolha o idioma preferencial para a interface e conteúdos.</span>
-				</div>
-				<div class="setting-control">
-					<app-select
-						[options]="languageOptions()"
-						[ngModel]="languageService.currentLanguage()"
-						(valueChange)="languageService.setLanguage($event)"
-						placeholder="Selecione um idioma"
-					/>
-				</div>
-			</div>
+					<span class="sample" [attr.data-theme]="theme.value">
+						<span class="cover"></span>
+						<span class="lines">
+							<span class="title"></span>
+							<span class="text"></span>
+							<span class="button"></span>
+						</span>
+					</span>
+					<span class="name">{{ theme.label }}</span>
+				</label>
+			}
 		</div>
+	</app-settings-section>
 
-		<div class="settings-group">
-			<h2>Listagem de Livros</h2>
-			<p class="group-description">Personalize como os livros são exibidos nas listas.</p>
+	<app-settings-section heading="Idioma">
+		<app-settings-row
+			label="Idioma do site"
+			description="Usado nos menus e nas mensagens."
+		>
+			<app-select
+				size="sm"
+				aria-label="Idioma do site"
+				[options]="languageOptions()"
+				[ngModel]="languageService.currentLanguage()"
+				(valueChange)="languageService.setLanguage($event)"
+				placeholder="Selecione um idioma"
+			/>
+		</app-settings-row>
+	</app-settings-section>
 
-			<div class="setting-item">
-				<div class="setting-info">
-					<label>Modo de Exibição</label>
-					<span>Escolha entre paginação tradicional ou carregamento contínuo.</span>
-				</div>
-				<div class="setting-control">
-					<app-select
-						[options]="[
-							{ value: 'pagination', label: 'Paginação' },
-							{ value: 'infinite-scroll', label: 'Scroll Infinito' }
-						]"
-						[ngModel]="bookSettings().listMode"
-						(valueChange)="onModeChangeFromSelect($event)"
-					/>
-				</div>
+	<app-settings-section heading="Listas de livros">
+		<app-settings-row
+			label="Como carregar mais livros"
+			description="Em páginas ou rolando sem parar."
+		>
+			<app-select
+				size="sm"
+				aria-label="Como carregar mais livros"
+				[options]="listModeOptions"
+				[ngModel]="bookSettings().listMode"
+				(valueChange)="onModeChange($event)"
+			/>
+		</app-settings-row>
+		<app-settings-row
+			[label]="'Livros por página · ' + bookSettings().limit"
+			description="De 1 a 100."
+		>
+			<div class="stepper">
+				<button
+					type="button"
+					aria-label="Menos livros por página"
+					[disabled]="bookSettings().limit <= limitRange.min"
+					(click)="changeLimit(-1)"
+					(pointerdown)="startRepeating(-1)"
+					(pointerup)="stopRepeating()"
+					(pointerleave)="stopRepeating()"
+					(pointercancel)="stopRepeating()"
+				>
+					<app-icons name="minus" size="20px" />
+				</button>
+				<button
+					type="button"
+					aria-label="Mais livros por página"
+					[disabled]="bookSettings().limit >= limitRange.max"
+					(click)="changeLimit(1)"
+					(pointerdown)="startRepeating(1)"
+					(pointerup)="stopRepeating()"
+					(pointerleave)="stopRepeating()"
+					(pointercancel)="stopRepeating()"
+				>
+					<app-icons name="plus" size="20px" />
+				</button>
+				<span class="limit" role="status">{{ bookSettings().limit }} livros por página</span>
 			</div>
+		</app-settings-row>
+	</app-settings-section>
 
-			<div class="setting-item">
-				<div class="setting-info">
-					<label>Itens por Lote/Página</label>
-					<span>Quantidade de livros carregados de cada vez.</span>
-				</div>
-				<div class="setting-control">
-					<app-input
-						type="number"
-						[value]="bookSettings().limit.toString()"
-						(input)="onLimitChangeFromInput($event)"
-						[showLabel]="false"
-						min="1"
-						max="100"
-					/>
-				</div>
-			</div>
-		</div>
-
-		<div class="settings-group">
-			<h2>Exibição de Capítulos</h2>
-			<p class="group-description">Configure como os números dos capítulos aparecem para você.</p>
-
-			<div class="setting-item">
-				<div class="setting-info">
-					<label>Separador Decimal</label>
-					<span>Escolha o caractere que separa os inteiros dos decimais nos capítulos (ex: 1.5 ou 1,5).</span>
-				</div>
-				<div class="setting-control column">
-					<app-select
-						[options]="decimalSeparatorOptions"
-						[ngModel]="selectedDecimalOption"
-						(valueChange)="onDecimalSeparatorChange($event)"
-						placeholder="Escolha o separador"
-					/>
-					@if (isCustomDecimal) {
-						<div class="custom-separator-input" style="width: 100%; margin-top: 8px;">
-							<app-input
-								type="text"
-								placeholder="Digite o separador (ex: . , -)"
-								[(value)]="customDecimalSeparator"
-								(valueChange)="onCustomDecimalSeparatorChange($event)"
-								maxlength="3"
-								[showLabel]="false"
-							/>
-						</div>
-					}
-				</div>
-			</div>
-		</div>
-	</section>
-}
+	<app-settings-section heading="Capítulos">
+		<app-settings-row
+			label="Separador decimal"
+			description="Aparece em números como 1,5."
+		>
+			@if (isCustomDecimal) {
+				<input
+					class="separator"
+					type="text"
+					maxlength="3"
+					aria-label="Separador personalizado, até 3 caracteres"
+					placeholder="Ex.: -"
+					[value]="customDecimalSeparator"
+					(input)="onCustomDecimalSeparatorChange($any($event.target).value)"
+				/>
+			}
+			<app-select
+				size="sm"
+				aria-label="Separador decimal"
+				[options]="decimalSeparatorOptions"
+				[ngModel]="selectedDecimalOption"
+				(valueChange)="onDecimalSeparatorChange($event)"
+			/>
+		</app-settings-row>
+	</app-settings-section>
+</app-settings-page>

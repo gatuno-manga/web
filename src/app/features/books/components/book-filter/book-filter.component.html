@@ -10,160 +10,162 @@
 		[showLabel]="false"
 		placeholder="Pesquise"
 	/>
-	<app-button
-		variant="text"
-		size="small"
-		radio="square"
-		(click)="toggleAdvancedFilters()"
-	>
-		<app-icons name="filter" />
-	</app-button>
-</div>
 
-<div class="filter-actions">
 	<div class="random-actions">
 		<app-button
+			variant="text"
 			rounded="small"
-			class="orange-btn"
-			rightIcon="shuffle"
+			leftIcon="shuffle"
 			(click)="openRandomFiltersModal()"
 		>
-			Filtros aleatórios
+			<span class="action-label">Filtros aleatórios</span>
 		</app-button>
 		<app-button
+			variant="text"
 			rounded="small"
-			class="orange-btn"
-			rightIcon="dices"
+			leftIcon="dices"
 			(click)="goToRandomBook()"
 		>
-			Livro aleatório
+			<span class="action-label">Livro aleatório</span>
 		</app-button>
 	</div>
-	<div class="actions-group">
-		@if (hasActiveFilters()) {
-			<app-button
-				variant="text"
-				fill="none"
-				leftIcon="close"
-				(click)="clearAllFilters()"
-				class="clear-filters-btn"
-			>
-				Limpar Filtros
-			</app-button>
-		}
-		<div class="sort-action">
-			<span class="sort-label">Ordenar por:</span>
-			<app-select
-				[options]="sortOptions"
-				[ngModel]="currentSort()"
-				(valueChange)="onSortChange($event)"
-				class="sort-select"
-			/>
-		</div>
-	</div>
-</div>
 
-@if (showAdvancedFilters()) {
-	<div
-		class="advanced-filters"
-		animate.enter="expand-enter"
-		animate.leave="expand-leave"
-	>
-		<div class="filters-grid">
-			<!-- Row 1: Year & Types -->
-			<div class="filter-group year-group">
-				<h3 class="filter-title">Ano de publicação</h3>
-				<div class="year-inputs">
-					<app-select
-						[options]="publicationOperators"
-						[ngModel]="publicationOperator()"
-						(valueChange)="onPublicationOperatorChange($event)"
-						class="operator-select"
+	<app-icon-button
+		class="advanced-toggle"
+		[class.open]="showAdvancedFilters()"
+		name="filter"
+		size="20px"
+		shape="square"
+		aria-label="Filtros avançados"
+		[aria-expanded]="showAdvancedFilters()"
+		aria-controls="advanced-filters"
+		(click)="toggleAdvancedFilters()"
+	/>
+
+	@if (hasActiveFilters()) {
+		<app-button
+			variant="text"
+			fill="none"
+			leftIcon="close"
+			(click)="clearAllFilters()"
+			class="clear-filters"
+		>
+			Limpar Filtros
+		</app-button>
+	}
+
+	<div class="sort">
+		<span class="sort-label">Ordenar por:</span>
+		<app-select
+			[options]="sortOptions"
+			[ngModel]="currentSort()"
+			(valueChange)="onSortChange($event)"
+			class="sort-select"
+		/>
+	</div>
+
+	@if (showAdvancedFilters()) {
+		<div
+			id="advanced-filters"
+			class="advanced-filters"
+			animate.enter="expand-enter"
+			animate.leave="expand-leave"
+		>
+			<div class="filters-grid">
+				<div class="filter-group year-group">
+					<h3 class="filter-title">Ano de publicação</h3>
+					<div class="year-inputs">
+						<app-select
+							[options]="publicationOperators"
+							[ngModel]="publicationOperator()"
+							(valueChange)="onPublicationOperatorChange($event)"
+							class="operator-select"
+						/>
+						<app-input
+							type="number"
+							placeholder="Ano"
+							[showLabel]="false"
+							[value]="publicationYear()?.toString() || ''"
+							(valueChange)="onPublicationYearChange($event)"
+							class="year-input"
+						/>
+					</div>
+				</div>
+
+				<div class="filter-group type-group">
+					<h3 class="filter-title">Tipos</h3>
+					<app-multi-select-tags
+						[options]="availableTypes"
+						[(selectedIds)]="selectedTypes"
+						placeholderSearch="Filtrar tipos..."
+						[groupSelectedAtTop]="true"
 					/>
-					<app-input
-						type="number"
-						placeholder="Ano"
-						[showLabel]="false"
-						[value]="publicationYear()?.toString() || ''"
-						(valueChange)="onPublicationYearChange($event)"
-						class="year-input"
+				</div>
+
+				<div class="filter-group sensitive-group">
+					<h3 class="filter-title">Conteúdos sensíveis</h3>
+					<app-multi-select-tags
+						[options]="availableSensitiveContent()"
+						[selectedIds]="selectedSensitiveContent()"
+						(selectedIdsChange)="onSensitiveContentChange($event)"
+						placeholderSearch="Filtrar conteúdos..."
+						[groupSelectedAtTop]="true"
 					/>
 				</div>
 			</div>
 
-			<div class="filter-group type-group">
-				<h3 class="filter-title">Tipos</h3>
+			<div class="filter-group tags-group">
+				<h3 class="filter-title">Tags</h3>
 				<app-multi-select-tags
-					[options]="availableTypes"
-					[(selectedIds)]="selectedTypes"
-					placeholderSearch="Filtrar tipos..."
+					[options]="displayTagsForComponent()"
+					[(selectedIds)]="selectedTags"
+					[(excludedIds)]="excludedTags"
+					[allowExclude]="true"
+					placeholderSearch="Filtrar tags..."
 					[groupSelectedAtTop]="true"
 				/>
 			</div>
 
-			<div class="filter-group sensitive-group">
-				<h3 class="filter-title">Conteúdos sensíveis</h3>
-				<app-multi-select-tags
-					[options]="availableSensitiveContent()"
-					[selectedIds]="selectedSensitiveContent()"
-					(selectedIdsChange)="onSensitiveContentChange($event)"
-					placeholderSearch="Filtrar conteúdos..."
-					[groupSelectedAtTop]="true"
-				/>
+			<div class="logic-group">
+				<app-select
+					[options]="includeLogicOptions"
+					[ngModel]="tagsLogic()"
+					(valueChange)="onTagsLogicChange($event)"
+					class="logic-select"
+					placeholder="Lógica das Tags (Inclusão)"
+				></app-select>
+
+				<app-select
+					[options]="excludeLogicOptions"
+					[ngModel]="excludeTagsLogic()"
+					(valueChange)="onExcludeTagsLogicChange($event)"
+					class="logic-select"
+					placeholder="Lógica das Tags (Exclusão)"
+				></app-select>
+			</div>
+			<div class="advanced-filters-footer">
+				<app-button rounded="small" (click)="applyFilters()">Aplicar Filtros</app-button>
 			</div>
 		</div>
+	}
 
-		<!-- Row 2: Tags -->
-		<div class="filter-group tags-group">
-			<h3 class="filter-title">Tags</h3>
-			<app-multi-select-tags
-				[options]="displayTagsForComponent()"
-				[(selectedIds)]="selectedTags"
-				[(excludedIds)]="excludedTags"
-				[allowExclude]="true"
-				placeholderSearch="Filtrar tags..."
-				[groupSelectedAtTop]="true"
-			/>
+	@if (activeFilters().length > 0) {
+		<div class="active-filters">
+			@for (filter of activeFilters(); track filter.id) {
+				<app-button
+					[class.sensitive]="filter.type === 'sensitive'"
+					variant="text"
+					fill="none"
+					(click)="removeFilter(filter)"
+				>
+					<span class="visually-hidden">Remover filtro</span>
+					{{ filter.label }}
+					<app-icons name="close" size="12" />
+				</app-button>
+			}
 		</div>
+	}
 
-		<!-- Row 3: Logic -->
-		<div class="logic-group">
-			<app-select
-				[options]="includeLogicOptions"
-				[ngModel]="tagsLogic()"
-				(valueChange)="onTagsLogicChange($event)"
-				class="logic-select"
-				placeholder="Lógica das Tags (Inclusão)"
-			></app-select>
-
-			<app-select
-				[options]="excludeLogicOptions"
-				[ngModel]="excludeTagsLogic()"
-				(valueChange)="onExcludeTagsLogicChange($event)"
-				class="logic-select"
-				placeholder="Lógica das Tags (Exclusão)"
-			></app-select>
-		</div>
-		<div class="advanced-filters-footer">
-			<app-button (click)="applyFilters()">Aplicar Filtros</app-button>
-		</div>
-	</div>
-}
-
-@if (activeFilters().length > 0) {
-	<div class="active-filters-container">
-		@for (filter of activeFilters(); track filter.id) {
-			<app-button
-				class="active-filter-badge"
-				[ngClass]="'filter-' + filter.type"
-				variant="text"
-				fill="none"
-				padding="none"
-				(click)="removeFilter(filter)"
-			>
-				<span class="filter-label">{{ filter.label }}</span>
-				<app-icons name="close" size="12" class="close-icon" />
-			</app-button>
-		}
-	</div>
-}
+	<div class="source"><ng-content select="[source]" /></div>
+	<div class="view"><ng-content select="[view]" /></div>
+</div>

@@ -1,105 +1,194 @@
-<section class="security-page" [class.list-view]="isListView()">
-	@if (!isListView()) {
-		<h1>Segurança</h1>
-		<p class="subtitle">Gerencie as configurações de segurança da sua conta para garantir sua proteção.</p>
-	}
+<app-settings-page
+	heading="Segurança"
+	description="Quem pode entrar na sua conta, e como"
+	[embedded]="isListView()"
+>
+	<app-settings-section heading="Verificação em 2 etapas">
+		<app-settings-row
+			label="Pedir um código ao entrar"
+			description="Além da senha, o site pede o código do seu app autenticador."
+		>
+			<app-switch
+				aria-label="Pedir um código ao entrar"
+				[disabled]="mfaEnabled() === null || isMfaBusy()"
+				[value]="mfaSwitch()"
+				(valueChange)="onMfaSwitch($event)"
+			/>
+		</app-settings-row>
 
-	@if(feedbackMessage){
-	<p class="feedback">{{ feedbackMessage }}</p>
-	}
-	@if(errorMessage){
-	<p class="error">{{ errorMessage }}</p>
-	}
-
-	@if (showMfa()) {
-		<div class="main-card">
-			<div class="card-content">
-				<div class="text">
-					<h2>Autenticação de Dois fatores(2FA)</h2>
-					<p>A autenticação de dois fatores adiciona uma camada extra de segurança ao exigir um código do seu app autenticador ao entrar.</p>
-				</div>
-				<app-switch [value]="mfaStatus?.totpEnabled ?? false" (valueChange)="toggleMfa()"></app-switch>
-			</div>
-
-			@if(mfaSetup && !mfaStatus?.totpEnabled){
-			<div class="mfa-setup">
-				<p><strong>Secret:</strong> <code>{{ mfaSetup.secret }}</code></p>
-				<p><strong>URI:</strong> <code class="uri">{{ mfaSetup.otpauthUri }}</code></p>
-				<div class="inline-form">
-					<app-input type="text" [(ngModel)]="mfaSetupCode" placeholder="Código MFA para confirmar" [showLabel]="false"></app-input>
-					<app-button type="button" (click)="confirmTotpSetup()" rounded="large">Confirmar ativação</app-button>
-				</div>
-			</div>
-			}
-
-			@if(isDisablingMfa){
-			<div class="mfa-disable">
-				<div class="inline-form">
-					<app-input type="text" [(ngModel)]="mfaDisableCode" placeholder="Código MFA ou backup para desativar" [showLabel]="false"></app-input>
-					<app-button type="button" variant="outline" (click)="confirmDisableTotp()" rounded="large">Confirmar desativação</app-button>
-				</div>
-			</div>
-			}
-
-			@if(backupCodes.length > 0){
-			<div class="backup-codes">
-				<h3>Guarde seus códigos de backup</h3>
-				<div class="codes">
-					@for(code of backupCodes; track code){
-					<code>{{ code }}</code>
-					}
-				</div>
-			</div>
-			}
-		</div>
-	}
-
-	@if (showDevices()) {
-		<div class="security-section">
-			<h2>Dispositivos conectados</h2>
-			<div class="section-actions">
-				<app-button type="button" variant="outline" (click)="revokeOtherSessions()" rounded="large">Encerrar outras sessões</app-button>
-			</div>
-
-			<div class="list">
-				@for(session of sessions; track session.id){
-				<div class="list-item">
-					<div class="item-header">
-						<app-icons name="smartphone" size="24" />
-						<div class="item-info">
-							<strong>{{ session.deviceLabel || session.clientPlatform || 'Dispositivo' }}</strong>
-							@if(session.isCurrent){ <span class="badge">Sessão atual</span> }
-							<p>IP: {{ session.ipAddress }} · {{ session.authMethod }}</p>
-						</div>
+		@if (mfaSetup(); as setup) {
+			<form class="panel" (ngSubmit)="confirmTotpSetup()">
+				<div class="setup">
+					<svg
+						class="qr"
+						role="img"
+						aria-label="QR code para o app autenticador"
+						shape-rendering="crispEdges"
+						[attr.viewBox]="'0 0 ' + setup.qr.size + ' ' + setup.qr.size"
+					>
+						<path [attr.d]="setup.qr.path" />
+					</svg>
+					<div class="steps">
+						<p class="step">1. Leia o QR code no app autenticador</p>
+						<p class="hint">Sem câmera? Digite a chave <span class="secret">{{ setup.secret }}</span></p>
+						<p class="step">2. Digite o código que aparecer</p>
+						<app-mfa-input
+							label="Código do app autenticador"
+							name="setupCode"
+							[ngModel]="mfaSetupCode()"
+							(ngModelChange)="mfaSetupCode.set($event)"
+						/>
 					</div>
-					@if(!session.isCurrent){
-					<app-button type="button" variant="outline" (click)="revokeSession(session.id)" rounded="large">Encerrar</app-button>
+				</div>
+				<ng-container [ngTemplateOutlet]="mfaErrorNotice" />
+				<div class="actions">
+					<button
+						type="submit"
+						class="action action--primary"
+						[disabled]="mfaSetupCode().length < 6 || isMfaBusy()"
+					>
+						Ativar
+					</button>
+					<button type="button" class="action" (click)="closeMfaPanel()">Cancelar</button>
+				</div>
+			</form>
+		} @else if (backupCodes().length) {
+			<div class="panel" role="status">
+				<div>
+					<p class="step">Guarde seus códigos de recuperação</p>
+					<p class="hint">
+						Cada um entra uma vez, se você perder o app. Eles não aparecem de novo.
+					</p>
+				</div>
+				<ul class="codes">
+					@for (code of backupCodes(); track code) {
+						<li>{{ code }}</li>
 					}
+				</ul>
+				<div class="actions">
+					<button type="button" class="action action--primary" (click)="closeMfaPanel()">
+						Já guardei
+					</button>
+					<button type="button" class="action" (click)="copyBackupCodes()">Copiar todos</button>
 				</div>
-				}
 			</div>
-		</div>
-	}
-
-	@if (showPasskeys()) {
-		<div class="security-section">
-			<h2>Chaves de Acessos</h2>
-			<div class="inline-form">
-				<app-input id="passkeyName" type="text" [(ngModel)]="passkeyName" placeholder="Ex: Meu iPhone, Bitwarden, etc." [showLabel]="false"></app-input>
-				<app-button type="button" [disabled]="isLoading" (click)="registerPasskey()" rounded="large">Registrar nova passkey</app-button>
-			</div>
-
-			<div class="list">
-				@for(passkey of passkeys; track passkey.id){
-				<div class="list-item">
-					<div class="item-info">
-						<strong>{{ passkey.name || 'Passkey sem nome' }}</strong>
-						<p>Criada em: {{ passkey.createdAt | date: 'short' }}</p>
-					</div>
-					<app-button type="button" variant="outline" (click)="removePasskey(passkey.id)" rounded="large">Remover</app-button>
+		} @else if (isDisablingMfa()) {
+			<form class="panel" (ngSubmit)="confirmDisableTotp()">
+				<p class="text">Para desligar, confirme com um código do app ou de recuperação.</p>
+				<app-input
+					type="text"
+					appearance="outlined"
+					id="mfaDisableCode"
+					name="disableCode"
+					label="Código"
+					autocomplete="one-time-code"
+					[ngModel]="mfaDisableCode()"
+					(ngModelChange)="mfaDisableCode.set($event)"
+				/>
+				<ng-container [ngTemplateOutlet]="mfaErrorNotice" />
+				<div class="actions">
+					<button
+						type="submit"
+						class="action action--danger"
+						[disabled]="!mfaDisableCode().trim() || isMfaBusy()"
+					>
+						Desligar
+					</button>
+					<button type="button" class="action" (click)="closeMfaPanel()">Cancelar</button>
 				</div>
+			</form>
+		} @else {
+			<ng-container [ngTemplateOutlet]="mfaErrorNotice" />
+		}
+
+		<ng-template #mfaErrorNotice>
+			@if (mfaError(); as error) {
+				<div class="notice notice--error" role="alert">
+					<app-icons name="alert-circle" size="18px" />
+					{{ error }}
+				</div>
+			}
+		</ng-template>
+	</app-settings-section>
+
+	<app-settings-section heading="Aparelhos conectados">
+		@for (session of sessions(); track session.id) {
+			<app-settings-row
+				icon="smartphone"
+				[label]="session.deviceLabel || session.clientPlatform || 'Aparelho sem nome'"
+				[description]="describeSession(session)"
+			>
+				@if (session.isCurrent) {
+					<span class="current">Este aparelho</span>
+				} @else {
+					<button
+						type="button"
+						class="action"
+						[attr.aria-label]="'Encerrar a sessão de ' + (session.deviceLabel || 'aparelho sem nome')"
+						(click)="revokeSession(session.id)"
+					>
+						Encerrar
+					</button>
 				}
-			</div>
-		</div>
+			</app-settings-row>
+		} @empty {
+			<p class="hint">
+				{{ sessions() ? 'Nenhum aparelho conectado.' : 'Carregando aparelhos…' }}
+			</p>
+		}
+		@if (hasOtherSessions()) {
+			<button type="button" class="action after-list" (click)="revokeOtherSessions()">
+				Encerrar as outras sessões
+			</button>
+		}
+	</app-settings-section>
+
+	<!-- Each part waits for the list above it, so that nothing moves while the page loads. -->
+	@if (sessions()) {
+		<app-settings-section
+			heading="Chaves de acesso"
+			description="Entre com a digital, o rosto ou o PIN do aparelho, sem digitar senha."
+		>
+			@for (passkey of passkeys(); track passkey.id) {
+				<app-settings-row
+					icon="fingerprint"
+					[label]="passkey.name || 'Chave sem nome'"
+					[description]="'Criada em ' + (passkey.createdAt | date: 'dd/MM/yyyy')"
+				>
+					<button
+						type="button"
+						class="action"
+						[attr.aria-label]="'Remover a chave ' + (passkey.name || 'sem nome')"
+						(click)="removePasskey(passkey.id)"
+					>
+						Remover
+					</button>
+				</app-settings-row>
+			} @empty {
+				<p class="hint">
+					{{ passkeys() ? 'Nenhuma chave criada ainda.' : 'Carregando chaves…' }}
+				</p>
+			}
+
+			@if (!canCreatePasskey) {
+				<p class="hint">Este navegador não aceita chaves de acesso.</p>
+			} @else if (passkeys()) {
+				<form class="new-passkey" (ngSubmit)="registerPasskey()">
+					<app-input
+						type="text"
+						appearance="outlined"
+						id="passkeyName"
+						name="passkeyName"
+						label="Nome da nova chave"
+						placeholder="Ex.: Meu notebook"
+						[ngModel]="passkeyName()"
+						(ngModelChange)="passkeyName.set($event)"
+					/>
+					<button type="submit" class="action" [disabled]="isCreatingPasskey()">
+						{{ isCreatingPasskey() ? 'Criando…' : 'Criar chave' }}
+					</button>
+				</form>
+			}
+		</app-settings-section>
 	}
-</section>
+</app-settings-page>

@@ -1,9 +1,14 @@
-import { NgComponentOutlet } from '@angular/common';
+import type { FocusTrap } from '@angular/cdk/a11y';
+import { DOCUMENT, NgComponentOutlet } from '@angular/common';
 import {
 	ChangeDetectionStrategy,
 	Component,
+	computed,
+	ElementRef,
 	effect,
+	Injector,
 	inject,
+	viewChild,
 } from '@angular/core';
 import { BodyScrollService } from '@core/services/browser/body-scroll.service';
 import { NotificationService } from '@core/services/notification/notification.service';
@@ -19,11 +24,16 @@ import { NotificationService } from '@core/services/notification/notification.se
 export class OverlayNotificationComponent {
 	public notificationService = inject(NotificationService);
 	private bodyScrollService = inject(BodyScrollService);
+	private host = inject<ElementRef<HTMLElement>>(ElementRef);
+	private injector = inject(Injector);
+	private document = inject(DOCUMENT);
+	private modalContent = viewChild<ElementRef<HTMLElement>>('modalContent');
 
 	// Consumindo dados reativos (Signals) do serviço unificado
 	toasts = this.notificationService.toasts;
 	modal = this.notificationService.modal;
 	overlays = this.notificationService.overlays;
+	private isModalOpen = computed(() => !!this.modal());
 
 	constructor() {
 		// Efeito para gerenciar o scroll do body baseado no estado da modal
@@ -35,6 +45,74 @@ export class OverlayNotificationComponent {
 				this.bodyScrollService.enableScroll();
 			}
 		});
+
+		effect((onCleanup) => {
+			if (!this.isModalOpen()) return;
+			onCleanup(this.followVisualViewport());
+			onCleanup(this.trapFocus());
+		});
+	}
+
+	/**
+	 * O teclado virtual encolhe só o visual viewport: 100vh continua contando a
+	 * área coberta e esconderia os botões do modal.
+	 */
+	private followVisualViewport(): () => void {
+		const viewport = this.document.defaultView?.visualViewport;
+		if (!viewport) return () => {};
+
+		const update = () => {
+			const { style } = this.host.nativeElement;
+			style.setProperty('--visible-height', `${viewport.height}px`);
+			style.setProperty('--visible-top', `${viewport.offsetTop}px`);
+		};
+		update();
+		viewport.addEventListener('resize', update);
+		viewport.addEventListener('scroll', update);
+		return () => {
+			viewport.removeEventListener('resize', update);
+			viewport.removeEventListener('scroll', update);
+		};
+	}
+
+	/** Prende o foco no modal e o devolve a quem o abriu ao fechar. */
+	private trapFocus(): () => void {
+		const { document } = this;
+		const opener = document.activeElement as HTMLElement | null;
+		let trap: FocusTrap | undefined;
+		let closed = false;
+
+		// Import dinâmico: este componente está no bundle inicial.
+		import('@angular/cdk/a11y').then(
+			({ FocusTrapFactory }) => {
+				const content = this.modalContent()?.nativeElement;
+				if (closed || !content) return;
+				trap = this.injector.get(FocusTrapFactory).create(content);
+				if (!content.contains(document.activeElement)) {
+					trap.focusInitialElement();
+				}
+			},
+			() => {},
+		);
+
+		return () => {
+			closed = true;
+			trap?.destroy();
+			const focused = document.activeElement;
+			if (
+				!focused ||
+				focused === document.body ||
+				this.host.nativeElement.contains(focused)
+			) {
+				opener?.focus?.();
+			}
+		};
+	}
+
+	// Modais com componente próprio têm selects e menus que também usam Esc;
+	// cada um decide se a tecla o fecha.
+	onEscape(): void {
+		if (!this.modal()?.component) this.notificationService.dismissModal();
 	}
 
 	onModalButtonClick(callback?: () => void): void {

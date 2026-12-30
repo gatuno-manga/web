@@ -31,6 +31,8 @@ export type SelectOption = {
 	disabled?: boolean;
 };
 
+let nextListId = 0;
+
 export type SelectSize = 'sm' | 'md' | 'lg';
 
 @Component({
@@ -50,6 +52,8 @@ export type SelectSize = 'sm' | 'md' | 'lg';
 	host: {
 		'[class.select-open]': 'isOpen()',
 		'[attr.data-size]': 'size()',
+		// O nome acessível pertence ao combobox interno, não ao elemento host.
+		'[attr.aria-label]': 'null',
 	},
 })
 export class SelectComponent implements ControlValueAccessor {
@@ -61,6 +65,7 @@ export class SelectComponent implements ControlValueAccessor {
 	leftIcon = input<string | null>(null);
 	chevronIcon = input<string>('chevron-down');
 	size = input<SelectSize>('md');
+	ariaLabel = input<string | null>(null, { alias: 'aria-label' });
 	dropdownPosition = input<'bottom' | 'top'>('bottom');
 
 	valueChange = output<string>();
@@ -71,6 +76,14 @@ export class SelectComponent implements ControlValueAccessor {
 	isDisabled = signal<boolean>(false);
 
 	searchQuery = signal<string>('');
+
+	protected readonly listId = `select-list-${nextListId++}`;
+	protected readonly activeIndex = signal<number>(-1);
+	protected readonly activeOptionId = computed(() =>
+		this.isOpen() && this.activeIndex() >= 0
+			? `${this.listId}-${this.activeIndex()}`
+			: null,
+	);
 
 	positions = [
 		new ConnectionPositionPair(
@@ -130,8 +143,60 @@ export class SelectComponent implements ControlValueAccessor {
 		this.isOpen.set(next);
 		if (next) {
 			this.searchQuery.set('');
+			this.activeIndex.set(-1);
 			this.onTouched();
 		}
+	}
+
+	onKeydown(event: KeyboardEvent): void {
+		const isOpen = this.isOpen();
+		const active = this.filteredOptions()[this.activeIndex()];
+
+		switch (event.key) {
+			case 'Enter':
+			case ' ':
+				if (isOpen && active) this.selectOption(active);
+				else this.toggleDropdown();
+				break;
+			case 'ArrowDown':
+			case 'ArrowUp':
+				if (isOpen) this.moveActive(event.key === 'ArrowDown' ? 1 : -1);
+				else this.toggleDropdown();
+				break;
+			case 'Escape':
+				if (!isOpen) return;
+				this.closeDropdown();
+				break;
+			case 'Tab':
+				this.closeDropdown();
+				return;
+			default:
+				return;
+		}
+
+		event.preventDefault();
+		event.stopPropagation();
+	}
+
+	onSearchKeydown(event: KeyboardEvent): void {
+		if (event.key !== ' ') this.onKeydown(event);
+	}
+
+	private moveActive(step: 1 | -1): void {
+		const options = this.filteredOptions();
+		let index = this.activeIndex();
+		if (index < 0) {
+			index = options.findIndex((option) => this.isSelected(option));
+		}
+		if (index < 0 && step === -1) index = options.length;
+		do index += step;
+		while (options[index]?.disabled);
+		if (!options[index]) return;
+
+		this.activeIndex.set(index);
+		document
+			.getElementById(`${this.listId}-${index}`)
+			?.scrollIntoView({ block: 'nearest' });
 	}
 
 	selectOption(option: SelectOption): void {
@@ -156,6 +221,7 @@ export class SelectComponent implements ControlValueAccessor {
 	}
 
 	onSearchInput(event: Event) {
+		this.activeIndex.set(-1);
 		event.stopPropagation();
 	}
 

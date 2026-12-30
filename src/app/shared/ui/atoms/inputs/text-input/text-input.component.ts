@@ -1,10 +1,13 @@
 import { NgClass } from '@angular/common';
 import {
+	afterNextRender,
 	ChangeDetectionStrategy,
+	ChangeDetectorRef,
 	Component,
 	computed,
 	ElementRef,
 	forwardRef,
+	inject,
 	input,
 	model,
 	output,
@@ -16,7 +19,10 @@ import {
 	NG_VALUE_ACCESSOR,
 	ValidationErrors,
 } from '@angular/forms';
+import { API_SYMBOLS } from '@shared/validators/min-symbol.validator';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
+
+export type TextInputAppearance = 'floating' | 'outlined';
 
 @Component({
 	selector:
@@ -33,6 +39,8 @@ import { IconsComponent } from '@ui/atoms/icons/icons.component';
 	templateUrl: './text-input.component.html',
 	styleUrl: './text-input.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	// The id belongs to the inner field: repeated on the host, it takes the label.
+	host: { '[attr.id]': 'null' },
 })
 export class TextInputComponent implements ControlValueAccessor {
 	focus = output<void>();
@@ -45,6 +53,9 @@ export class TextInputComponent implements ControlValueAccessor {
 	placeholder = input<string>('');
 	autocomplete = input<string>('');
 	showLabel = input<boolean>(true);
+	appearance = input<TextInputAppearance>('floating');
+	/** Id of an outside message, such as the alert of the whole form. */
+	describedBy = input<string | null>(null);
 	value = model<string>('');
 	errors = input<ValidationErrors | null | undefined>(null);
 	touched = input<boolean>(false);
@@ -64,12 +75,23 @@ export class TextInputComponent implements ControlValueAccessor {
 	isFocused = false;
 	firstLostFocus = false;
 
-	// For template compatibility with PasswordInputComponent
-	protected get passwordInputType(): string {
-		return '';
+	protected readonly showPassword = signal(false);
+	protected readonly isPassword = computed(() => this.type() === 'password');
+	protected readonly isOutlined = computed(
+		() => this.appearance() === 'outlined',
+	);
+
+	protected togglePasswordVisibility(): void {
+		this.showPassword.update((shown) => !shown);
 	}
-	protected get passwordRightIcon(): string {
-		return '';
+
+	protected describedByIds(hasError: boolean): string | null {
+		const ids = [
+			this.describedBy(),
+			this.isPassword() && this.showRules() ? `${this.id()}-rules` : null,
+			hasError && this.id() ? `${this.id()}-error` : null,
+		].filter(Boolean);
+		return ids.length ? ids.join(' ') : null;
 	}
 
 	inputErrorMessages: {
@@ -81,6 +103,8 @@ export class TextInputComponent implements ControlValueAccessor {
 		maxlength: 'Não pode ser maior que {{requiredLength}} caracteres',
 		minUppercase:
 			'Deve conter pelo menos {{requiredLength}} letra(s) maiúscula(s)',
+		minLowercase:
+			'Deve conter pelo menos {{requiredLength}} letra(s) minúscula(s)',
 		minNumber: 'Deve conter pelo menos {{requiredLength}} número(s)',
 		minSymbol: 'Deve conter pelo menos {{requiredLength}} símbolo(s)',
 	};
@@ -110,6 +134,27 @@ export class TextInputComponent implements ControlValueAccessor {
 		this.isFocused = false;
 		this.firstLostFocus = true;
 		this.blur.emit();
+	}
+
+	constructor() {
+		this.keepWhatWasTypedBeforeHydration();
+	}
+
+	/** Hydration writes the empty initial value over a server-rendered field. */
+	private keepWhatWasTypedBeforeHydration(): void {
+		const field =
+			inject<ElementRef<HTMLElement>>(
+				ElementRef,
+			).nativeElement.querySelector('input');
+		if (!field || field.value === field.defaultValue) return;
+
+		const typed = field.value;
+		const changeDetector = inject(ChangeDetectorRef);
+		afterNextRender(() => {
+			this.value.set(typed);
+			this.onChange(typed);
+			changeDetector.markForCheck();
+		});
 	}
 
 	isDisabled = signal<boolean>(false);
@@ -150,11 +195,12 @@ export class TextInputComponent implements ControlValueAccessor {
 
 	errorMessages(): string[] {
 		const errorsValue = this.errors();
-		if (
-			errorsValue &&
-			this.firstLostFocus &&
-			(this.touched() || this.firstLostFocus)
-		) {
+		// Outlined fields leave the moment to the form: an error that shows up on
+		// blur moves the button being clicked, and the click is lost.
+		const canShow = this.isOutlined()
+			? this.touched()
+			: this.firstLostFocus;
+		if (errorsValue && canShow) {
 			const errorKeys = Object.keys(errorsValue);
 			if (errorKeys.length > 0) {
 				const messages = errorKeys.map((key) => {
@@ -181,7 +227,8 @@ export class TextInputComponent implements ControlValueAccessor {
 
 					return `error ${key}`;
 				});
-				return messages.filter((msg) => msg !== '');
+				const visible = messages.filter((msg) => msg !== '');
+				return this.isOutlined() ? visible.slice(0, 1) : visible;
 			}
 		}
 		return [];
@@ -202,54 +249,22 @@ export class TextInputComponent implements ControlValueAccessor {
 	templateUrl: './text-input.component.html',
 	styleUrl: './text-input.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	// The id belongs to the inner field: repeated on the host, it takes the label.
+	host: { '[attr.id]': 'null' },
 })
 export class PasswordInputComponent extends TextInputComponent {
-	showPassword = false;
-	private _passwordRightIcon = 'eye';
-
 	override passwordRequirements = computed(() => {
 		const val = this.value();
 		return [
 			{ label: 'Mínimo de 8 caracteres', met: val.length >= 8 },
 			{ label: 'Uma letra maiúscula', met: /[A-Z]/.test(val) },
+			{ label: 'Uma letra minúscula', met: /[a-z]/.test(val) },
 			{ label: 'Um número', met: /[0-9]/.test(val) },
-			{
-				label: 'Um símbolo (@, #, !, etc)',
-				met: /[^A-Za-z0-9]/.test(val),
-			},
+			{ label: 'Um símbolo (@, #, !)', met: API_SYMBOLS.test(val) },
 		];
 	});
 
-	override strengthScore = computed(() => {
-		const val = this.value();
-		if (!val) return 0;
-		return this.passwordRequirements().filter((r) => r.met).length;
-	});
-
-	override get passwordRightIcon(): string {
-		return this._passwordRightIcon;
-	}
-
-	override onRightIconClick(event: MouseEvent): void {
-		event.stopPropagation();
-		this.togglePasswordVisibility();
-	}
-
-	togglePasswordVisibility(): void {
-		this.showPassword = !this.showPassword;
-		const inputEl = this.inputRef()?.nativeElement;
-		if (inputEl) {
-			inputEl.type = this.showPassword ? 'text' : 'password';
-			this._passwordRightIcon = this.showPassword ? 'eye' : 'eye-close';
-			inputEl.focus();
-			inputEl.setSelectionRange(
-				inputEl.value.length,
-				inputEl.value.length,
-			);
-		}
-	}
-
-	override get passwordInputType(): string {
-		return this.showPassword ? 'text' : 'password';
-	}
+	override strengthScore = computed(
+		() => this.passwordRequirements().filter((r) => r.met).length,
+	);
 }

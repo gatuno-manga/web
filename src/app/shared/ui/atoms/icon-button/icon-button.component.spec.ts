@@ -62,4 +62,16 @@ describe('IconButtonComponent', () => {
 		expect(button?.getAttribute('aria-controls')).toBe('side-menu');
 		expect(host.hasAttribute('aria-label')).toBeFalse();
 	});
+
+	it('should expose the state of a toggle on the button only', () => {
+		const host: HTMLElement = fixture.nativeElement;
+		const button = host.querySelector('button');
+		expect(button?.hasAttribute('aria-pressed')).toBeFalse();
+
+		componentRef.setInput('aria-pressed', false);
+		fixture.detectChanges();
+
+		expect(button?.getAttribute('aria-pressed')).toBe('false');
+		expect(host.hasAttribute('aria-pressed')).toBeFalse();
+	});
 });

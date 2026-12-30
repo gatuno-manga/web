@@ -59,6 +59,20 @@ describe('BookFilterComponent', () => {
 		expect(component).toBeTruthy();
 	});
 
+	it('names the advanced filters button and tells whether they are open', () => {
+		const element = fixture.nativeElement as HTMLElement;
+		const toggle = element.querySelector<HTMLButtonElement>(
+			'[aria-label="Filtros avançados"]',
+		);
+		expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+
+		toggle?.click();
+		fixture.detectChanges();
+
+		expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+		expect(element.querySelector('#advanced-filters')).not.toBeNull();
+	});
+
 	describe('Sensitive Content Changes', () => {
 		it('should refetch tags and cleanup orphans when sensitive content changes', () => {
 			// Arrange
