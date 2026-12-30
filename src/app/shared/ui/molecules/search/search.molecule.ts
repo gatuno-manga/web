@@ -1,6 +1,8 @@
 import {
 	ChangeDetectionStrategy,
+	ChangeDetectorRef,
 	Component,
+	computed,
 	ElementRef,
 	inject,
 	signal,
@@ -12,7 +14,7 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { BookService } from '@features/books/services/book.service';
 import { BookList } from '@models/book.models';
-import { IconsComponent } from '@ui/atoms/icons/icons.component';
+import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
 import {
 	debounceTime,
 	distinctUntilChanged,
@@ -24,7 +26,7 @@ import {
 @Component({
 	selector: 'app-search',
 	standalone: true,
-	imports: [RouterModule, IconsComponent, ReactiveFormsModule],
+	imports: [RouterModule, IconButtonComponent, ReactiveFormsModule],
 	templateUrl: './search.molecule.html',
 	styleUrl: './search.molecule.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,17 +35,21 @@ export class SearchMoleculeComponent {
 	private bookService = inject(BookService);
 	private router = inject(Router);
 	private route = inject(ActivatedRoute);
+	private cdr = inject(ChangeDetectorRef);
 
 	isSearchExpanded = signal(false);
 	searchControl = new FormControl('', { nonNullable: true });
 	searchResults = signal<BookList[]>([]);
 	isSearching = signal(false);
+	hasOpenResults = computed(
+		() => this.isSearchExpanded() && this.searchResults().length > 0,
+	);
 
 	/** Índice do item de resultado com foco no teclado (-1 = input) */
 	focusedIndex = signal(-1);
 
 	searchInput = viewChild<ElementRef<HTMLInputElement>>('searchInput');
-	searchBtn = viewChild<ElementRef<HTMLButtonElement>>('searchBtn');
+	openButton = viewChild<IconButtonComponent>('openButton');
 	resultItems = viewChildren<ElementRef<HTMLAnchorElement>>('resultItem');
 
 	constructor() {
@@ -71,15 +77,25 @@ export class SearchMoleculeComponent {
 			});
 	}
 
-	toggleSearch() {
-		const wasExpanded = this.isSearchExpanded();
-		this.isSearchExpanded.update((v) => !v);
+	openSearch() {
+		this.isSearchExpanded.set(true);
+		// Síncrono para o foco ocorrer dentro do gesto do usuário: fora dele o
+		// iOS não abre o teclado.
+		this.cdr.detectChanges();
+		this.searchInput()?.nativeElement.focus();
+	}
 
-		if (!wasExpanded) {
-			// Abrindo: foca o input após a animação CSS iniciar
-			setTimeout(() => this.searchInput()?.nativeElement.focus(), 50);
+	closeSearch() {
+		this.clearSearch();
+		this.cdr.detectChanges();
+		this.openButton()?.focus();
+	}
+
+	submitSearch() {
+		if (this.searchControl.value.trim()) {
+			this.navigateToSearch();
 		} else {
-			this.clearSearch();
+			this.searchInput()?.nativeElement.focus();
 		}
 	}
 
@@ -90,26 +106,16 @@ export class SearchMoleculeComponent {
 		this.focusedIndex.set(-1);
 	}
 
-	/**
-	 * Blur do input: só fecha se o foco foi para fora de todo o componente.
-	 * Usar relatedTarget evita fechar ao clicar no botão ícone ou nos resultados.
-	 */
-	onSearchBlur(event: FocusEvent) {
-		const relatedTarget = event.relatedTarget as HTMLElement | null;
+	/** Recolhe a busca só quando o foco sai de todo o componente */
+	onFocusOut(event: FocusEvent) {
+		const container = event.currentTarget as HTMLElement;
+		if (container.contains(event.relatedTarget as Node | null)) return;
 
-		// Se o foco foi para um filho do componente (botão, link de resultado), não fecha
-		const host = (this.searchInput()?.nativeElement.closest('app-search') ??
-			this.searchInput()?.nativeElement.parentElement
-				?.parentElement) as HTMLElement | null;
-
-		if (host && relatedTarget && host.contains(relatedTarget)) {
-			return;
-		}
-
-		this.clearSearch();
+		this.isSearchExpanded.set(false);
+		this.focusedIndex.set(-1);
 	}
 
-	/** Impede o blur do input ao clicar dentro do dropdown */
+	/** Impede o blur do input ao clicar nos botões ou no dropdown */
 	preventBlur(event: MouseEvent) {
 		event.preventDefault();
 	}
@@ -119,7 +125,6 @@ export class SearchMoleculeComponent {
 	 * - ArrowDown: desce nos resultados
 	 * - ArrowUp: sobe nos resultados (volta ao input no topo)
 	 * - Enter: navega para a página de busca (ou para o livro focado)
-	 * - Escape: fecha o search
 	 */
 	onKeydown(event: KeyboardEvent) {
 		const results = this.searchResults();
@@ -159,13 +164,6 @@ export class SearchMoleculeComponent {
 					// Navega para a página de busca preservando filtros ativos
 					this.navigateToSearch();
 				}
-				break;
-			}
-
-			case 'Escape': {
-				event.preventDefault();
-				this.clearSearch();
-				this.searchBtn()?.nativeElement.focus();
 				break;
 			}
 		}

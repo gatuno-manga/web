@@ -2,15 +2,13 @@ import { Location } from '@angular/common';
 import {
 	ChangeDetectionStrategy,
 	Component,
-	computed,
 	inject,
 	input,
 	output,
+	viewChild,
 } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
-import { ThemeService } from '@core/services/theme/theme.service';
-import { UserService } from '@features/user/services/user.service';
 import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { SearchMoleculeComponent } from '@ui/molecules/search/search.molecule';
@@ -33,21 +31,27 @@ import { UserMenuOrganismComponent } from '@ui/organisms/user-menu/user-menu.org
 })
 export class HeaderComponent {
 	private location = inject(Location);
-	private themeService = inject(ThemeService);
 	private userTokenService = inject(UserTokenService);
-	private userService = inject(UserService);
 
 	toggleMenu = output<void>();
 	hideLogo = input<boolean>(false);
+
+	/** Cobre o conteúdo que passa por trás do header ao rolar */
+	solid = input<boolean>(false);
+
+	/** Id do menu lateral aberto pelo botão de menu */
+	menuId = input<string | null>(null);
+
+	private menuButton = viewChild<IconButtonComponent>('menuButton');
 
 	backPage() {
 		this.location.back();
 	}
 
-	isDarkTheme = computed(() =>
-		['dark', 'true-dark'].includes(this.themeService.currentTheme()),
-	);
+	focusMenuButton() {
+		this.menuButton()?.focus();
+	}
+
 	isLoggedIn = this.userTokenService.hasValidAccessTokenSignal;
 	isAdmin = this.userTokenService.isAdminSignal;
-	userProfile = this.userService.profileSignal;
 }
