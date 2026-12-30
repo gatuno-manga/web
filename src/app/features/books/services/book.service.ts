@@ -143,6 +143,9 @@ export class BookService {
 	/**
 	 * Fetches everything the home page needs in one GraphQL operation; the API
 	 * rejects operations with more than 5 root fields.
+	 *
+	 * The home hands the server's shelves to the browser by itself, already
+	 * trimmed, so caching the response too would only repeat them in the HTML.
 	 */
 	getHomeBooksData(request: HomeBooksRequest): Observable<HomeBooksData> {
 		const allowed = this.sensitiveContentService.getContentAllow();
@@ -179,31 +182,35 @@ export class BookService {
 		`;
 
 		return this.http
-			.post<HomeBooksResponse>('graphql', {
-				query,
-				variables: {
-					includeShelves,
-					filterUpdated: {
-						...baseFilter,
-						limit: HOME_SHELF_SIZE,
-						orderBy: 'UPDATED_AT',
+			.post<HomeBooksResponse>(
+				'graphql',
+				{
+					query,
+					variables: {
+						includeShelves,
+						filterUpdated: {
+							...baseFilter,
+							limit: HOME_SHELF_SIZE,
+							orderBy: 'UPDATED_AT',
+						},
+						filterAdded: {
+							...baseFilter,
+							limit: HOME_SHELF_SIZE,
+							orderBy: 'CREATED_AT',
+						},
+						hasContinueReading: continueReadingIds.length > 0,
+						filterContinue: {
+							...baseFilter,
+							limit: Math.max(continueReadingIds.length, 1),
+							ids: continueReadingIds,
+						},
+						hasReadStates: !!readStatesOf,
+						readStatesOf: readStatesOf ?? '',
+						readStatesLimit: READ_STATES_LIMIT,
 					},
-					filterAdded: {
-						...baseFilter,
-						limit: HOME_SHELF_SIZE,
-						orderBy: 'CREATED_AT',
-					},
-					hasContinueReading: continueReadingIds.length > 0,
-					filterContinue: {
-						...baseFilter,
-						limit: Math.max(continueReadingIds.length, 1),
-						ids: continueReadingIds,
-					},
-					hasReadStates: !!readStatesOf,
-					readStatesOf: readStatesOf ?? '',
-					readStatesLimit: READ_STATES_LIMIT,
 				},
-			})
+				{ transferCache: false },
+			)
 			.pipe(
 				map(({ data }) => {
 					if (!data) {

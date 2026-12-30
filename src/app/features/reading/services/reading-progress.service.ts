@@ -1,11 +1,5 @@
 import { isPlatformBrowser } from '@angular/common';
-import {
-	Inject,
-	Injectable,
-	inject,
-	PendingTasks,
-	PLATFORM_ID,
-} from '@angular/core';
+import { Inject, Injectable, PLATFORM_ID } from '@angular/core';
 import { Subject } from 'rxjs';
 import { debounceTime, groupBy, mergeMap } from 'rxjs/operators';
 
@@ -48,7 +42,6 @@ export class ReadingProgressService {
 	private dbPromise: Promise<IDBDatabase> | null = null;
 	private isBrowser: boolean;
 	private currentUserId: string = GUEST_USER_ID;
-	private readonly pendingTasks = inject(PendingTasks);
 
 	private saveSubject = new Subject<{
 		chapterId: string;
@@ -362,18 +355,6 @@ export class ReadingProgressService {
 	 * Usado para sincronizar com o servidor quando o usuário faz login
 	 */
 	async getAllProgress(userId?: string): Promise<ReadingProgress[]> {
-		// O Angular não enxerga o IndexedDB: sem a tarefa, daria a hidratação por
-		// concluída e descartaria as respostas do SSR antes de a home, que espera
-		// esta leitura, poder reaproveitá-las.
-		const finishRead = this.pendingTasks.add();
-		try {
-			return await this.readAllProgress(userId);
-		} finally {
-			finishRead();
-		}
-	}
-
-	private async readAllProgress(userId?: string): Promise<ReadingProgress[]> {
 		if (!this.isBrowser || !this.dbPromise) return [];
 
 		const targetUserId = userId || this.currentUserId;

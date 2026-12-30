@@ -182,6 +182,12 @@ describe('BookService', () => {
 			expect(result()?.shelves).toBeNull();
 		});
 
+		it('stays out of the hydration cache, since the home transfers the shelves itself', () => {
+			const { http } = request({});
+
+			expect(http.request.transferCache).toBeFalse();
+		});
+
 		it('uses the main cover of each book', () => {
 			const { http, result } = request({});
 			const covers = [
