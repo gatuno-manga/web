@@ -42,12 +42,91 @@ describe('SearchMoleculeComponent', () => {
 		expect(component).toBeTruthy();
 	});
 
-	it('should toggle search expansion', () => {
-		expect(component.isSearchExpanded()).toBeFalse();
-		component.toggleSearch();
-		expect(component.isSearchExpanded()).toBeTrue();
-		component.toggleSearch();
-		expect(component.isSearchExpanded()).toBeFalse();
+	describe('no mobile', () => {
+		let host: HTMLElement;
+		let openButton: HTMLButtonElement;
+		let input: HTMLInputElement;
+
+		beforeEach(() => {
+			host = fixture.nativeElement;
+			document.body.appendChild(host);
+			openButton = host.querySelector(
+				'.search-open button',
+			) as HTMLButtonElement;
+			input = host.querySelector('.search-input') as HTMLInputElement;
+			// O Karma roda em viewport de desktop, onde o CSS esconde o botão.
+			(host.querySelector('.search-open') as HTMLElement).style.cssText =
+				'display: block; visibility: visible';
+		});
+
+		it('should open the field and move focus to it', () => {
+			openButton.click();
+			fixture.detectChanges();
+
+			expect(openButton.getAttribute('aria-expanded')).toBe('true');
+			expect(document.activeElement).toBe(input);
+		});
+
+		it('should close with Escape and return focus to the open button', () => {
+			openButton.click();
+			input.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+			);
+			fixture.detectChanges();
+
+			expect(openButton.getAttribute('aria-expanded')).toBe('false');
+			expect(document.activeElement).toBe(openButton);
+		});
+
+		it('should close with the close button', () => {
+			openButton.click();
+			(
+				host.querySelector('.search-close button') as HTMLButtonElement
+			).click();
+
+			expect(component.isSearchExpanded()).toBeFalse();
+		});
+
+		it('should collapse without losing the term when focus leaves', () => {
+			openButton.click();
+			component.searchControl.setValue('lam');
+			input.dispatchEvent(
+				new FocusEvent('focusout', {
+					bubbles: true,
+					relatedTarget: document.body,
+				}),
+			);
+
+			expect(component.isSearchExpanded()).toBeFalse();
+			expect(component.searchControl.value).toBe('lam');
+		});
+
+		it('should stay open while focus moves inside the search', () => {
+			openButton.click();
+			input.dispatchEvent(
+				new FocusEvent('focusout', {
+					bubbles: true,
+					relatedTarget: host.querySelector('.search-submit button'),
+				}),
+			);
+
+			expect(component.isSearchExpanded()).toBeTrue();
+		});
+	});
+
+	it('should search the typed term from the submit button, keeping active filters', () => {
+		component.searchControl.setValue('lam');
+		fixture.nativeElement.querySelector('.search-submit button').click();
+
+		expect(mockRouter.navigate).toHaveBeenCalledWith(['/books'], {
+			queryParams: { type: 'manga', search: 'lam', page: 1 },
+		});
+	});
+
+	it('should not navigate from the submit button without a term', () => {
+		fixture.nativeElement.querySelector('.search-submit button').click();
+
+		expect(mockRouter.navigate).not.toHaveBeenCalled();
 	});
 
 	it('should clear search', () => {

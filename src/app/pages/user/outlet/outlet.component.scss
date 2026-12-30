@@ -2,7 +2,6 @@
 :host {
 	display: flex;
 	flex-direction: column;
-	height: 100%;
 	width: 100%;
 	background-color: var(--app-background-color);
 	overflow: hidden;
@@ -120,6 +119,12 @@ main {
 			display: block;
 			width: 100%;
 		}
+	}
+}
+
+@media (min-width: 1200px) {
+	:host {
+		height: calc(100dvh - var(--header-height));
 	}
 }
 
