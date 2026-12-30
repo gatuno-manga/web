@@ -1,10 +1,17 @@
-import { signal } from '@angular/core';
+import {
+	createComponent,
+	createEnvironmentInjector,
+	EnvironmentInjector,
+	signal,
+} from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute } from '@angular/router';
 import { NetworkStatusService } from '@core/services/realtime/network-status.service';
+import { BOOKS_LAYOUT_COOKIE } from '@core/tokens/books-layout-cookie.token';
 import { BookService } from '@features/books/services/book.service';
 import { SensitiveContentService } from '@features/books/services/sensitive-content.service';
 import { TagsService } from '@features/books/services/tags.service';
+import { BookList } from '@models/book.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of } from 'rxjs';
 import { BooksComponent } from './books.component';
@@ -21,11 +28,13 @@ describe('BooksComponent', () => {
 		]);
 		const sensitiveServiceSpy = jasmine.createSpyObj(
 			'SensitiveContentService',
-			['getContentAllow', 'setContentAllow'],
+			['getContentAllow', 'setContentAllow', 'getSensitiveContent'],
 		);
+		sensitiveServiceSpy.getSensitiveContent.and.returnValue(of([]));
 		(sensitiveServiceSpy as any).allowContentSignal = signal([]);
 
 		const tagsServiceSpy = jasmine.createSpyObj('TagsService', ['getTags']);
+		tagsServiceSpy.getTags.and.returnValue(of([]));
 		(tagsServiceSpy as any).excludedTagsSignal = signal([]);
 
 		const networkStatusSpy = jasmine.createSpyObj('NetworkStatusService', [
@@ -101,5 +110,115 @@ describe('BooksComponent', () => {
 			}),
 			jasmine.any(Array),
 		);
+	});
+
+	describe('with books', () => {
+		const page = (page: number) =>
+			of({
+				data: [1, 2].map((n) => ({
+					id: `p${page}-b${n}`,
+					title: `Livro ${n}`,
+					description: `Sinopse ${n}`,
+				})) as BookList[],
+				page,
+				lastPage: 9,
+			});
+		const element = () => fixture.nativeElement as HTMLElement;
+
+		beforeEach(() => {
+			localStorage.removeItem('@gatuno/books-layout');
+			localStorage.removeItem('@gatuno/book-list-settings');
+			bookService.getBooksGraphQL.and.callFake((filter) =>
+				page(filter.page ?? 1),
+			);
+		});
+
+		afterEach(() => {
+			localStorage.removeItem('@gatuno/books-layout');
+			localStorage.removeItem('@gatuno/book-list-settings');
+			// biome-ignore lint/suspicious/noDocumentCookie: removes what the component wrote
+			document.cookie = 'books-layout=; path=/; max-age=0';
+		});
+
+		it('links to the other pages and marks the current one', () => {
+			fixture.detectChanges();
+
+			const links = [
+				...element().querySelectorAll<HTMLAnchorElement>('nav a'),
+			];
+			expect(links.map((link) => link.textContent)).toEqual([
+				'1',
+				'2',
+				'3',
+				'9',
+			]);
+			expect(links[1].getAttribute('href')).toContain('page=2');
+			expect(links[1].getAttribute('aria-label')).toBe('Página 2');
+			expect(
+				links.map((link) => link.getAttribute('aria-current')),
+			).toEqual(['page', null, null, null]);
+		});
+
+		it('has no page links with a single page or with infinite scroll', () => {
+			localStorage.setItem(
+				'@gatuno/book-list-settings',
+				'{"listMode":"infinite-scroll","limit":20}',
+			);
+			fixture.detectChanges();
+
+			expect(element().querySelector('nav')).toBeNull();
+			expect(element().querySelector('.scroll-anchor')).not.toBeNull();
+		});
+
+		it('switches to the list without asking for the books again', () => {
+			fixture.detectChanges();
+			const requests = bookService.getBooksGraphQL.calls.count();
+
+			element()
+				.querySelector<HTMLButtonElement>('[aria-label="Lista"]')
+				?.click();
+			fixture.detectChanges();
+
+			expect(bookService.getBooksGraphQL.calls.count()).toBe(requests);
+			expect(element().querySelector('.summary')?.textContent).toBe(
+				'Sinopse 1',
+			);
+			expect(localStorage.getItem('@gatuno/books-layout')).toBe('list');
+		});
+
+		it('tells the server which layout was chosen', () => {
+			fixture.detectChanges();
+
+			component.setBookOptions('cover');
+
+			expect(document.cookie).toContain('books-layout=cover');
+		});
+
+		it('renders the layout of the cookie when there is no localStorage', () => {
+			const server = createComponent(BooksComponent, {
+				environmentInjector: createEnvironmentInjector(
+					[{ provide: BOOKS_LAYOUT_COOKIE, useValue: 'list' }],
+					TestBed.inject(EnvironmentInjector),
+				),
+			});
+			server.changeDetectorRef.detectChanges();
+
+			expect(
+				server.location.nativeElement.querySelector('.books.list'),
+			).not.toBeNull();
+		});
+
+		it('keeps the books of the previous pages while scrolling', () => {
+			localStorage.setItem(
+				'@gatuno/book-list-settings',
+				'{"listMode":"infinite-scroll","limit":20}',
+			);
+			fixture.detectChanges();
+
+			component.loadMore();
+			fixture.detectChanges();
+
+			expect(element().querySelectorAll('app-book-card').length).toBe(4);
+		});
 	});
 });

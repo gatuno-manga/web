@@ -1,125 +1,87 @@
-.filter {
-	position: relative;
-	max-width: calc(300px * 5);
-	margin: 40px auto 0;
-	padding: 0 20px;
+@use 'mixins';
+
+:host {
+	display: block;
 }
 
-.controller {
-	position: relative;
-	max-width: calc(300px * 5);
-	min-height: 80px;
+.content {
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 15px;
-	padding: 0 20px;
-	margin: 0 auto;
-	z-index: 5;
+	flex-direction: column;
+	gap: 24px;
+	width: min(1275px, 100% - 48px);
+	margin-inline: auto;
+	padding-block: 24px 48px;
+}
 
-	.mode-switch {
-		display: flex;
-		gap: 0.5rem;
-		flex-shrink: 0;
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.pages {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+}
+
+.page {
+	display: grid;
+	place-items: center;
+	width: 45px;
+	height: 45px;
+	border: 1px solid var(--border-color);
+	border-radius: 10px;
+	background-color: var(--secondary-color);
+	font-family: var(--font-ui);
+	font-size: 14px;
+	font-weight: 600;
+	transition: border-color 0.2s ease-out;
+
+	&:hover {
+		border-color: var(--primary-color);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--primary-color);
+		outline-offset: 2px;
+	}
+
+	&[aria-current] {
+		border-color: var(--primary-color);
+		background-color: var(--primary-color);
+		// Only black passes AA over the primary colour of every theme.
+		color: var(--black);
+	}
+}
+
+@include mixins.mobile {
+	.content {
+		gap: 16px;
+		width: calc(100% - 32px);
+		padding-top: 16px;
 	}
 
 	.pages {
-		display: flex;
-		justify-content: center;
-		flex-wrap: wrap;
-		gap: 6px;
-		flex: 1;
-		margin: 10px 0;
-
-		.placeholder {
-			width: 45px;
-			height: 45px;
-			border-radius: 10px;
-			background-color: var(--secondary-color);
-			opacity: 0.5;
-		}
-
-		.page {
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			width: 45px;
-			height: 45px;
-			border-radius: 10px;
-			border: 1px solid rgba(255, 255, 255, 0.2);
-			background-color: var(--secondary-color);
-			cursor: pointer;
-			transition: all 0.3s ease;
-			font-size: 1rem;
-			color: rgba(255, 255, 255, 0.7);
-
-			&.active,
-			&:hover {
-				background-color: rgba(255, 255, 255, 0.15);
-				border-color: var(--primary-color);
-				color: #fff;
-				font-weight: bold;
-			}
-		}
+		gap: 4px;
 	}
 
-	.view-options {
-		display: flex;
-		flex-shrink: 0;
-	}
-}
-
-@media (max-width: 900px) {
-	.controller {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		grid-template-areas:
-			"mode view"
-			"pages pages";
-		height: auto;
-		padding: 15px 20px;
-
-		.mode-switch {
-			grid-area: mode;
-			justify-content: flex-start;
-		}
-
-		.view-options {
-			grid-area: view;
-			justify-content: flex-end;
-		}
-
-		.pages {
-			grid-area: pages;
-			margin-top: 15px;
-		}
-	}
-}
-
-@media (max-width: 480px) {
-	.controller {
-		.pages {
-			gap: 4px;
-			.page {
-				width: 38px;
-				height: 38px;
-				font-size: 0.9rem;
-			}
-			.placeholder {
-				width: 38px;
-				height: 38px;
-			}
-		}
+	.page {
+		width: 38px;
+		height: 38px;
 	}
 }
 
 .scroll-anchor {
-	width: 100%;
 	height: 120px;
 	display: flex;
 	justify-content: center;
 	align-items: center;
-	margin-top: 2rem;
 }
 
 .infinite-loader {
@@ -127,11 +89,11 @@
 	flex-direction: column;
 	align-items: center;
 	gap: 1rem;
-	color: var(--app-text-color);
-	opacity: 0.8;
+	color: var(--app-text-color-secondary);
 
 	p {
-		font-size: 0.9rem;
+		font-family: var(--font-ui);
+		font-size: 14px;
 		font-weight: 500;
 	}
 }
