@@ -20,6 +20,7 @@ import { IconsComponent } from '../icons/icons.component';
 		'[attr.aria-label]': 'null',
 		'[attr.aria-expanded]': 'null',
 		'[attr.aria-controls]': 'null',
+		'[attr.aria-pressed]': 'null',
 	},
 })
 export class IconButtonComponent {
@@ -52,6 +53,9 @@ export class IconButtonComponent {
 
 	/** Id do elemento que o botão abre, quando houver */
 	ariaControls = input<string | null>(null, { alias: 'aria-controls' });
+
+	/** Estado ligado/desligado, quando o botão é um alternador */
+	ariaPressed = input<boolean | null>(null, { alias: 'aria-pressed' });
 
 	/** Ativa o efeito de onda ao clicar */
 	hasRipple = input<boolean>(true);
