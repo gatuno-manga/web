@@ -25,6 +25,7 @@ import {
 import { provideServiceWorker } from '@angular/service-worker';
 import { HttpClientRequestInterceptor } from '@core/interceptors/http-client-request.interceptor';
 import { httpClientResponseInterceptor } from '@core/interceptors/http-client-response.interceptor';
+import { isTransferable } from '@core/interceptors/transfer-cache';
 import { SelectivePreloadingStrategy } from '@core/routing/selective-preloading.strategy';
 import { reloadOnStaleChunk } from '@core/routing/stale-chunk.handler';
 import { NOTIFICATIONS_ENABLED } from '@core/tokens/notifications-enabled.token';
@@ -42,7 +43,10 @@ export const appConfig: ApplicationConfig = {
 		),
 		provideClientHydration(
 			withEventReplay(),
-			withHttpTransferCacheOptions({ includePostRequests: false }),
+			withHttpTransferCacheOptions({
+				includePostRequests: true,
+				filter: isTransferable,
+			}),
 			withNoIncrementalHydration(),
 		),
 		provideHttpClient(
