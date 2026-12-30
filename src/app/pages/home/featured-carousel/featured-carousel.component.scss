@@ -1,0 +1,60 @@
+@use 'mixins';
+
+:host {
+	display: block;
+}
+
+// The buttons are larger than the dots they show, to be easier to hit.
+.dots {
+	display: flex;
+	height: 8px;
+	align-items: center;
+	margin-left: -4px;
+
+	@include mixins.mobile {
+		grid-column: 1 / -1;
+		justify-self: center;
+		margin-left: 0;
+	}
+}
+
+.dot {
+	width: 16px;
+	height: 28px;
+	padding: 10px 4px;
+	border: none;
+	background: none;
+	cursor: pointer;
+	transition: width 0.2s ease-out;
+
+	&::before {
+		content: '';
+		display: block;
+		height: 8px;
+		border-radius: 4px;
+		background-color: var(--app-text-color-secondary);
+	}
+
+	&--active {
+		width: 32px;
+
+		&::before {
+			background-color: var(--primary-color);
+		}
+	}
+
+	&:focus-visible {
+		outline: none;
+
+		&::before {
+			outline: 2px solid var(--app-text-color);
+			outline-offset: 2px;
+		}
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dot {
+		transition: none;
+	}
+}

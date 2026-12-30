@@ -1,169 +1,331 @@
-import { NgOptimizedImage } from '@angular/common';
+import { isPlatformBrowser } from '@angular/common';
 import {
 	afterNextRender,
 	ChangeDetectionStrategy,
 	Component,
-	DestroyRef,
+	computed,
 	effect,
+	Injector,
 	inject,
+	makeStateKey,
+	PendingTasks,
+	PLATFORM_ID,
 	signal,
+	TransferState,
+	untracked,
 } from '@angular/core';
-import { RouterModule } from '@angular/router';
+import { UserTokenService } from '@core/services/auth/user-token.service';
 import { MetaDataService } from '@core/services/browser/meta-data.service';
-import { BookGridComponent } from '@features/books/components/book-grid/book-grid.component';
-import { ItemBookComponent } from '@features/books/components/item-book/item-book.component';
+import { BookCardComponent } from '@features/books/components/book-card/book-card.component';
 import { BookService } from '@features/books/services/book.service';
 import { SensitiveContentService } from '@features/books/services/sensitive-content.service';
 import { TagsService } from '@features/books/services/tags.service';
-import { ReadingProgressService } from '@features/reading/services/reading-progress.service';
-import { BookList } from '@models/book.models';
+import { ChapterService } from '@features/reading/services/chapter.service';
+import {
+	ReadingProgress,
+	ReadingProgressService,
+} from '@features/reading/services/reading-progress.service';
+import {
+	BookSummary,
+	Chapter,
+	HomeBooksData,
+	HomeShelves,
+} from '@models/book.models';
+import { ChapterIndexPipe } from '@shared/utils/pipes/chapter-index.pipe';
+import { formatRelativeTime } from '@shared/utils/relative-time.utils';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
-import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
 import { BlurhashComponent } from '@ui/molecules/blurhash/blurhash.component';
+import { SectionHeaderComponent } from '@ui/molecules/section-header/section-header.component';
 import { firstValueFrom } from 'rxjs';
+import {
+	latestProgressByBook,
+	toOngoingCard,
+	toReaderHero,
+} from './continue-reading';
+import { FeaturedCarouselComponent } from './featured-carousel/featured-carousel.component';
+import { HistoryHintService } from './history-hint.service';
+import { ReadingHistory, Shelf } from './home.models';
+import { HomeHeroComponent } from './home-hero/home-hero.component';
+
+const FEATURED_COUNT = 5;
+/** The hero plus one full row of "Também em andamento". */
+const CONTINUE_READING_COUNT = 8;
+/** Same time the API caches the book lists for: asking sooner returns the same. */
+const SHELVES_FRESHNESS_MS = 180_000;
+
+interface LoadedShelves {
+	books: HomeShelves;
+	/** Filters the shelves were requested with. */
+	filters: string;
+	loadedAt: number;
+}
+
+const SHELVES_STATE = makeStateKey<LoadedShelves>('home-shelves');
 
 @Component({
 	selector: 'app-home',
-	standalone: true,
 	imports: [
-		BookGridComponent,
 		BlurhashComponent,
-		RouterModule,
-		NgOptimizedImage,
-		ItemBookComponent,
+		BookCardComponent,
 		ButtonComponent,
-		ImageFallbackDirective,
+		FeaturedCarouselComponent,
+		HomeHeroComponent,
+		SectionHeaderComponent,
 	],
+	providers: [ChapterIndexPipe],
 	templateUrl: './home.component.html',
 	styleUrl: './home.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class HomeComponent {
-	private metaService = inject(MetaDataService);
-	private bookService = inject(BookService);
-	private readingProgressService = inject(ReadingProgressService);
-	private sensitiveContentService = inject(SensitiveContentService);
-	private tagsService = inject(TagsService);
-	private destroyRef = inject(DestroyRef);
+	private readonly bookService = inject(BookService);
+	private readonly chapterService = inject(ChapterService);
+	private readonly readingProgressService = inject(ReadingProgressService);
+	private readonly sensitiveContentService = inject(SensitiveContentService);
+	private readonly tagsService = inject(TagsService);
+	private readonly userTokenService = inject(UserTokenService);
+	private readonly chapterIndexPipe = inject(ChapterIndexPipe);
+	private readonly historyHint = inject(HistoryHintService);
+	private readonly transferState = inject(TransferState);
+	private readonly pendingTasks = inject(PendingTasks);
+	private readonly injector = inject(Injector);
+	private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
-	featuredBooks = signal<BookList[]>([]);
-	continueReadingBooks = signal<BookList[]>([]);
-	latestUpdatedBooks = signal<BookList[]>([]);
-	recentlyAddedBooks = signal<BookList[]>([]);
+	private readonly loaded = signal(
+		this.transferState.get(SHELVES_STATE, null),
+	);
+	/** Undefined until the browser finds out whether there is one. */
+	private readonly history = signal<ReadingHistory | null | undefined>(
+		undefined,
+	);
+	/**
+	 * On the first visit with a history there is no hint of it, so the shelf goes
+	 * to the end, once, instead of pushing down the ones already on screen.
+	 */
+	private readonly ongoingLast = signal(false);
+	private readonly failed = signal(false);
+	private lastLoad = 0;
 
-	isLoadingGrid = signal(true);
-	isLoadingFeatured = signal(true);
-	isLoadingRecentlyAdded = signal(true);
-	isLoadingContinueReading = signal(false);
+	protected readonly placeholders = [1, 2, 3, 4, 5, 6, 7];
+	protected readonly slide = signal(0);
 
-	currentFeaturedIndex = signal(0);
-	private carouselInterval?: ReturnType<typeof setInterval>;
+	readonly hero = computed(() => this.history()?.hero ?? null);
+	readonly historyPending = computed(() => this.history() === undefined);
+	readonly featured = computed(
+		() => this.loaded()?.books.latestUpdated.slice(0, FEATURED_COUNT) ?? [],
+	);
+	readonly backdrop = computed<BookSummary | undefined>(
+		() => this.hero()?.book ?? this.featured()[this.slide()],
+	);
+	readonly shelves = computed<Shelf[]>(() => {
+		const books = this.loaded()?.books;
+		const ongoing: Shelf = {
+			title: 'Também em andamento',
+			cards: this.history()?.ongoing ?? [],
+		};
+		const discovery: Shelf[] = [
+			{
+				title: 'Atualizações Recentes',
+				orderBy: 'updatedAt',
+				cards: (books?.latestUpdated ?? []).map((book) => ({
+					book,
+					meta: updateSummary(book),
+				})),
+			},
+			{
+				title: 'Novidades no Gatuno',
+				orderBy: 'createdAt',
+				cards: (books?.recentlyAdded ?? []).map((book) => ({
+					book,
+					meta: chapterCount(book, 'capítulos'),
+				})),
+			},
+		];
+		const shelves = this.ongoingLast()
+			? [...discovery, ongoing]
+			: [ongoing, ...discovery];
+		return shelves.filter((shelf) => shelf.cards.length > 0);
+	});
+	readonly loading = computed(() => !this.loaded() && !this.failed());
+	readonly showError = computed(() => !this.loaded() && this.failed());
+	readonly empty = computed(
+		() => !!this.loaded() && !this.hero() && this.shelves().length === 0,
+	);
+
+	private readonly filters = computed(() =>
+		JSON.stringify([
+			this.userTokenService.userIdSignal(),
+			this.sensitiveContentService.allowContentSignal(),
+			this.tagsService.excludedTagsSignal(),
+		]),
+	);
 
 	constructor() {
-		this.setMetaData();
-
-		// Re-carrega livros quando filtros globais mudam
-		effect(() => {
-			this.sensitiveContentService.allowContentSignal();
-			this.tagsService.excludedTagsSignal();
-
-			this.loadAllData();
-		});
-
-		// Inicia o carousel apenas no browser (SSR safe) com cleanup automático
-		afterNextRender(() => {
-			this.startCarousel();
-			this.destroyRef.onDestroy(() => this.stopCarousel());
-		});
-	}
-
-	setMetaData() {
-		this.metaService.setMetaData({
+		inject(MetaDataService).setMetaData({
 			title: 'Home',
 			description:
 				'Bem-vindo ao Gatuno. Explore os últimos lançamentos e continue sua leitura.',
 		});
+		this.historyHint.apply();
+
+		effect(() => {
+			this.filters();
+			untracked(() => this.load());
+		});
 	}
 
-	/** Busca todos os livros necessários para a home em uma única requisição GraphQL.
-	 * Isso substitui as chamadas individuais, eliminando até 12 requisições separadas.
-	 */
-	async loadAllData() {
-		this.isLoadingFeatured.set(true);
-		this.isLoadingGrid.set(true);
-		this.isLoadingContinueReading.set(true);
-		this.isLoadingRecentlyAdded.set(true);
+	load() {
+		this.pendingTasks.run(() => this.loadHome());
+	}
+
+	private async loadHome() {
+		const load = ++this.lastLoad;
+		const isStale = () => load !== this.lastLoad;
+		if (this.isBrowser && this.historyPending()) {
+			this.ongoingLast.set(
+				!!this.loaded() && !this.historyHint.reservesShelf(),
+			);
+		}
+		const filters = this.filters();
+		this.failed.set(false);
+
+		const progress = await this.readProgress();
+		if (isStale()) return;
+		if (this.isBrowser && progress.length === 0) this.setHistory(null);
+
+		const includeShelves = !this.hasFreshShelves(filters);
+		if (!includeShelves && progress.length === 0) return;
 
 		try {
-			// 1. Obter IDs do histórico de leitura local
-			const progress = await this.readingProgressService.getAllProgress();
-			const bookIds =
-				progress.length === 0
-					? []
-					: [
-							...new Set(
-								[...progress]
-									.sort(
-										(a, b) =>
-											new Date(b.updatedAt).getTime() -
-											new Date(a.updatedAt).getTime(),
-									)
-									.map((p) => p.bookId),
-							),
-						].slice(0, 10);
+			const [data, chapters] = await Promise.all([
+				firstValueFrom(
+					this.bookService.getHomeBooksData({
+						includeShelves,
+						continueReadingIds: progress.map((p) => p.bookId),
+						readStatesOf: this.userTokenService.hasValidAccessToken
+							? progress[0]?.bookId
+							: undefined,
+					}),
+				),
+				this.loadChapters(progress.map((p) => p.chapterId)),
+			]);
+			if (isStale()) return;
 
-			// 2. Fazer uma única chamada GraphQL com tudo
-			const res = await firstValueFrom(
-				this.bookService.getHomeBooksData(bookIds),
+			if (data.shelves) {
+				this.setShelves({
+					books: data.shelves,
+					filters,
+					loadedAt: Date.now(),
+				});
+			}
+			if (progress.length > 0) {
+				this.setHistory(this.buildHistory(data, progress, chapters));
+			}
+		} catch (error) {
+			if (isStale()) return;
+			console.error('Erro ao carregar a home', error);
+			// The browser tries again, so the server leaves the page loading.
+			if (!this.isBrowser) return;
+			this.failed.set(true);
+			if (this.historyPending()) this.history.set(null);
+		}
+	}
+
+	private async readProgress(): Promise<ReadingProgress[]> {
+		if (!this.isBrowser) return [];
+		try {
+			const progress = await this.readingProgressService.getAllProgress(
+				this.userTokenService.userIdSignal() ?? undefined,
 			);
-
-			this.featuredBooks.set(res.latestUpdated.slice(0, 5));
-			this.latestUpdatedBooks.set(res.latestUpdated);
-			this.recentlyAddedBooks.set(res.recentlyAdded);
-			this.continueReadingBooks.set(res.continueReading);
-		} catch (e) {
-			console.error('Error loading all home data', e);
-		} finally {
-			this.isLoadingFeatured.set(false);
-			this.isLoadingGrid.set(false);
-			this.isLoadingContinueReading.set(false);
-			this.isLoadingRecentlyAdded.set(false);
-		}
-	}
-
-	startCarousel() {
-		this.carouselInterval = setInterval(() => {
-			this.nextFeatured();
-		}, 8000);
-	}
-
-	stopCarousel() {
-		if (this.carouselInterval) {
-			clearInterval(this.carouselInterval);
-			this.carouselInterval = undefined;
-		}
-	}
-
-	pauseCarousel() {
-		this.stopCarousel();
-	}
-
-	resumeCarousel() {
-		this.stopCarousel();
-		this.startCarousel();
-	}
-
-	nextFeatured() {
-		if (this.featuredBooks().length > 0) {
-			this.currentFeaturedIndex.update(
-				(idx) => (idx + 1) % this.featuredBooks().length,
+			return latestProgressByBook(progress).slice(
+				0,
+				CONTINUE_READING_COUNT,
 			);
+		} catch (error) {
+			console.error('Erro ao ler o histórico de leitura', error);
+			return [];
 		}
 	}
 
-	setFeatured(index: number) {
-		this.currentFeaturedIndex.set(index);
-		this.stopCarousel();
-		this.startCarousel();
+	private async loadChapters(ids: string[]): Promise<Chapter[]> {
+		if (ids.length === 0) return [];
+		try {
+			return await firstValueFrom(
+				this.chapterService.getChaptersBatch(ids),
+			);
+		} catch (error) {
+			console.error('Erro ao carregar os capítulos em leitura', error);
+			return [];
+		}
 	}
+
+	private buildHistory(
+		data: HomeBooksData,
+		progress: ReadingProgress[],
+		chapters: Chapter[],
+	): ReadingHistory | null {
+		const entries = data.continueReading.flatMap((book) => {
+			const position = progress.find((p) => p.bookId === book.id);
+			if (!position) return [];
+			return {
+				book,
+				progress: position,
+				chapter: chapters.find((c) => c.id === position.chapterId),
+			};
+		});
+		const [current, ...ongoing] = entries;
+		if (!current) return null;
+
+		const formatIndex = (index: number) =>
+			this.chapterIndexPipe.transform(index);
+		const readStates =
+			current.book.id === progress[0].bookId ? data.readStates : [];
+
+		return {
+			hero: toReaderHero(current, readStates, formatIndex),
+			ongoing: ongoing.map((entry) => toOngoingCard(entry, formatIndex)),
+		};
+	}
+
+	private hasFreshShelves(filters: string): boolean {
+		const loaded = this.loaded();
+		return (
+			loaded?.filters === filters &&
+			Date.now() - loaded.loadedAt < SHELVES_FRESHNESS_MS
+		);
+	}
+
+	private setShelves(shelves: LoadedShelves) {
+		this.loaded.set(shelves);
+		this.slide.set(0);
+		if (!this.isBrowser) this.transferState.set(SHELVES_STATE, shelves);
+	}
+
+	private setHistory(history: ReadingHistory | null) {
+		this.history.set(history);
+		// Only after the render, or the carousel would flash before the hero.
+		afterNextRender(
+			() =>
+				this.historyHint.remember(
+					history &&
+						(history.ongoing.length > 0
+							? 'hero-and-shelf'
+							: 'hero'),
+				),
+			{ injector: this.injector },
+		);
+	}
+}
+
+function chapterCount(book: BookSummary, plural: string): string | null {
+	if (book.totalChapters < 1) return null;
+	return book.totalChapters === 1
+		? '1 capítulo'
+		: `${book.totalChapters} ${plural}`;
+}
+
+function updateSummary(book: BookSummary): string {
+	return [chapterCount(book, 'caps.'), formatRelativeTime(book.updatedAt)]
+		.filter(Boolean)
+		.join(' · ');
 }
