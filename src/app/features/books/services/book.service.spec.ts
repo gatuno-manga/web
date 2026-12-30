@@ -347,4 +347,15 @@ describe('BookService', () => {
 			});
 		});
 	});
+
+	it('getBooksGraphQL reports the failure instead of an empty or offline list', () => {
+		const error = jasmine.createSpy('error');
+		service.getBooksGraphQL({ page: 1 }).subscribe({ error });
+
+		TestBed.inject(HttpTestingController)
+			.expectOne('graphql')
+			.flush(null, { status: 500, statusText: 'Server Error' });
+
+		expect(error).toHaveBeenCalledTimes(1);
+	});
 });

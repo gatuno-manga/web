@@ -23,6 +23,44 @@
 	white-space: nowrap;
 }
 
+.list {
+	scroll-margin-top: calc(var(--header-height) + 16px);
+
+	// Only takes focus from code, when the page changes.
+	&:focus {
+		outline: none;
+	}
+}
+
+.message {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	text-align: center;
+
+	h2 {
+		font-size: 20px;
+		font-weight: 500;
+		line-height: 1.4;
+	}
+
+	p {
+		font-family: var(--font-body);
+		font-size: 16px;
+		line-height: 1.6;
+		color: var(--app-text-color-secondary);
+	}
+
+	app-button {
+		height: 48px;
+	}
+}
+
+.list .message {
+	padding-block: 96px;
+}
+
 .pages {
 	display: flex;
 	flex-wrap: wrap;
@@ -78,7 +116,7 @@
 }
 
 .scroll-anchor {
-	height: 120px;
+	min-height: 120px;
 	display: flex;
 	justify-content: center;
 	align-items: center;

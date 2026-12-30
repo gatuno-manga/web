@@ -5,7 +5,13 @@ import {
 	signal,
 } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute } from '@angular/router';
+import {
+	ActivatedRoute,
+	Navigation,
+	NavigationStart,
+	Router,
+} from '@angular/router';
+import { ScrollRestorationService } from '@core/services/browser/scroll-restoration.service';
 import { NetworkStatusService } from '@core/services/realtime/network-status.service';
 import { BOOKS_LAYOUT_COOKIE } from '@core/tokens/books-layout-cookie.token';
 import { BookService } from '@features/books/services/book.service';
@@ -13,7 +19,7 @@ import { SensitiveContentService } from '@features/books/services/sensitive-cont
 import { TagsService } from '@features/books/services/tags.service';
 import { BookList } from '@models/book.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { BooksComponent } from './books.component';
 
 describe('BooksComponent', () => {
@@ -219,6 +225,118 @@ describe('BooksComponent', () => {
 			fixture.detectChanges();
 
 			expect(element().querySelectorAll('app-book-card').length).toBe(4);
+		});
+
+		const failure = () => throwError(() => new Error('API down'));
+		const retryButton = () =>
+			element().querySelector<HTMLButtonElement>('[role="alert"] button');
+		const whenRendered = async () => {
+			fixture.detectChanges();
+			await fixture.whenStable();
+		};
+		const infiniteScroll = () =>
+			localStorage.setItem(
+				'@gatuno/book-list-settings',
+				'{"listMode":"infinite-scroll","limit":20}',
+			);
+
+		it('says that loading failed and tries again', async () => {
+			bookService.getBooksGraphQL.and.callFake(failure);
+			fixture.detectChanges();
+
+			expect(element().querySelector('[role="alert"]')).not.toBeNull();
+			expect(element().textContent).not.toContain(
+				'Nenhum livro disponível',
+			);
+
+			bookService.getBooksGraphQL.and.callFake(() => page(1));
+			retryButton()?.click();
+			await whenRendered();
+
+			expect(element().querySelector('[role="alert"]')).toBeNull();
+			expect(element().querySelectorAll('app-book-card').length).toBe(2);
+		});
+
+		it('keeps the books when a further page fails, and retries that page', async () => {
+			infiniteScroll();
+			fixture.detectChanges();
+			bookService.getBooksGraphQL.and.callFake(failure);
+			component.loadMore();
+			fixture.detectChanges();
+
+			expect(element().querySelectorAll('app-book-card').length).toBe(2);
+			expect(retryButton()).not.toBeNull();
+
+			component.loadMore();
+			bookService.getBooksGraphQL.and.callFake((filter) =>
+				page(filter.page ?? 1),
+			);
+			retryButton()?.click();
+			await whenRendered();
+
+			expect(component.books.map((book) => book.id)).toEqual([
+				'p1-b1',
+				'p1-b2',
+				'p2-b1',
+				'p2-b2',
+			]);
+		});
+
+		describe('changing page', () => {
+			let info: unknown;
+			let navigationTrigger: 'imperative' | 'popstate';
+			let list: HTMLElement;
+			let scrolled: jasmine.Spy;
+
+			const navigate = async (url: string) => {
+				const router = TestBed.inject(Router);
+				spyOn(router, 'currentNavigation').and.returnValue({
+					extras: { info },
+				} as Navigation);
+				(router.events as Subject<unknown>).next(
+					new NavigationStart(2, url, navigationTrigger),
+				);
+				component.loadBooks();
+				await whenRendered();
+			};
+
+			beforeEach(() => {
+				document.body.append(element());
+				fixture.detectChanges();
+				list = element().querySelector('.list') as HTMLElement;
+				scrolled = spyOn(list, 'scrollIntoView');
+				info = undefined;
+				navigationTrigger = 'imperative';
+			});
+
+			it('shows the start of the list and moves the focus to it', async () => {
+				info = 'books-page-change';
+				await navigate('/books?page=2');
+
+				expect(scrolled).toHaveBeenCalled();
+				expect(document.activeElement).toBe(list);
+			});
+
+			it('leaves the focus and the scroll alone when a filter changes', async () => {
+				await navigate('/books?search=a');
+
+				expect(scrolled).not.toHaveBeenCalled();
+				expect(document.activeElement).not.toBe(list);
+			});
+
+			it('returns to where the page was when going back', async () => {
+				const scroll = TestBed.inject(ScrollRestorationService);
+				spyOn(scroll, 'get').and.callFake((key) =>
+					key === 'books-list/books?page=1' ? { scrollY: 700 } : null,
+				);
+				const restore = spyOn(scroll, 'restoreAfterRender');
+
+				navigationTrigger = 'popstate';
+				await navigate('/books?page=1');
+
+				expect(restore).toHaveBeenCalledWith(700);
+				expect(scrolled).not.toHaveBeenCalled();
+			});
 		});
 	});
 });

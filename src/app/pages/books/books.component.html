@@ -20,16 +20,35 @@
 		/>
 	</app-book-filter>
 
-	<app-book-grid
-		[books]="books"
-		[isLoading]="isLoading()"
-		[type]="bookOptions"
-		[emptyHint]="
-			viewMode === 'offline'
-				? 'Os livros que você baixar aparecem aqui.'
-				: 'Tente outra busca ou limpe os filtros.'
+	<section
+		#list
+		class="list"
+		tabindex="-1"
+		[attr.aria-label]="
+			listSettings.listMode === 'infinite-scroll'
+				? 'Livros'
+				: 'Livros, página ' + currentPage
 		"
-	/>
+	>
+		@if (hasError() && books.length === 0) {
+			<div class="message" role="alert">
+				<h2>Não foi possível carregar os livros</h2>
+				<p>Verifique sua conexão e tente novamente.</p>
+				<app-button rounded="small" (click)="retry()">Tentar novamente</app-button>
+			</div>
+		} @else {
+			<app-book-grid
+				[books]="books"
+				[isLoading]="isLoading()"
+				[type]="bookOptions"
+				[emptyHint]="
+					viewMode === 'offline'
+						? 'Os livros que você baixar aparecem aqui.'
+						: 'Tente outra busca ou limpe os filtros.'
+				"
+			/>
+		}
+	</section>
 
 	@if (listSettings.listMode === "infinite-scroll") {
 		<div #scrollAnchor class="scroll-anchor">
@@ -42,6 +61,11 @@
 					</div>
 					<p>Carregando mais…</p>
 				</div>
+			} @else if (hasError() && books.length > 0) {
+				<div class="message" role="alert">
+					<p>Não foi possível carregar mais livros.</p>
+					<app-button rounded="small" (click)="retry()">Tentar novamente</app-button>
+				</div>
 			}
 		</div>
 	} @else if (pagesToShow.length > 1) {
@@ -52,6 +76,7 @@
 					[routerLink]="[]"
 					[queryParams]="{ page }"
 					queryParamsHandling="merge"
+					[info]="pageChange"
 					[attr.aria-label]="'Página ' + page"
 					[attr.aria-current]="page === currentPage ? 'page' : null"
 				>{{ page }}</a>
