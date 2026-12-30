@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { DownloadService } from '@features/books/services/download.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
+import { ContextMenuService } from '@ui/organisms/context-menu/context-menu.service';
 import { BookCardComponent, BookCardData } from './book-card.component';
 
 describe('BookCardComponent', () => {
@@ -82,5 +84,23 @@ describe('BookCardComponent', () => {
 		expect(
 			element.querySelector<HTMLElement>('.progress span')?.style.width,
 		).toBe('25%');
+	});
+
+	it('opens the menu of its book on right click', async () => {
+		const element = render();
+		spyOn(
+			TestBed.inject(DownloadService),
+			'isBookDownloaded',
+		).and.resolveTo(false);
+		const click = new MouseEvent('contextmenu', {
+			bubbles: true,
+			cancelable: true,
+		});
+
+		element.querySelector('a')?.dispatchEvent(click);
+		await Promise.resolve();
+
+		expect(click.defaultPrevented).toBeTrue();
+		expect(TestBed.inject(ContextMenuService).state().visible).toBeTrue();
 	});
 });

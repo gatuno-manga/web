@@ -3,9 +3,11 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
+	inject,
 	input,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { BookMenuService } from '@features/books/services/book-menu.service';
 import { BookSummary } from '@models/book.models';
 import { FlagPipe } from '@shared/utils/pipes/flag.pipe';
 import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
@@ -30,9 +32,15 @@ const regionNames = new Intl.DisplayNames(['pt-BR'], { type: 'region' });
 	templateUrl: './book-card.component.html',
 	styleUrl: './book-card.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
-	host: { '[style.--cover-color]': 'book().dominantColor || null' },
+	providers: [BookMenuService],
+	host: {
+		'[style.--cover-color]': 'book().dominantColor || null',
+		'(contextmenu)': 'bookMenu.open($event, book())',
+	},
 })
 export class BookCardComponent {
+	protected bookMenu = inject(BookMenuService);
+
 	book = input.required<BookCardData>();
 	/** Secondary line under the title. */
 	meta = input<string | null>();
