@@ -31,20 +31,23 @@ describe('ProfileVisibilityService', () => {
 		books: ['b1'],
 	});
 
-	it('reads every page and leaves out what belongs to other people', () => {
+	it('reads every page and leaves out what is shared or belongs to other people', () => {
 		let items: VisibilityItem[] = [];
 		service.getItems('collections', 'me').subscribe((all) => (items = all));
 
 		http.expectOne((req) => !req.params.has('cursor')).flush({
 			data: [
 				collection('a', 'me', 'PUBLIC'),
-				collection('b', 'other', 'SHARED'),
+				collection('b', 'other', 'PUBLIC'),
 			],
 			hasNextPage: true,
 			nextCursor: 'next',
 		});
 		http.expectOne((req) => req.params.get('cursor') === 'next').flush({
-			data: [collection('c', 'me', 'SHARED')],
+			data: [
+				collection('c', 'me', 'PRIVATE'),
+				collection('d', 'me', 'SHARED'),
+			],
 			hasNextPage: false,
 		});
 

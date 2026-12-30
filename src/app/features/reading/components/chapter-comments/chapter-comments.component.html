@@ -43,7 +43,7 @@
 	@if (loadError(); as message) {
 		<div class="state" role="alert">
 			<p>{{ message }}</p>
-			<app-button variant="outline" tone="neutral" rounded="small" (click)="reload()">
+			<app-button variant="outline" tone="neutral" appearance="atom" (click)="reload()">
 				Tentar novamente
 			</app-button>
 		</div>
@@ -168,7 +168,7 @@
 				<app-button
 					variant="outline"
 					tone="neutral"
-					rounded="small"
+					appearance="atom"
 					[disabled]="commentsLoading() || page.metadata.page <= 1"
 					(click)="goToPage(page.metadata.page - 1)"
 				>
@@ -178,7 +178,7 @@
 				<app-button
 					variant="outline"
 					tone="neutral"
-					rounded="small"
+					appearance="atom"
 					[disabled]="commentsLoading() || page.metadata.page >= page.metadata.lastPage"
 					(click)="goToPage(page.metadata.page + 1)"
 				>

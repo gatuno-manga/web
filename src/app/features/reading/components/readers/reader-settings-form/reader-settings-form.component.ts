@@ -69,8 +69,6 @@ export class ReaderSettingsFormComponent {
 	/** `panel` beside the chapter, `page` in the user settings. */
 	layout = input<'panel' | 'page'>('page');
 	showResetButton = input(true);
-	/** Sem efeito: a lista única já é o único formato. */
-	flatMode = input(false);
 
 	settings = toSignal(this.settingsService.settings$, {
 		initialValue: this.settingsService.getSettings(),

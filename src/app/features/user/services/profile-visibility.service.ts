@@ -81,8 +81,13 @@ export class ProfileVisibilityService {
 			),
 			map((collections) =>
 				collections
-					// Only the owner may change who sees a collection.
-					.filter((collection) => collection.ownerId === userId)
+					// Only the owner may change who sees a collection. The API only
+					// takes public or not, so a shared one would come back private.
+					.filter(
+						(collection) =>
+							collection.ownerId === userId &&
+							collection.visibility !== 'SHARED',
+					)
 					.map((collection) => ({
 						id: collection.id,
 						title: collection.title,

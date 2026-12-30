@@ -33,14 +33,14 @@
 				<app-button
 					variant="outline"
 					tone="neutral"
-					rounded="small"
+					appearance="atom"
 					[disabled]="pending()"
 					(click)="cancelled.emit()"
 				>
 					Cancelar
 				</app-button>
 			}
-			<app-button rounded="small" [disabled]="pending()" (click)="submitted.emit()">
+			<app-button appearance="atom" [disabled]="pending()" (click)="submitted.emit()">
 				{{ pending() ? 'Enviando…' : submitLabel() }}
 			</app-button>
 		</div>

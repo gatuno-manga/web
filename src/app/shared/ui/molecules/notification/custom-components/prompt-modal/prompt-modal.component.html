@@ -46,12 +46,12 @@
 		<app-button
 			variant="outline"
 			tone="neutral"
-			rounded="small"
+			appearance="atom"
 			(click)="cancel()"
 		>
 			Cancelar
 		</app-button>
-		<app-button rounded="small" [disabled]="pending()" (click)="confirm()">
+		<app-button appearance="atom" [disabled]="pending()" (click)="confirm()">
 			{{ pending() ? pendingLabel() : confirmLabel() }}
 		</app-button>
 	</div>
