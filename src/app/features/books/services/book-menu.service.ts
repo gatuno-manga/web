@@ -2,6 +2,7 @@ import { Location } from '@angular/common';
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
+import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { ChapterService } from '@features/reading/services/chapter.service';
@@ -22,6 +23,7 @@ type MenuBook = Pick<BookList, 'id' | 'title' | 'description'>;
 export class BookMenuService {
 	private contextMenuService = inject(ContextMenuService);
 	private downloadService = inject(DownloadService);
+	private ongoingWork = inject(OngoingWorkService);
 	private modalService = inject(ModalNotificationService);
 	private notificationService = inject(NotificationService);
 	private bookService = inject(BookService);
@@ -103,7 +105,10 @@ export class BookMenuService {
 				{
 					label: 'Baixar',
 					type: 'danger',
-					callback: () => this.confirmDownloadBook(book),
+					callback: () =>
+						this.ongoingWork.track(() =>
+							this.confirmDownloadBook(book),
+						),
 				},
 			],
 			'info',

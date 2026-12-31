@@ -1,10 +1,11 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { UserTokenService } from '@core/services/auth/user-token.service';
+import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { ContextMenuService } from '@ui/organisms/context-menu/context-menu.service';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { BookService } from './book.service';
 import { BookMenuService } from './book-menu.service';
 import { DownloadService } from './download.service';
@@ -24,7 +25,10 @@ describe('BookMenuService', () => {
 		]);
 		downloads.isBookDownloaded.and.resolveTo(false);
 		downloads.deleteBook.and.resolveTo();
-		books = jasmine.createSpyObj('BookService', ['fixAllCovers']);
+		books = jasmine.createSpyObj('BookService', [
+			'fixAllCovers',
+			'getAllChapters',
+		]);
 		modal = jasmine.createSpyObj('ModalNotificationService', [
 			'show',
 			'close',
@@ -76,6 +80,21 @@ describe('BookMenuService', () => {
 		confirm('Corrigir');
 
 		expect(books.fixAllCovers).toHaveBeenCalledOnceWith('b1');
+	});
+
+	it('holds site updates while a whole book is being saved', async () => {
+		const chapters = new Subject<any[]>();
+		books.getAllChapters.and.returnValue(chapters);
+		const ongoingWork = TestBed.inject(OngoingWorkService);
+
+		await choose('Baixar Livro');
+		expect(ongoingWork.isWorking()).toBeFalse();
+		const download = confirm('Baixar');
+		expect(ongoingWork.isWorking()).toBeTrue();
+
+		chapters.next([]);
+		await download;
+		expect(ongoingWork.isWorking()).toBeFalse();
 	});
 
 	it('offers to delete only a downloaded book, after a confirmation', async () => {

@@ -3,11 +3,13 @@ import {
 	effect,
 	Inject,
 	Injectable,
+	inject,
 	OnDestroy,
 	PLATFORM_ID,
 } from '@angular/core';
 import { toObservable as signalToObservable } from '@angular/core/rxjs-interop';
 import { UserTokenService } from '@core/services/auth/user-token.service';
+import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import {
 	RemoteReadingProgress,
 	SaveProgressDto,
@@ -35,6 +37,7 @@ import { ReadingProgressSyncService } from './reading-progress-sync.service';
 	providedIn: 'root',
 })
 export class UnifiedReadingProgressService implements OnDestroy {
+	private ongoingWork = inject(OngoingWorkService);
 	private destroy$ = new Subject<void>();
 	private isBrowser: boolean;
 
@@ -61,7 +64,7 @@ export class UnifiedReadingProgressService implements OnDestroy {
 				if (currentUserId !== previousUserId) {
 					previousUserId = currentUserId;
 					if (currentUserId) {
-						this.onUserLogin();
+						this.ongoingWork.track(() => this.onUserLogin());
 					} else {
 						this.onUserLogout();
 					}

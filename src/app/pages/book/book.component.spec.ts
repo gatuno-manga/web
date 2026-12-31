@@ -1,8 +1,12 @@
 import { PLATFORM_ID } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MetaDataService } from '@core/services/browser/meta-data.service';
+import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
+import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { ENVIRONMENT } from '@core/tokens/environment.token';
+import { BookService } from '@features/books/services/book.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
+import { Subject } from 'rxjs';
 import { BookComponent } from './book.component';
 
 describe('BookComponent', () => {
@@ -42,6 +46,30 @@ describe('BookComponent', () => {
 		expect(callArgs.description).toBe('Uma jornada felina');
 		expect(callArgs.url).toContain('/books/book-123');
 		expect(callArgs.url).not.toContain('example.com');
+	});
+
+	it('should hold site updates while saving the book, since the reader is told to keep browsing', async () => {
+		const chapters = new Subject<any[]>();
+		spyOn(TestBed.inject(BookService), 'getAllChapters').and.returnValue(
+			chapters,
+		);
+		const showModal = spyOn(
+			TestBed.inject(ModalNotificationService),
+			'show',
+		);
+		const ongoingWork = TestBed.inject(OngoingWorkService);
+		component.book.set({ id: 'book-123', title: 'Aventura' } as any);
+
+		await component.saveOffline();
+		const saved = showModal.calls
+			.mostRecent()
+			.args[2]?.find((button) => button.label === 'Salvar')
+			?.callback?.();
+		expect(ongoingWork.isWorking()).toBeTrue();
+
+		chapters.next([]);
+		await saved;
+		expect(ongoingWork.isWorking()).toBeFalse();
 	});
 });
 
