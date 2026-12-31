@@ -108,14 +108,14 @@ describe('UnifiedReadingProgressService react to userIdSignal', () => {
 
 		// Trocar userIdSignal de null para um id
 		userIdSignal.set('user-123');
-		TestBed.flushEffects();
+		TestBed.tick();
 
 		expect(readingService.onUserLogin).toHaveBeenCalledTimes(1);
 		expect(readingService.onUserLogout).not.toHaveBeenCalled();
 
 		// Voltar userIdSignal para null
 		userIdSignal.set(null);
-		TestBed.flushEffects();
+		TestBed.tick();
 
 		expect(readingService.onUserLogout).toHaveBeenCalledTimes(1);
 	});
@@ -130,7 +130,7 @@ describe('UnifiedReadingProgressService react to userIdSignal', () => {
 		);
 
 		userIdSignal.set('user-123');
-		TestBed.flushEffects();
+		TestBed.tick();
 		expect(ongoingWork.isWorking()).toBe(true);
 
 		finishSync();
