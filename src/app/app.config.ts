@@ -1,8 +1,4 @@
-import {
-	provideHttpClient,
-	withFetch,
-	withInterceptors,
-} from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import {
 	ApplicationConfig,
 	ErrorHandler,
@@ -63,7 +59,6 @@ export const appConfig: ApplicationConfig = {
 			withNoIncrementalHydration(),
 		),
 		provideHttpClient(
-			withFetch(),
 			withInterceptors([
 				// Por fora dos demais, para contar também o reenvio após um 401.
 				writeTrackingInterceptor,
