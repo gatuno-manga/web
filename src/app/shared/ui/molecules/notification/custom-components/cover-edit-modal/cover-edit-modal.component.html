@@ -1,60 +1,60 @@
 <div
-	class="cover-edit-modal-content"
+	class="dialog"
 	role="dialog"
+	aria-modal="true"
 	aria-labelledby="cover-edit-title"
+	(keydown.escape)="onCancel()"
 >
-	<div class="settings-header">
-		<h2 id="cover-edit-title">Editar Capa</h2>
-	</div>
+	<header>
+		<h2 id="cover-edit-title">Editar capa</h2>
+	</header>
 
-	<div class="settings-body">
-		<div class="cover-preview" (click)="triggerFileInput(fileInput)">
+	<div class="body">
+		<div class="cover">
+			<app-icons name="image" size="32" />
 			@if (hasImage()) {
-				<div class="placeholder-icon" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 0;">
-					<app-icons name="image" />
-				</div>
-				<img
-					[src]="previewUrl()"
-					alt="{{ cover().title }}"
-					appImageFallback
-					style="position: relative; z-index: 1;"
-				/>
-				<div class="upload-overlay" style="z-index: 2;">
-					<app-icons name="upload" />
-					<span>Trocar imagem</span>
-				</div>
-			} @else {
-				<div class="placeholder-icon">
-					<app-icons name="image" />
-					<span>Clique para adicionar imagem</span>
-				</div>
+				<img [src]="previewUrl()" [alt]="cover().title" appImageFallback />
 			}
+		</div>
+		<div class="fields">
+			<app-input
+				type="text"
+				id="cover-title"
+				appearance="outlined"
+				label="Nome da capa"
+				[ngModel]="editedTitle()"
+				(ngModelChange)="editedTitle.set($event)"
+				(keydown.enter)="onSave()"
+			/>
+			<app-button
+				variant="outline"
+				tone="neutral"
+				appearance="atom"
+				(click)="triggerFileInput(fileInput)"
+			>{{ hasImage() ? 'Trocar imagem' : 'Escolher imagem' }}</app-button>
 			<input
 				#fileInput
 				type="file"
 				accept="image/*"
 				(change)="onFileSelected($event)"
 				hidden
-				aria-label="Selecionar imagem de capa"
-			/>
-		</div>
-
-		<div class="setting-item column">
-			<app-input
-				type="text"
-				id="coverTitle"
-				[ngModel]="editedTitle()"
-				(ngModelChange)="editedTitle.set($event)"
-				placeholder="Título da Capa"
-				leftIcon="edit"
+				aria-label="Imagem da capa"
 			/>
 		</div>
 	</div>
 
-	<div class="settings-footer">
-		<app-button variant="outline" (click)="onCancel()">
-			Cancelar
-		</app-button>
-		<app-button variant="primary" (click)="onSave()"> Salvar </app-button>
+	<div class="actions">
+		<app-button
+			variant="outline"
+			tone="neutral"
+			appearance="atom"
+			[disabled]="isSaving()"
+			(click)="onCancel()"
+		>Cancelar</app-button>
+		<app-button
+			appearance="atom"
+			[disabled]="isSaving()"
+			(click)="onSave()"
+		>{{ isSaving() ? 'Salvando…' : 'Salvar' }}</app-button>
 	</div>
 </div>

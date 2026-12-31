@@ -113,8 +113,22 @@ describe('BookDownloadModalComponent', () => {
 		expect(closeSpy).toHaveBeenCalledWith(null);
 	});
 
-	it('should return correct chapter label', () => {
-		expect(component.getChapterLabel(mockChapters[0])).toBe('Capítulo 1');
-		expect(component.getChapterLabel(mockChapters[2])).toBe('Capítulo 3');
+	it('lists the newest chapter first, with the number the book page shows', () => {
+		fixture.componentRef.setInput('chapters', [
+			{ id: 'a', title: 'O corte limpo', index: 119 },
+			{ id: 'b', index: 120.5 },
+		]);
+		fixture.detectChanges();
+
+		const rows = Array.from(
+			(fixture.nativeElement as HTMLElement).querySelectorAll(
+				'.chapter',
+			),
+			(row) => row.textContent?.trim(),
+		);
+		expect(rows).toEqual([
+			'Capítulo 120,5',
+			'Capítulo 119 · O corte limpo',
+		]);
 	});
 });

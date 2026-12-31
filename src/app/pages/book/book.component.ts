@@ -8,6 +8,7 @@ import {
 	OnInit,
 	PLATFORM_ID,
 	signal,
+	Type,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
@@ -38,6 +39,7 @@ import {
 	Chapterlist,
 	ScrapingStatus,
 } from '@models/book.models';
+import { ModalButton, ModalNotification } from '@models/notification.models';
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
 import { TooltipDirective } from '@shared/ui/atoms/tooltip/tooltip.directive';
 import { ChapterIndexPipe } from '@shared/utils/pipes/chapter-index.pipe';
@@ -434,61 +436,88 @@ export class BookComponent implements OnInit, OnDestroy {
 		const book = this.book();
 		if (!book) return;
 
+		this.openDialog(
+			BookEditModalComponent,
+			{
+				book,
+				close: async (result: BookEditSaveEvent | null) => {
+					if (result && !(await this.saveBook(result))) return;
+					this.modalService.close();
+				},
+			},
+			'large',
+		);
+	}
+
+	private async saveBook({ id, data }: BookEditSaveEvent): Promise<boolean> {
+		try {
+			await firstValueFrom(this.bookService.updateBook(id, data));
+		} catch (error) {
+			console.error('Error updating book:', error);
+			this.notificationService.error('Erro ao atualizar livro.');
+			return false;
+		}
+		this.notificationService.success('Livro atualizado com sucesso!');
+		this.refreshBook();
+		return true;
+	}
+
+	/** The dialogs of this page have their own button to cancel. */
+	private openDialog(
+		component: Type<unknown>,
+		componentData: Record<string, unknown>,
+		size?: ModalNotification['size'],
+	) {
 		this.notificationService.notify({
 			message: '',
 			level: 'custom',
 			severity: NotificationSeverity.CRITICAL,
-			component: BookEditModalComponent,
-			componentData: {
-				book: book,
-				close: (result: BookEditSaveEvent | null) => {
-					this.modalService.close();
-					if (result) {
-						this.onBookEditSave(result);
-					}
-				},
-			},
+			component,
+			componentData,
 			useBackdrop: true,
-			backdropOpacity: 0.5,
-			size: 'extra-large',
+			closeButton: false,
+			size,
 		});
 	}
 
-	onBookEditSave(event: BookEditSaveEvent) {
-		this.bookService.updateBook(event.id, event.data).subscribe({
-			next: () => {
-				this.notificationService.success(
-					'Livro atualizado com sucesso!',
-				);
-				this.refreshBook();
-			},
-			error: (err) => {
-				console.error('Error updating book:', err);
-				this.notificationService.error('Erro ao atualizar livro.');
-			},
-		});
+	private confirm(
+		title: string,
+		description: string,
+		action: ModalButton,
+	) {
+		this.modalService.show(title, description, [
+			{ label: 'Cancelar', type: 'secondary' },
+			action,
+		]);
+	}
+
+	private warnNoChapters() {
+		this.modalService.show(
+			'Nenhum capítulo ainda',
+			'Este livro ainda não tem capítulos para ler ou baixar.',
+			[{ label: 'Entendi', type: 'primary' }],
+		);
+	}
+
+	private warnChaptersFailed() {
+		this.modalService.show(
+			'Não deu para buscar os capítulos',
+			'Confira a conexão e tente de novo.',
+			[{ label: 'Entendi', type: 'primary' }],
+		);
 	}
 
 	fixBook() {
 		const b = this.book();
 		if (b) {
-			this.modalService.show(
-				'Consertar Livro',
-				`Você tem certeza que deseja consertar o livro "${b.title}"?`,
-				[
-					{
-						label: 'Cancelar',
-						type: 'primary',
-					},
-					{
-						label: 'Consertar',
-						type: 'danger',
-						callback: () => {
-							this.confirmFixBook();
-						},
-					},
-				],
-				'warning',
+			this.confirm(
+				'Consertar o livro?',
+				`O sistema refaz o que falhou em “${b.title}”.`,
+				{
+					label: 'Consertar',
+					type: 'primary',
+					callback: () => this.confirmFixBook(),
+				},
 			);
 		}
 	}
@@ -507,23 +536,14 @@ export class BookComponent implements OnInit, OnDestroy {
 	resetBook() {
 		const b = this.book();
 		if (b) {
-			this.modalService.show(
-				'Redefinir Livro',
-				`Você tem certeza que deseja redefinir o livro "${b.title}"? Esta ação não pode ser desfeita.`,
-				[
-					{
-						label: 'Cancelar',
-						type: 'primary',
-					},
-					{
-						label: 'Redefinir',
-						type: 'danger',
-						callback: () => {
-							this.confirmResetBook();
-						},
-					},
-				],
-				'warning',
+			this.confirm(
+				'Redefinir o livro?',
+				`Apaga todos os capítulos de “${b.title}”. Não dá para desfazer.`,
+				{
+					label: 'Redefinir',
+					type: 'danger',
+					callback: () => this.confirmResetBook(),
+				},
 			);
 		}
 	}
@@ -542,23 +562,14 @@ export class BookComponent implements OnInit, OnDestroy {
 	forceCheckUpdates() {
 		const b = this.book();
 		if (b) {
-			this.modalService.show(
-				'Forçar Atualização',
-				`Deseja forçar a verificação de atualizações para o livro "${b.title}"? Isso buscará novos capítulos na fonte original.`,
-				[
-					{
-						label: 'Cancelar',
-						type: 'primary',
-					},
-					{
-						label: 'Atualizar',
-						type: 'danger',
-						callback: () => {
-							this.confirmForceCheckUpdates();
-						},
-					},
-				],
-				'info',
+			this.confirm(
+				'Buscar capítulos agora?',
+				`Procura capítulos novos de “${b.title}” na fonte.`,
+				{
+					label: 'Buscar',
+					type: 'primary',
+					callback: () => this.confirmForceCheckUpdates(),
+				},
 			);
 		}
 	}
@@ -589,24 +600,18 @@ export class BookComponent implements OnInit, OnDestroy {
 		const b = this.book();
 		if (b) {
 			const newState = !b.autoUpdate;
-			const action = newState ? 'ativar' : 'desativar';
-			this.modalService.show(
-				`${newState ? 'Ativar' : 'Desativar'} Atualizações Automáticas`,
-				`Deseja ${action} as atualizações automáticas para o livro "${b.title}"? ${newState ? 'O sistema verificará novos capítulos periodicamente.' : 'O livro não será mais verificado automaticamente.'}`,
-				[
-					{
-						label: 'Cancelar',
-						type: 'primary',
-					},
-					{
-						label: newState ? 'Ativar' : 'Desativar',
-						type: newState ? 'primary' : 'danger',
-						callback: () => {
-							this.confirmToggleAutoUpdate(newState);
-						},
-					},
-				],
-				'info',
+			this.confirm(
+				newState
+					? 'Ligar a busca automática?'
+					: 'Desligar a busca automática?',
+				newState
+					? `Capítulos novos de “${b.title}” entram sozinhos.`
+					: `Capítulos novos de “${b.title}” só entram se alguém buscar.`,
+				{
+					label: newState ? 'Ligar' : 'Desligar',
+					type: 'primary',
+					callback: () => this.confirmToggleAutoUpdate(newState),
+				},
 			);
 		}
 	}
@@ -722,12 +727,7 @@ export class BookComponent implements OnInit, OnDestroy {
 				return;
 			}
 
-			this.modalService.show(
-				'Aviso',
-				'Este livro ainda não possui capítulos disponíveis.',
-				[{ label: 'Ok', type: 'primary' }],
-				'info',
-			);
+			this.warnNoChapters();
 		}
 	}
 
@@ -841,26 +841,22 @@ export class BookComponent implements OnInit, OnDestroy {
 		const b = this.book();
 		if (!b) return;
 
-		this.modalService.show(
-			'Salvar no App',
-			`Deseja salvar todos os capítulos do livro "${b.title}" para leitura offline no app? Isso pode demorar dependendo do número de capítulos.`,
-			[
-				{
-					label: 'Cancelar',
-					type: 'secondary',
+		const count = b.totalChapters ? `${b.totalChapters} ` : '';
+		const chapters =
+			b.totalChapters === 1 ? 'o capítulo' : `os ${count}capítulos`;
+		this.confirm(
+			'Salvar para ler sem internet?',
+			`Baixa ${chapters} de “${b.title}” neste aparelho. Pode demorar.`,
+			{
+				label: 'Salvar',
+				type: 'primary',
+				callback: async () => {
+					this.modalService.close();
+					await this.ongoingWork.track(() =>
+						this.startOfflineSaveProcess(),
+					);
 				},
-				{
-					label: 'Salvar',
-					type: 'primary',
-					callback: async () => {
-						this.modalService.close();
-						await this.ongoingWork.track(() =>
-							this.startOfflineSaveProcess(),
-						);
-					},
-				},
-			],
-			'info',
+			},
 		);
 	}
 
@@ -875,12 +871,7 @@ export class BookComponent implements OnInit, OnDestroy {
 			);
 
 			if (chapters.length === 0) {
-				this.modalService.show(
-					'Sem capítulos',
-					'Este livro não possui capítulos para salvar.',
-					[{ label: 'Ok', type: 'primary' }],
-					'info',
-				);
+				this.warnNoChapters();
 				return;
 			}
 
@@ -897,43 +888,13 @@ export class BookComponent implements OnInit, OnDestroy {
 			await this.downloadChaptersInBackground(chapters, delay);
 		} catch (error) {
 			console.error('Erro ao buscar capítulos:', error);
-			this.modalService.show(
-				'Erro',
-				'Não foi possível buscar os capítulos do livro.',
-				[{ label: 'Ok', type: 'primary' }],
-				'error',
-			);
+			this.warnChaptersFailed();
 		}
 	}
 
 	async downloadFiles() {
 		this.closeOptionsDropdown();
 
-		const b = this.book();
-		if (!b) return;
-
-		this.modalService.show(
-			'Baixar Arquivos',
-			`Deseja baixar os capítulos do livro "${b.title}" em formato ZIP (Imagens ou PDF)?`,
-			[
-				{
-					label: 'Cancelar',
-					type: 'secondary',
-				},
-				{
-					label: 'Continuar',
-					type: 'primary',
-					callback: async () => {
-						this.modalService.close();
-						await this.startDownloadProcess();
-					},
-				},
-			],
-			'info',
-		);
-	}
-
-	private async startDownloadProcess() {
 		const b = this.book();
 		if (!b) return;
 
@@ -944,12 +905,7 @@ export class BookComponent implements OnInit, OnDestroy {
 			);
 
 			if (chapters.length === 0) {
-				this.modalService.show(
-					'Sem capítulos',
-					'Este livro não possui capítulos para baixar.',
-					[{ label: 'Ok', type: 'primary' }],
-					'info',
-				);
+				this.warnNoChapters();
 				return;
 			}
 
@@ -957,12 +913,7 @@ export class BookComponent implements OnInit, OnDestroy {
 			this.openDownloadFilesModal(chapters);
 		} catch (error) {
 			console.error('Erro ao buscar capítulos:', error);
-			this.modalService.show(
-				'Erro',
-				'Não foi possível buscar os capítulos do livro.',
-				[{ label: 'Ok', type: 'primary' }],
-				'error',
-			);
+			this.warnChaptersFailed();
 		}
 	}
 
@@ -970,31 +921,23 @@ export class BookComponent implements OnInit, OnDestroy {
 		const b = this.book();
 		if (!b) return;
 
-		this.notificationService.notify({
-			message: '',
-			level: 'custom',
-			severity: NotificationSeverity.CRITICAL,
-			component: BookDownloadModalComponent,
-			componentData: {
-				chapters: chapters.map((ch) => ({
-					id: ch.id,
-					title: ch.title,
-					index: ch.index,
-				})),
-				bookTitle: b.title,
-				close: (result: BookDownloadResult | null) => {
-					this.modalService.close();
-					if (result) {
-						this.processBookDownload(
-							result.format,
-							result.chapterIds,
-							chapters.length,
-						);
-					}
-				},
+		this.openDialog(BookDownloadModalComponent, {
+			chapters: chapters.map((ch) => ({
+				id: ch.id,
+				title: ch.title,
+				index: ch.index,
+			})),
+			bookTitle: b.title,
+			close: (result: BookDownloadResult | null) => {
+				this.modalService.close();
+				if (result) {
+					this.processBookDownload(
+						result.format,
+						result.chapterIds,
+						chapters.length,
+					);
+				}
 			},
-			useBackdrop: true,
-			backdropOpacity: 0.5,
 		});
 	}
 
@@ -1031,29 +974,22 @@ export class BookComponent implements OnInit, OnDestroy {
 		const b = this.book();
 		if (!b) return;
 
-		this.modalService.show(
-			'Excluir Download',
-			`Deseja excluir o livro "${b.title}" dos downloads? Os capítulos baixados serão removidos do seu dispositivo.`,
-			[
-				{
-					label: 'Cancelar',
-					type: 'primary',
+		this.confirm(
+			'Excluir o download?',
+			`Os capítulos de “${b.title}” saem deste aparelho.`,
+			{
+				label: 'Excluir',
+				type: 'danger',
+				callback: async () => {
+					await this.downloadService.deleteBook(b.id);
+					this.isBookDownloaded.set(false);
+					this.modalService.close();
+					this.notificationService.success(
+						'O livro foi removido dos downloads.',
+						'Download excluído',
+					);
 				},
-				{
-					label: 'Excluir',
-					type: 'danger',
-					callback: async () => {
-						await this.downloadService.deleteBook(b.id);
-						this.isBookDownloaded.set(false);
-						this.modalService.close();
-						this.notificationService.success(
-							'O livro foi removido dos downloads.',
-							'Download excluído',
-						);
-					},
-				},
-			],
-			'warning',
+			},
 		);
 	}
 

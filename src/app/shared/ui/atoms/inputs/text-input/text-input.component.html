@@ -27,6 +27,7 @@
         [placeholder]="(isOutlined() || !showLabel() || isFocused || value()) ? placeholder() : ''"
         [autocomplete]="autocomplete()"
         [disabled]="isDisabled()"
+        [attr.aria-label]="ariaLabel()"
         [attr.aria-invalid]="messages.length ? 'true' : null"
         [attr.aria-describedby]="describedByIds(messages.length > 0)"
         (input)="onInput($event)"

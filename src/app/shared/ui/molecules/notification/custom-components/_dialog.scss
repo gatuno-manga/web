@@ -1,0 +1,158 @@
+// What the dialogs of the book page have in common. The panel around them, its
+// backdrop and its motion belong to overlay-notification.
+@mixin dialog {
+	--text-input-background: var(--app-background-color);
+	--text-area-background: var(--app-background-color);
+	--select-background: var(--app-background-color);
+	--field-secondary-color: var(--app-text-color-muted);
+
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+	max-height: min(90vh, var(--visible-height, 90vh) - 16px);
+	padding: 24px;
+	overflow-y: auto;
+	border-radius: 15px;
+	background-color: var(--secondary-color);
+	color: var(--app-text-color);
+
+	app-select {
+		--select-padding: 0 14px;
+		--select-font: 16px;
+		--select-font-family: var(--font-body);
+		--select-radius: 8px;
+	}
+}
+
+@mixin header {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+
+	h2 {
+		font-family: var(--font-display);
+		font-size: 20px;
+		font-weight: 500;
+		line-height: 1.4;
+	}
+
+	p {
+		@include label;
+		color: var(--app-text-color-secondary);
+		overflow-wrap: anywhere;
+	}
+}
+
+// The part that scrolls when the dialog does not fit, so the actions stay in
+// sight. The bleed keeps the focus outlines from being cut.
+@mixin body {
+	flex: 0 1 auto;
+	min-height: 0;
+	margin: -4px;
+	padding: 4px;
+	overflow-y: auto;
+}
+
+@mixin actions {
+	display: flex;
+	flex-shrink: 0;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 12px;
+
+	app-button {
+		height: 48px;
+	}
+}
+
+@mixin label {
+	font-family: var(--font-ui);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.3;
+}
+
+@mixin note {
+	font-family: var(--font-ui);
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.3;
+	color: var(--app-text-color-secondary);
+}
+
+@mixin error {
+	padding-left: 10px;
+	border-left: 2px solid var(--danger-color);
+	font-family: var(--font-ui);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.4;
+}
+
+@mixin focus-ring($offset: 2px) {
+	&:focus-visible {
+		outline: 2px solid var(--primary-color);
+		outline-offset: $offset;
+	}
+}
+
+// Hover and selection of the rows and cards inside a dialog.
+@mixin feedback {
+	transition: var(--motion-feedback) var(--motion-ease);
+	transition-property: background-color, border-color, color, opacity;
+}
+
+// A checkbox that is a whole row, 48px high, and not just its box.
+@mixin checkbox-row {
+	display: grid;
+	padding-inline: 15px;
+	border-radius: 8px;
+	accent-color: var(--primary-color);
+
+	@include feedback;
+
+	&:hover {
+		background-color: var(--hover-color);
+	}
+}
+
+@mixin checkbox-label {
+	flex: 1;
+	padding: 11px 0 11px 4px;
+	font-family: var(--font-body);
+	font-size: 16px;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+}
+
+@mixin spinner {
+	animation: dialog-spin 1s linear infinite;
+
+	@media (prefers-reduced-motion: reduce) {
+		animation: none;
+	}
+
+	@keyframes dialog-spin {
+		to {
+			rotate: 360deg;
+		}
+	}
+}
+
+// The field and the button that put one more item in a list.
+@mixin add-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding-top: 20px;
+
+	app-input {
+		flex: 1;
+		min-width: 0;
+	}
+
+	app-button {
+		height: 48px;
+	}
+}

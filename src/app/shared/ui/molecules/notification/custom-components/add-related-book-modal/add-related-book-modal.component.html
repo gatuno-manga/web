@@ -1,85 +1,97 @@
-<div class="add-related-book-modal">
+<form
+	class="dialog"
+	role="dialog"
+	aria-modal="true"
+	aria-labelledby="add-related-title"
+	[formGroup]="form"
+	(ngSubmit)="submit()"
+	(keydown.escape)="onClose()"
+>
 	<header>
-		<h2>Adicionar Livro Relacionado</h2>
-		<p class="subtitle">Vincule outro livro a este para criar sequências ou franquias.</p>
+		<h2 id="add-related-title">Adicionar livro relacionado</h2>
 	</header>
 
-	<form [formGroup]="form" (ngSubmit)="submit()">
-		<div class="form-group search-section">
-			<label>Buscar Livro</label>
+	<div class="body">
+		<div class="search">
 			@if (selectedBook(); as book) {
-				<div class="selected-book-preview">
-					<div class="book-card-mini">
-						<img
-							[src]="book.cover"
-							alt="Capa de {{ book.title }}"
-						/>
-						<span class="title">{{ book.title }}</span>
-					</div>
-					<app-button variant="text" (click)="clearSelection()" padding="none">
-						<app-icons name="close" size="18" />
-					</app-button>
+				<span class="label">Livro</span>
+				<div class="book selected" animate.enter="found">
+					<span class="cover">
+						<img [src]="thumbnail(book)" alt="" appImageFallback />
+					</span>
+					<span class="title">{{ book.title }}</span>
+					<app-icon-button
+						class="clear"
+						name="close"
+						size="18px"
+						shape="square"
+						aria-label="Escolher outro livro"
+						(click)="clearSelection()"
+					/>
 				</div>
 			} @else {
-				<div class="search-input-wrapper">
-					<app-input
-						type="text"
-						placeholder="Digite o título do livro..."
-						[ngModel]="''"
-						[ngModelOptions]="{standalone: true}"
-						(ngModelChange)="onSearchChange($event)"
-						leftIcon="search"
-					/>
-					@if (isSearching()) {
-						<app-icons name="loader" class="spin loader-icon" size="18" />
+				<app-input
+					type="text"
+					id="related-search"
+					appearance="outlined"
+					label="Livro"
+					placeholder="Buscar pelo título"
+					leftIcon="search"
+					autocomplete="off"
+					[ngModel]="query()"
+					[ngModelOptions]="{ standalone: true }"
+					(ngModelChange)="onSearchChange($event)"
+					(keydown.enter)="$event.preventDefault()"
+				/>
+				<div class="results" aria-live="polite" [attr.aria-busy]="isSearching()">
+					@for (book of searchResults(); track book.id) {
+						<button
+							type="button"
+							class="book"
+							animate.enter="found"
+							(click)="selectBook(book)"
+						>
+							<span class="cover">
+								<img [src]="thumbnail(book)" alt="" appImageFallback />
+							</span>
+							<span class="title">{{ book.title }}</span>
+						</button>
+					}
+					@if (isSearching() && searchResults().length === 0) {
+						<p class="note">Buscando…</p>
+					} @else if (notFound()) {
+						<p class="note">Nenhum livro encontrado.</p>
 					}
 				</div>
-				@if (searchResults().length > 0) {
-					<div class="search-results">
-						@for (book of searchResults(); track book.id) {
-							<button type="button" class="result-item" (click)="selectBook(book)">
-								<img
-									[src]="book.cover"
-									alt="Capa de {{ book.title }}"
-								/>
-								<span>{{ book.title }}</span>
-							</button>
-						}
-					</div>
-				}
 			}
 		</div>
 
-		<div class="options-group">
+		<div class="field">
+			<span class="label" aria-hidden="true">Tipo de relação</span>
 			<app-select
-				id="relationType"
 				formControlName="relationType"
+				aria-label="Tipo de relação"
 				[options]="relationTypes"
-				label="Tipo de Relação"
-				class="relation-select"
-				dropdownPosition="top"
 			/>
-			<div class="checkbox-wrapper">
-				<app-checkbox formControlName="isBidirectional">
-					Relacionamento Bidirecional
-				</app-checkbox>
-			</div>
 		</div>
 
-		<footer>
-			<app-button variant="outline" (click)="onClose()" [disabled]="isSubmitting()">Cancelar</app-button>
-			<app-button
-				type="submit"
-				variant="primary"
-				[disabled]="form.invalid || isSubmitting()"
-			>
-				@if (isSubmitting()) {
-					<app-icons name="loader" class="spin" />
-					Adicionando...
-				} @else {
-					Adicionar
-				}
-			</app-button>
-		</footer>
-	</form>
-</div>
+		<app-checkbox formControlName="isBidirectional">
+			<span class="checkbox-label">Mostrar a relação nos dois livros</span>
+		</app-checkbox>
+	</div>
+
+	<div class="actions">
+		<app-button
+			variant="outline"
+			tone="neutral"
+			appearance="atom"
+			[disabled]="isSubmitting()"
+			(click)="onClose()"
+		>Cancelar</app-button>
+		<app-button
+			type="submit"
+			appearance="atom"
+			[disabled]="form.invalid || isSubmitting()"
+		>{{ isSubmitting() ? 'Adicionando…' : 'Adicionar' }}</app-button>
+	</div>
+</form>
