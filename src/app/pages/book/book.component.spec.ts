@@ -1,6 +1,11 @@
 import { PLATFORM_ID, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, ParamMap } from '@angular/router';
+import {
+	ActivatedRoute,
+	convertToParamMap,
+	ParamMap,
+	Router,
+} from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { MetaDataService } from '@core/services/browser/meta-data.service';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
@@ -276,5 +281,37 @@ describe('BookComponent setMetaData publicURL resolution', () => {
 				url: '/books/book-123',
 			}),
 		);
+	});
+});
+
+describe('BookComponent on the server', () => {
+	const openOnServer = async (
+		response: ReturnType<BookService['getBook']>,
+	) => {
+		await TestBed.configureTestingModule({
+			imports: [BookComponent, SharedTestingModule],
+			providers: [
+				{ provide: PLATFORM_ID, useValue: 'server' },
+				{
+					provide: ActivatedRoute,
+					useValue: { paramMap: of(convertToParamMap({ id: 'b1' })) },
+				},
+			],
+		}).compileComponents();
+		spyOn(TestBed.inject(BookService), 'getBook').and.returnValue(response);
+		const navigate = spyOn(TestBed.inject(Router), 'navigate');
+
+		const fixture = TestBed.createComponent(BookComponent);
+		fixture.detectChanges();
+		return { book: fixture.componentInstance.book, navigate };
+	};
+
+	it('should leave a restricted book to the browser, which tells the reader why it is not shown', async () => {
+		const { book, navigate } = await openOnServer(
+			of({ id: 'b1', sensitiveContent: [{ name: 'gore' }] } as any),
+		);
+
+		expect(book()).toBeUndefined();
+		expect(navigate).not.toHaveBeenCalled();
 	});
 });

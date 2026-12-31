@@ -189,6 +189,8 @@ export class BookComponent implements OnInit, OnDestroy {
 						book.sensitiveContent,
 					)
 				) {
+					// A redirect from the server would lose the notification below.
+					if (!isPlatformBrowser(this.platformId)) return;
 					this.notificationService.error(
 						'Conteúdo restrito',
 						'Este livro contém conteúdo que você restringiu em suas configurações.',

@@ -4,7 +4,7 @@ const ALLOWED_HOST_PATTERN =
 const REQUEST_HOST_PATTERN = /^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)*(:[0-9]{1,5})?$/;
 
 /**
- * Parses a comma-separated list of allowed hosts for Angular SSR `CommonEngine`.
+ * Parses a comma-separated list of allowed hosts for Angular SSR.
  *
  * Trims whitespace around entries, drops empty values, and rejects wildcards
  * (`*`, `*.`, `*.tld`), schemes, userinfo, paths, ports, or malformed
