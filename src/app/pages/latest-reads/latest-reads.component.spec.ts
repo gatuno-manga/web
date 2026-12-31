@@ -180,8 +180,8 @@ describe('LatestReadsComponent', () => {
 			},
 		});
 		progressService.getAllProgress.and.resolveTo([
-			read('b1', 'c1', 0),
-			read('b2', 'c2', 0),
+			read('b1', 'c1', 1),
+			read('b2', 'c2', 2),
 		]);
 		await render();
 

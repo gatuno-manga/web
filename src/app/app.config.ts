@@ -3,7 +3,6 @@ import {
 	FetchBackend,
 	HttpBackend,
 	provideHttpClient,
-	withFetch,
 	withInterceptors,
 } from '@angular/common/http';
 import {
@@ -74,7 +73,6 @@ export const appConfig: ApplicationConfig = {
 			withNoIncrementalHydration(),
 		),
 		provideHttpClient(
-			withFetch(),
 			withInterceptors([
 				// Por fora dos demais, para contar também o reenvio após um 401.
 				writeTrackingInterceptor,
