@@ -13,6 +13,7 @@ import { RouterModule } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { MetaDataService } from '@core/services/browser/meta-data.service';
 import { MqttService } from '@core/services/realtime/mqtt.service';
+import { ThemeService } from '@core/services/theme/theme.service';
 import { BookService } from '@features/books/services/book.service';
 import { DashboardService } from '@features/dashboard/services/dashboard.service';
 import { UserService } from '@features/user/services/user.service';
@@ -47,6 +48,7 @@ export class HomeComponent implements OnInit {
 	private readonly metaService = inject(MetaDataService);
 	private readonly wsService = inject(MqttService);
 	private readonly userTokenService = inject(UserTokenService);
+	private readonly themeService = inject(ThemeService);
 	private readonly platformId = inject(PLATFORM_ID);
 	protected readonly userService = inject(UserService);
 
@@ -88,9 +90,31 @@ export class HomeComponent implements OnInit {
 	});
 
 	// Charts Options as computed signals
-	private readonly textColor = '#aaa';
+	private readonly chartColors = computed(() => {
+		this.themeService.currentTheme();
+		this.themeService.customColors();
+		// O canvas não resolve var(): lê os valores já aplicados ao <html>.
+		const styles = getComputedStyle(document.documentElement);
+		const read = (token: string) => styles.getPropertyValue(token).trim();
+		return {
+			text: read('--app-text-color'),
+			background: read('--app-background-color'),
+			primary: read('--primary-color'),
+			border: read('--border-color'),
+		};
+	});
+
+	private readonly tooltipColors = computed(() => {
+		const { background, border, text } = this.chartColors();
+		return {
+			backgroundColor: background,
+			borderColor: border,
+			textStyle: { color: text },
+		};
+	});
 
 	scrapingStatusChartOption = computed<EChartsOption>(() => {
+		const colors = this.chartColors();
 		const data = this.overview().status.books.map((item) => ({
 			value: item.count,
 			name: item.status,
@@ -99,9 +123,9 @@ export class HomeComponent implements OnInit {
 			title: {
 				text: 'Status de Scraping (Livros)',
 				left: 'center',
-				textStyle: { color: this.textColor },
+				textStyle: { color: colors.text },
 			},
-			tooltip: { trigger: 'item' },
+			tooltip: { trigger: 'item', ...this.tooltipColors() },
 			series: [
 				{
 					name: 'Status',
@@ -110,7 +134,7 @@ export class HomeComponent implements OnInit {
 					avoidLabelOverlap: false,
 					itemStyle: {
 						borderRadius: 10,
-						borderColor: '#fff',
+						borderColor: colors.background,
 						borderWidth: 2,
 					},
 					label: { show: false, position: 'center' },
@@ -119,6 +143,7 @@ export class HomeComponent implements OnInit {
 							show: true,
 							fontSize: '20',
 							fontWeight: 'bold',
+							color: colors.text,
 						},
 					},
 					labelLine: { show: false },
@@ -129,6 +154,7 @@ export class HomeComponent implements OnInit {
 	});
 
 	chapterStatusChartOption = computed<EChartsOption>(() => {
+		const colors = this.chartColors();
 		const data = this.overview().status.chapters.map((item) => ({
 			value: item.count,
 			name: item.status,
@@ -137,9 +163,9 @@ export class HomeComponent implements OnInit {
 			title: {
 				text: 'Status de Scraping (Capítulos)',
 				left: 'center',
-				textStyle: { color: this.textColor },
+				textStyle: { color: colors.text },
 			},
-			tooltip: { trigger: 'item' },
+			tooltip: { trigger: 'item', ...this.tooltipColors() },
 			series: [
 				{
 					name: 'Status',
@@ -148,7 +174,7 @@ export class HomeComponent implements OnInit {
 					avoidLabelOverlap: false,
 					itemStyle: {
 						borderRadius: 10,
-						borderColor: '#fff',
+						borderColor: colors.background,
 						borderWidth: 2,
 					},
 					label: { show: false, position: 'center' },
@@ -157,6 +183,7 @@ export class HomeComponent implements OnInit {
 							show: true,
 							fontSize: '20',
 							fontWeight: 'bold',
+							color: colors.text,
 						},
 					},
 					labelLine: { show: false },
@@ -167,6 +194,7 @@ export class HomeComponent implements OnInit {
 	});
 
 	sensitiveContentChartOption = computed<EChartsOption>(() => {
+		const colors = this.chartColors();
 		const overview = this.overview();
 		const names = overview.sensitiveContent.map((item) => item.name);
 		const counts = overview.sensitiveContent.map((item) => item.count);
@@ -175,32 +203,43 @@ export class HomeComponent implements OnInit {
 			title: {
 				text: 'Distribuição de Conteúdo Sensível',
 				left: 'center',
-				textStyle: { color: this.textColor },
+				textStyle: { color: colors.text },
 			},
-			tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+			tooltip: {
+				trigger: 'axis',
+				axisPointer: { type: 'shadow' },
+				...this.tooltipColors(),
+			},
 			grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
 			xAxis: [
 				{
 					type: 'category',
 					data: names,
 					axisTick: { alignWithLabel: true },
-					axisLabel: { color: this.textColor, rotate: 45 },
+					axisLabel: { color: colors.text, rotate: 45 },
 				},
 			],
-			yAxis: [{ type: 'value', axisLabel: { color: this.textColor } }],
+			yAxis: [
+				{
+					type: 'value',
+					axisLabel: { color: colors.text },
+					splitLine: { lineStyle: { color: colors.border } },
+				},
+			],
 			series: [
 				{
 					name: 'Livros',
 					type: 'bar',
 					barWidth: '60%',
 					data: counts,
-					itemStyle: { color: '#d48265' },
+					itemStyle: { color: colors.primary },
 				},
 			],
 		};
 	});
 
 	tagsChartOption = computed<EChartsOption>(() => {
+		const colors = this.chartColors();
 		const overview = this.overview();
 		const names = overview.tags
 			? overview.tags.map((item) => item.name)
@@ -213,26 +252,36 @@ export class HomeComponent implements OnInit {
 			title: {
 				text: 'Top 10 Tags',
 				left: 'center',
-				textStyle: { color: this.textColor },
+				textStyle: { color: colors.text },
 			},
-			tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+			tooltip: {
+				trigger: 'axis',
+				axisPointer: { type: 'shadow' },
+				...this.tooltipColors(),
+			},
 			grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
 			xAxis: [
 				{
 					type: 'category',
 					data: names,
 					axisTick: { alignWithLabel: true },
-					axisLabel: { color: this.textColor, rotate: 45 },
+					axisLabel: { color: colors.text, rotate: 45 },
 				},
 			],
-			yAxis: [{ type: 'value', axisLabel: { color: this.textColor } }],
+			yAxis: [
+				{
+					type: 'value',
+					axisLabel: { color: colors.text },
+					splitLine: { lineStyle: { color: colors.border } },
+				},
+			],
 			series: [
 				{
 					name: 'Livros',
 					type: 'bar',
 					barWidth: '60%',
 					data: counts,
-					itemStyle: { color: '#5470c6' },
+					itemStyle: { color: colors.primary },
 				},
 			],
 		};
