@@ -1,12 +1,17 @@
-import { provideHttpClient } from '@angular/common/http';
+import { HttpClient, provideHttpClient } from '@angular/common/http';
 import {
 	HttpTestingController,
 	provideHttpClientTesting,
 } from '@angular/common/http/testing';
+import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { BookBasic, Chapter } from '@models/book.models';
-import { DownloadProgress, OfflineChapter } from '@models/offline.models';
+import {
+	DownloadProgress,
+	OfflineBook,
+	OfflineChapter,
+} from '@models/offline.models';
 import { firstValueFrom } from 'rxjs';
 import { DownloadService } from './download.service';
 
@@ -108,6 +113,102 @@ describe('DownloadService', () => {
 			await service.isBookDownloaded('spec-book-1');
 
 			expect(readsAll).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('isBookDownloaded cache', () => {
+		const open: DownloadService[] = [];
+		const otherTab = () => {
+			const tab = TestBed.runInInjectionContext(
+				() =>
+					new DownloadService(
+						TestBed.inject(HttpClient),
+						TestBed.inject(PLATFORM_ID),
+					),
+			);
+			open.push(tab);
+			return tab;
+		};
+		const textChapter = {
+			id: 'spec-ch-cache',
+			contentType: 'text',
+			content: 'Era uma vez',
+		} as Chapter;
+		const book = { id: 'spec-book-cache' } as BookBasic;
+		const save = async (tab = service) => {
+			spyOn(tab, 'getBook').and.resolveTo({} as OfflineBook);
+			await tab.downloadChapter(book, textChapter);
+		};
+
+		beforeEach(() => open.push(service));
+
+		afterEach(async () => {
+			const db = await (service as any).dbPromise;
+			await db.delete('chapters', textChapter.id);
+			for (const tab of open.splice(0)) {
+				(await (tab as any).dbPromise).close();
+			}
+		});
+
+		it('should read the database once for a whole grid', async () => {
+			await (service as any).dbPromise;
+			const reads = spyOn(
+				IDBDatabase.prototype,
+				'transaction',
+			).and.callThrough();
+
+			await Promise.all(
+				Array.from({ length: 50 }, (_, index) =>
+					service.isBookDownloaded(`spec-book-${index}`),
+				),
+			);
+
+			expect(reads).toHaveBeenCalledTimes(1);
+		});
+
+		it('should notice a download and the deletion of the chapter or the book', async () => {
+			expect(await service.isBookDownloaded(book.id)).toBeFalse();
+			await save();
+			expect(await service.isBookDownloaded(book.id)).toBeTrue();
+
+			await service.deleteChapter(textChapter.id);
+			expect(await service.isBookDownloaded(book.id)).toBeFalse();
+
+			await service.downloadChapter(book, textChapter);
+			expect(await service.isBookDownloaded(book.id)).toBeTrue();
+			await service.deleteBook(book.id);
+			expect(await service.isBookDownloaded(book.id)).toBeFalse();
+		});
+
+		it('should notice what another tab downloads and deletes', async () => {
+			const tab = otherTab();
+			const seen = async (expected: boolean) => {
+				for (let attempt = 0; attempt < 50; attempt++) {
+					if ((await service.isBookDownloaded(book.id)) === expected)
+						return true;
+					await new Promise((resolve) => setTimeout(resolve, 10));
+				}
+				return false;
+			};
+			expect(await service.isBookDownloaded(book.id)).toBeFalse();
+
+			await save(tab);
+			expect(await seen(true)).toBeTrue();
+
+			await tab.deleteBook(book.id);
+			expect(await seen(false)).toBeTrue();
+		});
+
+		it('should read again after a failed read', async () => {
+			await (service as any).dbPromise;
+			const reads = spyOn(
+				IDBDatabase.prototype,
+				'transaction',
+			).and.throwError('leitura falhou');
+			await expectAsync(service.isBookDownloaded(book.id)).toBeRejected();
+
+			reads.and.callThrough();
+			expect(await service.isBookDownloaded(book.id)).toBeFalse();
 		});
 	});
 

@@ -1,6 +1,12 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
-import { Inject, Injectable, inject, PLATFORM_ID } from '@angular/core';
+import {
+	DestroyRef,
+	Inject,
+	Injectable,
+	inject,
+	PLATFORM_ID,
+} from '@angular/core';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { environment } from '@environments/environment';
 import { Book, BookBasic, Chapter, ContentType } from '@models/book.models';
@@ -57,6 +63,10 @@ function savedPagesByPosition(
 export class DownloadService {
 	private ongoingWork = inject(OngoingWorkService);
 	private dbPromise?: Promise<IDBPDatabase<GatunoOfflineDB>>;
+	/** Ids of the books with a saved chapter; undefined until read again. */
+	private downloadedBooks?: Promise<Set<string>>;
+	/** Tells the other tabs that the saved chapters changed. */
+	private chaptersChanged?: BroadcastChannel;
 	private progressSubject = new BehaviorSubject<
 		Map<string, DownloadProgress>
 	>(new Map());
@@ -76,7 +86,20 @@ export class DownloadService {
 					chapterStore.createIndex('by-book', 'bookId');
 				},
 			});
+			if (typeof BroadcastChannel !== 'undefined') {
+				const channel = new BroadcastChannel('gatuno-offline-chapters');
+				channel.onmessage = () => {
+					this.downloadedBooks = undefined;
+				};
+				this.chaptersChanged = channel;
+				inject(DestroyRef).onDestroy(() => channel.close());
+			}
 		}
+	}
+
+	private forgetDownloadedBooks() {
+		this.downloadedBooks = undefined;
+		this.chaptersChanged?.postMessage(null);
 	}
 
 	private updateProgress(chapterId: string, progress: DownloadProgress) {
@@ -166,6 +189,7 @@ export class DownloadService {
 		if (!this.dbPromise) return;
 		const db = await this.dbPromise;
 		await db.delete('chapters', chapterId);
+		this.forgetDownloadedBooks();
 	}
 
 	async deleteBook(bookId: string): Promise<void> {
@@ -178,6 +202,8 @@ export class DownloadService {
 			for (const chapter of chapters) {
 				await db.delete('chapters', chapter.id);
 			}
+
+			this.forgetDownloadedBooks();
 
 			// Deletar o livro
 			await db.delete('books', bookId);
@@ -199,8 +225,36 @@ export class DownloadService {
 
 	async isBookDownloaded(bookId: string): Promise<boolean> {
 		if (!this.dbPromise) return false;
-		const db = await this.dbPromise;
-		return (await db.countFromIndex('chapters', 'by-book', bookId)) > 0;
+		// Without the channel, the changes of other tabs would go unnoticed.
+		if (!this.chaptersChanged) this.downloadedBooks = undefined;
+
+		this.downloadedBooks ??= this.readDownloadedBooks(this.dbPromise);
+		const reading = this.downloadedBooks;
+		try {
+			return (await reading).has(bookId);
+		} catch (error) {
+			if (this.downloadedBooks === reading) {
+				this.downloadedBooks = undefined;
+			}
+			throw error;
+		}
+	}
+
+	private async readDownloadedBooks(
+		dbPromise: Promise<IDBPDatabase<GatunoOfflineDB>>,
+	): Promise<Set<string>> {
+		const db = await dbPromise;
+		const bookIds = new Set<string>();
+		// Only the keys: the chapters carry blobs that can weigh hundreds of MB.
+		let cursor = await db
+			.transaction('chapters')
+			.store.index('by-book')
+			.openKeyCursor(null, 'nextunique');
+		while (cursor) {
+			bookIds.add(cursor.key);
+			cursor = await cursor.continue();
+		}
+		return bookIds;
 	}
 
 	/**
@@ -252,6 +306,7 @@ export class DownloadService {
 				)),
 			};
 			await db.put('chapters', offlineChapter);
+			this.forgetDownloadedBooks();
 
 			const complete = isComplete(offlineChapter);
 			this.updateProgress(chapter.id, {
