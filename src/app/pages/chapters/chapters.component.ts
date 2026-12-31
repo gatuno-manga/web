@@ -225,6 +225,8 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	private destroyRef = inject(DestroyRef);
 	private maxReadPageIndex = 0;
 	private hasMarkedCurrentChapterRead = false;
+	/** After a resume, whose change of layout also scrolls, until the reader moves. */
+	private isWaitingForReader = false;
 	private readonly READ_THRESHOLD_PERCENTAGE = 80;
 	private isNavigating = false;
 	private isDragging = false;
@@ -545,6 +547,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		const requestId = ++this.currentLoadRequestId;
 		this.maxReadPageIndex = 0;
 		this.hasMarkedCurrentChapterRead = false;
+		this.isWaitingForReader = false;
 		this.readingProgress.set(0);
 		this.currentPage.set(0);
 		this.totalPages.set(0);
@@ -694,11 +697,16 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 				this.notificationService.warning(
 					'O livro foi excluído dos downloads.',
 				);
+				if (this.chapter()?.id === opened.id) this.missingPages.set(0);
 				return;
 			}
 			console.error('Error resuming download', error);
+			const isFull =
+				error instanceof Error && error.name === 'QuotaExceededError';
 			this.notificationService.error(
-				'Não foi possível baixar as páginas que faltam. Verifique sua conexão e tente de novo.',
+				isFull
+					? 'Não há espaço no dispositivo para as páginas que faltam. Exclua algum download e tente de novo.'
+					: 'Não foi possível baixar as páginas que faltam. Verifique sua conexão e tente de novo.',
 			);
 		} finally {
 			this.resumingChapterId.update((id) =>
@@ -714,15 +722,19 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		const current = this.chapter();
 		if (this.destroyRef.destroyed || current?.id !== id) return missing;
 
+		this.isWaitingForReader = true;
 		if (saved && this.lacksPages(current)) {
 			const wasReplaced =
 				saved.pages.length + missing !== current.pages.length ||
 				current.pages.some(
 					(page, position) =>
-						!page.missing && page.key !== saved.pageKeys?.[position],
+						!page.missing &&
+						page.key !== saved.pageKeys?.[position],
 				);
 			if (wasReplaced) {
-				await this.loadChapter(id, false, true, 'refresh');
+				const loading = this.loadChapter(id, false, true, 'refresh');
+				this.isWaitingForReader = true;
+				await loading;
 				return missing;
 			}
 			this.chapter.set({
@@ -949,6 +961,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 
 		// Nobody has read a chapter that still lacks pages.
 		if (
+			!this.isWaitingForReader &&
 			!this.lacksPages(currentChapter) &&
 			(visualProgressPercentage >= this.READ_THRESHOLD_PERCENTAGE ||
 				isLastPage)
@@ -983,6 +996,10 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 				: ((event.pageIndex + 1) / event.totalPages) * 100;
 		const isLastPage = event.pageIndex >= event.totalPages - 1;
 		this.updateProgressState(event.pageIndex, percent, isLastPage);
+	}
+
+	onReaderMove() {
+		this.isWaitingForReader = false;
 	}
 
 	onImageProgress(event: ReadingProgressEvent) {
@@ -1039,6 +1056,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	}
 
 	private seekToPage(pageIndex: number) {
+		this.isWaitingForReader = false;
 		this.currentPage.set(pageIndex);
 		(this.imageReader ?? this.documentReader)?.scrollToPage(pageIndex);
 	}

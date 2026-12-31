@@ -58,6 +58,8 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	missingPageAction = input<TemplateRef<unknown>>();
 	progressChange = output<ReadingProgressEvent>();
 	contextMenu = output<ContextMenuEvent>();
+	/** The reader scrolled, as opposed to a change of layout or a jump. */
+	readerMove = output<void>();
 
 	constructor() {
 		effect(() => {
@@ -130,6 +132,8 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 				this.elRef.nativeElement,
 				() => this.pageRefs?.map((page) => page.nativeElement) ?? [],
 				(pageIndex) => this.scrollToPage(pageIndex),
+				undefined,
+				() => this.readerMove.emit(),
 			);
 			fromEvent(window, 'scroll', { capture: true })
 				.pipe(

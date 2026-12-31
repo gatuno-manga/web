@@ -160,7 +160,9 @@
 					@default {
 						@defer (on immediate) {
 							<ng-template #resumeDownload>
-								@if (networkStatus.isOnline()) {
+								@if (!missingPagesLabel()) {
+									<!-- The book was deleted: there is nothing to complete. -->
+								} @else if (networkStatus.isOnline()) {
 									<button
 										type="button"
 										class="action"
@@ -184,6 +186,7 @@
 								[isBlurred]="privacyService.isBlurred()"
 								[missingPageAction]="resumeDownload"
 								(progressChange)="onImageProgress($event)"
+								(readerMove)="onReaderMove()"
 								(contextMenu)="
 									onContextMenu($event.event, $event.page, $event.index)
 								"

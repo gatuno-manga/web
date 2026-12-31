@@ -7,7 +7,10 @@ import { HeaderStateService } from '@core/services/browser/header-state.service'
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { BookService } from '@features/books/services/book.service';
-import { DownloadService } from '@features/books/services/download.service';
+import {
+	BookDeletedError,
+	DownloadService,
+} from '@features/books/services/download.service';
 import { DocumentReaderComponent } from '@features/reading/components/readers';
 import { ChapterService } from '@features/reading/services/chapter.service';
 import { ReadingProgressService } from '@features/reading/services/reading-progress.service';
@@ -1136,6 +1139,7 @@ describe('ChaptersComponent', () => {
 			expect(host().querySelector('.missing-pages')).toBeNull();
 			expect(lastToast()?.type).toBe('success');
 
+			component.onReaderMove();
 			component.onImageProgress({ pageIndex: 4, totalPages: 5 });
 			expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
 		});
@@ -1186,6 +1190,59 @@ describe('ChaptersComponent', () => {
 			expect(lastToast()?.message).toContain('falta 1 página');
 		});
 
+		describe('on the last page', () => {
+			const pause = () => new Promise((r) => setTimeout(r, 300));
+			const resumeAtTheEnd = async () => {
+				await openFromCopy();
+				await pause();
+				component.imageReader?.scrollToPage(4);
+				await pause();
+				expect(component.currentPage()).toBe(4);
+				await resume();
+				await pause();
+			};
+			beforeEach(() => document.body.append(host()));
+
+			for (const { name, pageKeys } of [
+				{ name: 'the missing pages', pageKeys: undefined },
+				{
+					name: 'a chapter that was replaced',
+					pageKeys: ['a', 'b', 'c', 'd', 'e'],
+				},
+			]) {
+				it(`should not count it as read because ${name} arrived`, async () => {
+					(progress.getProgress as jasmine.Spy).and.resolveTo({
+						pageIndex: 3,
+					} as any);
+					save.and.callFake(async () => {
+						saved = { ...whole, pageKeys };
+						return true;
+					});
+					await resumeAtTheEnd();
+					expect(placeholders()).toEqual([]);
+					expect(progress.markChapterRead).not.toHaveBeenCalled();
+				});
+			}
+
+			it('should count it as read once the reader scrolls', async () => {
+				await resumeAtTheEnd();
+				window.scrollBy(0, -5);
+				await pause();
+				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+			});
+
+			it('should count it as read once the reader uses the slider', async () => {
+				await resumeAtTheEnd();
+				host()
+					.querySelector('[role="slider"]')
+					?.dispatchEvent(
+						new KeyboardEvent('keydown', { key: 'ArrowLeft' }),
+					);
+				await pause();
+				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+			});
+		});
+
 		it('should show no page of the old version when the chapter was replaced', async () => {
 			saved = { ...partial, pageKeys: ['a', 'b', 'c', 'd', 'e'] };
 			save.and.callFake(async () => {
@@ -1199,6 +1256,32 @@ describe('ChaptersComponent', () => {
 			const after = component.chapter()?.pages.map(({ path }) => path);
 			expect(after?.length).toBe(5);
 			expect(after?.some((path) => before?.includes(path))).toBeFalse();
+		});
+
+		it('should stop offering the download when the book was deleted meanwhile', async () => {
+			save.and.rejectWith(new BookDeletedError());
+			await openFromCopy();
+			expect(host().querySelectorAll('.missing-page button').length).toBe(
+				2,
+			);
+			await resume();
+
+			expect(lastToast()?.message).toContain('excluído');
+			expect(host().querySelector('.missing-pages')).toBeNull();
+			expect(host().querySelector('.missing-page button')).toBeNull();
+			expect(placeholders().length).toBe(2);
+		});
+
+		it('should say that there is no space, instead of blaming the connection', async () => {
+			save.and.rejectWith(
+				new DOMException('The quota', 'QuotaExceededError'),
+			);
+			await openFromCopy();
+			await resume();
+
+			expect(lastToast()?.message).toContain('espaço');
+			expect(lastToast()?.message).not.toContain('conexão');
+			expect(resumeButton()?.disabled).toBeFalse();
 		});
 
 		it('should let the reader try again after a failure', async () => {

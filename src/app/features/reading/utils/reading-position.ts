@@ -30,6 +30,7 @@ export class ReadingPosition {
 		private elements: () => HTMLElement[],
 		private scrollToPage?: (pageIndex: number) => void,
 		private onLayoutChange?: () => void,
+		private onReaderMove?: () => void,
 	) {
 		// The browser would move the page too, only in some cases and not in Safari.
 		document.documentElement.style.overflowAnchor = 'none';
@@ -75,6 +76,9 @@ export class ReadingPosition {
 				this.restore(this.anchor);
 			}
 			this.onLayoutChange?.();
+		} else if (window.scrollY !== this.scrollY) {
+			// The scrolls made here and the jumps are already recorded.
+			this.onReaderMove?.();
 		}
 		this.record();
 	};
