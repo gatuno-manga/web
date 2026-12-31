@@ -1,4 +1,5 @@
 @use 'mixins';
+@use 'motion';
 
 :host {
 	// The secondary text token is under 4.5:1 in the light and true-dark themes.
@@ -70,6 +71,7 @@ app-comment-editor {
 	font-size: 14px;
 	line-height: 1.5;
 	color: var(--comment-muted);
+	@include motion.feedback;
 
 	&:hover {
 		background-color: var(--hover-color);
@@ -192,6 +194,7 @@ app-comment-editor {
 		line-height: 1.3;
 		color: var(--comment-muted);
 		cursor: pointer;
+		@include motion.feedback;
 
 		&:hover {
 			color: var(--app-text-color);
@@ -280,6 +283,7 @@ app-comment-editor {
 	font-weight: 500;
 	color: var(--comment-muted);
 	cursor: pointer;
+	@include motion.feedback;
 
 	&:hover {
 		color: var(--app-text-color);

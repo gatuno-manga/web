@@ -1,9 +1,15 @@
 <div class="aside-container" [class.open]="isOpen()" [class.bare]="bare()">
 	@if (isOpen()) {
-	<div class="aside-overlay" (click)="close()"></div>
+	<div
+		class="aside-overlay"
+		animate.enter="backdrop-enter"
+		animate.leave="backdrop-leave"
+		(click)="close()"
+	></div>
 	}
 	<div
 		class="aside-content"
+		[class.dragging]="isDragging()"
 		[class.position-right]="position() === 'right'"
 		[class.position-left]="position() === 'left'"
 		[style.transform]="dragTransform()"
