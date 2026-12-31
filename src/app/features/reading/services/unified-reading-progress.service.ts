@@ -59,11 +59,10 @@ export class UnifiedReadingProgressService implements OnDestroy {
 			effect(() => {
 				const currentUserId = this.userTokenService.userIdSignal();
 				if (currentUserId !== previousUserId) {
+					if (previousUserId) this.onUserLogout();
 					previousUserId = currentUserId;
 					if (currentUserId) {
 						this.ongoingWork.track(() => this.onUserLogin());
-					} else {
-						this.onUserLogout();
 					}
 				}
 			});
@@ -80,6 +79,7 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		this.localService.setCurrentUser(userId);
 		if (userId) {
 			void this.syncService.flushPendingReadMarks();
+			void this.syncService.syncPendingChanges();
 		}
 	}
 
@@ -121,6 +121,15 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		}
 	}
 
+	/** Sem rede o token de acesso vence, mas a sessão continua. */
+	private get hasSession(): boolean {
+		return (
+			!!this.userTokenService.userIdSignal() &&
+			(this.userTokenService.hasValidAccessToken ||
+				this.userTokenService.hasValidRefreshToken)
+		);
+	}
+
 	/**
 	 * Salva o progresso de leitura (local + remoto)
 	 */
@@ -139,7 +148,7 @@ export class UnifiedReadingProgressService implements OnDestroy {
 
 		// Se usuário está autenticado, sincroniza com DEBOUNCE. Agenda antes de
 		// esperar o IndexedDB, porque a página pode ser fechada nesse intervalo.
-		if (this.userTokenService.hasValidAccessToken) {
+		if (this.hasSession) {
 			this.debounceSyncToApi({
 				chapterId,
 				bookId,
@@ -157,6 +166,7 @@ export class UnifiedReadingProgressService implements OnDestroy {
 			safePageIndex,
 			undefined,
 			new Date(timestamp),
+			{ totalPages, completed },
 		);
 	}
 
@@ -175,6 +185,8 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		const safePageIndex = Math.max(0, pageIndex);
 		const timestamp = Date.now();
 
+		const userId = this.localService.getCurrentUserId();
+
 		// Substitui o sync pendente deste capítulo
 		this.flushPendingSyncOfOtherChapter(chapterId);
 		this.cancelPendingSync();
@@ -186,10 +198,14 @@ export class UnifiedReadingProgressService implements OnDestroy {
 			safePageIndex,
 			undefined,
 			new Date(timestamp),
+			{ totalPages, completed },
 		);
 
+		// Se a conta mudou, a página espera a volta de quem a leu
+		if (this.localService.getCurrentUserId() !== userId) return;
+
 		// Sincroniza imediatamente se autenticado
-		if (this.userTokenService.hasValidAccessToken) {
+		if (this.hasSession) {
 			await this.syncService.saveProgress({
 				chapterId,
 				bookId,
@@ -252,7 +268,7 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		if (!this.isBrowser) return undefined;
 
 		// Se usuário está autenticado, tenta obter do servidor
-		if (this.userTokenService.hasValidAccessToken) {
+		if (this.hasSession) {
 			return this.syncService.getProgress(chapterId);
 		}
 
@@ -328,25 +344,12 @@ export class UnifiedReadingProgressService implements OnDestroy {
 			return;
 		}
 
+		const userId = this.localService.getCurrentUserId();
 		try {
-			// Obtém todo o histórico local
-			const localProgress = await this.localService.getAllProgress();
-			const progressToSync = localProgress.filter((p) => !p.syncedAt);
-
-			if (progressToSync.length === 0) {
-				return;
-			}
-
-			// Converte para o formato de DTO esperado pela API
-			const progressDtos: SaveProgressDto[] = progressToSync.map((p) => ({
-				chapterId: p.chapterId,
-				bookId: p.bookId,
-				pageIndex: Math.max(0, p.pageIndex),
-				timestamp: new Date(p.updatedAt).getTime(),
-			}));
-
-			// Envia todos os progressos em uma única chamada
-			await this.syncService.uploadProgress(progressDtos);
+			await this.syncService.uploadProgress(
+				await this.localService.getUnsentProgress(userId),
+				userId,
+			);
 		} catch (error) {
 			console.error(
 				'❌ Erro ao sincronizar histórico local em lote:',
@@ -367,6 +370,7 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		this.localService.setCurrentUser(userId);
 		await this.localService.migrateGuestProgressToUser(userId);
 		await this.syncLocalHistoryToServer();
+		await this.syncService.syncPendingChanges();
 		await this.syncService.flushPendingReadMarks();
 		this.connect();
 		await this.syncAll();
@@ -381,6 +385,7 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		this.cancelPendingSync();
 		this.disconnect();
 		this.localService.setCurrentUser(null);
+		void this.localService.removeTokensFromQueue();
 	}
 
 	// ==================== MÉTODOS PRIVADOS ====================

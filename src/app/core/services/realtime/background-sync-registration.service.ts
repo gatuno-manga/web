@@ -58,4 +58,32 @@ export class BackgroundSyncRegistrationService {
 			throw err;
 		}
 	}
+
+	/**
+	 * Atende o Service Worker quando ele pede que a página sincronize, porque só
+	 * a página pode renovar a sessão.
+	 * @returns função que deixa de atender.
+	 */
+	onSync(tagName: string, sync: () => Promise<void>): () => void {
+		if (!this.isBrowser || !('serviceWorker' in navigator)) {
+			return () => {};
+		}
+
+		const listener = async (event: MessageEvent) => {
+			if (
+				event.data?.type !== 'background-sync' ||
+				event.data.tag !== tagName
+			) {
+				return;
+			}
+			try {
+				await sync();
+			} finally {
+				event.ports[0]?.postMessage('done');
+			}
+		};
+		navigator.serviceWorker.addEventListener('message', listener);
+		return () =>
+			navigator.serviceWorker.removeEventListener('message', listener);
+	}
 }

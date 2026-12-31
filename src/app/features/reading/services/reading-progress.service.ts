@@ -1,6 +1,10 @@
 import { isPlatformBrowser } from '@angular/common';
 import { Inject, Injectable, PLATFORM_ID } from '@angular/core';
-import { RemoteReadingProgress } from '@models/reading-progress-events.model';
+import {
+	RemoteReadingProgress,
+	SaveProgressDto,
+} from '@models/reading-progress-events.model';
+import { jwtDecode } from 'jwt-decode';
 
 export interface ReadingProgress {
 	id: string; // Chave composta: `${userId}_${chapterId}`
@@ -14,6 +18,12 @@ export interface ReadingProgress {
 	 * não aceito pelo servidor; ausente, um registro anterior a este campo.
 	 */
 	syncedAt?: Date | null;
+	/** Recusado pelo servidor: só é reenviado em outra sessão. */
+	refused?: boolean;
+	/** Data do servidor para a versão que esta leitura ainda não aceita segue. */
+	basedOn?: Date;
+	totalPages?: number;
+	completed?: boolean;
 }
 
 export interface SyncQueueItem {
@@ -23,7 +33,12 @@ export interface SyncQueueItem {
 	timestamp: number;
 	totalPages?: number;
 	completed?: boolean;
-	accessToken: string;
+	/** Ausente depois que o usuário saiu: só a página pode enviar. */
+	accessToken?: string;
+	/** Ausentes nos itens enfileirados por uma versão anterior do site. */
+	userId?: string;
+	csrfToken?: string;
+	url?: string;
 }
 
 export interface PendingReadMark {
@@ -32,6 +47,14 @@ export interface PendingReadMark {
 	chapterId: string;
 	createdAt: number;
 }
+
+/** Um progresso exato. A hora sozinha não serve: o relógio pode voltar. */
+export type SavedVersion = Pick<
+	SaveProgressDto,
+	'pageIndex' | 'timestamp' | 'completed'
+>;
+
+type ProgressDetails = Pick<ReadingProgress, 'totalPages' | 'completed'>;
 
 const GUEST_USER_ID = 'guest';
 
@@ -46,6 +69,7 @@ export class ReadingProgressService {
 	private dbPromise: Promise<IDBDatabase> | null = null;
 	private isBrowser: boolean;
 	private currentUserId: string = GUEST_USER_ID;
+	private refusedInThisSession = new Set<string>();
 
 	constructor(@Inject(PLATFORM_ID) platformId: object) {
 		this.isBrowser = isPlatformBrowser(platformId);
@@ -60,6 +84,7 @@ export class ReadingProgressService {
 	 */
 	setCurrentUser(userId: string | null): void {
 		this.currentUserId = userId || GUEST_USER_ID;
+		this.refusedInThisSession.clear();
 		console.log(`👤 Usuário de leitura definido: ${this.currentUserId}`);
 	}
 
@@ -147,96 +172,200 @@ export class ReadingProgressService {
 		pageIndex: number,
 		userId?: string,
 		updatedAt?: Date,
+		details?: ProgressDetails,
 	): Promise<void> {
-		if (!this.isBrowser || !this.dbPromise) return;
-
-		const targetUserId = userId || this.currentUserId;
-
 		try {
-			const db = await this.dbPromise;
-			if (!db) return;
-			return new Promise((resolve, reject) => {
-				const transaction = db.transaction(
-					[this.storeName],
-					'readwrite',
-				);
-				const store = transaction.objectStore(this.storeName);
-
-				const progress: ReadingProgress = {
-					id: this.generateKey(chapterId, targetUserId),
+			const saved = await this.updateProgress(
+				chapterId,
+				userId,
+				(local, key) => ({
+					...key,
 					chapterId,
 					bookId,
-					userId: targetUserId,
 					pageIndex,
 					updatedAt: updatedAt || new Date(),
 					syncedAt: null,
-				};
-
-				const request = store.put(progress);
-
-				request.onsuccess = () => {
-					console.log(
-						`✅ Progresso salvo para usuário ${targetUserId}, capítulo ${chapterId}, página ${pageIndex}`,
-					);
-					resolve();
-				};
-				request.onerror = () => reject(request.error);
-			});
+					basedOn: local?.syncedAt ?? local?.basedOn,
+					...this.keepUnsentDetails(local, details),
+				}),
+			);
+			if (!saved) return;
+			console.log(
+				`✅ Progresso salvo para usuário ${saved.userId}, capítulo ${chapterId}, página ${pageIndex}`,
+			);
 		} catch (error) {
 			console.error('Erro ao salvar progresso de leitura:', error);
 		}
 	}
 
 	/**
-	 * Segue o progresso do servidor, mesmo para uma página menor, exceto se
-	 * este navegador tem um progresso ainda não enviado. Devolve o que valeu.
+	 * Única entrada das linhas do servidor. A mais nova vale, mesmo com uma
+	 * página menor, exceto sobre uma leitura ainda não enviada. Devolve o que
+	 * valeu.
+	 * @param sent progresso que esta resposta aceitou; se outro foi gravado
+	 * durante o envio, ele continua pendente.
 	 */
 	async storeServerProgress(
 		remote: RemoteReadingProgress,
 		userId?: string,
+		sent?: SavedVersion,
 	): Promise<ReadingProgress | undefined> {
 		const serverDate = new Date(remote.updatedAt ?? remote.timestamp);
 
-		return this.updateProgress(remote.chapterId, userId, (local, key) =>
-			local && this.isAheadOfServer(local, serverDate)
-				? local
-				: {
-						...key,
-						chapterId: remote.chapterId,
-						bookId: remote.bookId,
-						pageIndex: remote.pageIndex,
-						updatedAt: serverDate,
-						syncedAt: serverDate,
-					},
+		return this.updateProgress(
+			remote.chapterId,
+			userId,
+			(local, key) =>
+				local &&
+				!this.isSettledBy(local, sent) &&
+				this.isAheadOfServer(local, serverDate)
+					? local
+					: {
+							...key,
+							chapterId: remote.chapterId,
+							bookId: remote.bookId,
+							pageIndex: remote.pageIndex,
+							updatedAt: serverDate,
+							syncedAt: serverDate,
+						},
+			sent,
 		);
 	}
 
-	/**
-	 * Registra que o servidor aceitou o progresso gravado em `savedAt`. Uma
-	 * página virada durante o envio continua pendente.
-	 */
-	async markSynced(
+	/** Guarda aqui um progresso que o servidor recusou e o tira da fila. */
+	async markRefused(
 		chapterId: string,
-		savedAt: Date,
-		syncedAt: Date,
+		sent: SavedVersion,
 		userId?: string,
 	): Promise<void> {
-		await this.updateProgress(chapterId, userId, (local) =>
-			local && new Date(local.updatedAt) <= savedAt
-				? { ...local, syncedAt }
-				: local,
+		const progress = await this.updateProgress(
+			chapterId,
+			userId,
+			(local) =>
+				local && !local.syncedAt && this.isSameVersion(local, sent)
+					? { ...local, refused: true }
+					: local,
+			sent,
 		);
+		if (progress?.refused) {
+			this.refusedInThisSession.add(this.versionKey(progress));
+		}
+	}
+
+	/**
+	 * Tudo o que o usuário leu neste navegador e o servidor ainda não aceitou.
+	 * Vale sempre o progresso gravado; a fila só completa o que uma versão
+	 * anterior do site deixou nela.
+	 */
+	async getUnsentProgress(userId: string): Promise<SaveProgressDto[]> {
+		const rows = await this.getAllProgress(userId);
+		const queue = (await this.getSyncQueue()).filter(
+			(item) => this.ownerOf(item) === userId,
+		);
+		const queued = new Map(queue.map((item) => [item.chapterId, item]));
+
+		const unsent = rows
+			.filter(
+				(row) =>
+					!row.syncedAt &&
+					!this.refusedInThisSession.has(this.versionKey(row)),
+			)
+			.map((row): SaveProgressDto => {
+				const item = queued.get(row.chapterId);
+				const samePage =
+					item?.pageIndex === row.pageIndex ? item : undefined;
+				return {
+					chapterId: row.chapterId,
+					bookId: row.bookId,
+					pageIndex: Math.max(0, row.pageIndex),
+					timestamp: new Date(row.updatedAt).getTime(),
+					totalPages: row.totalPages ?? samePage?.totalPages,
+					completed: row.completed ?? samePage?.completed,
+				};
+			});
+
+		const stored = new Set(rows.map((row) => row.chapterId));
+		return [
+			...unsent,
+			...queue
+				.filter((item) => !stored.has(item.chapterId))
+				.map((item) => ({
+					chapterId: item.chapterId,
+					bookId: item.bookId,
+					pageIndex: item.pageIndex,
+					timestamp: item.timestamp,
+					totalPages: item.totalPages,
+					completed: item.completed,
+				})),
+		];
+	}
+
+	private ownerOf(item: SyncQueueItem): string | undefined {
+		if (item.userId) return item.userId;
+		if (!item.accessToken) return undefined;
+		try {
+			return jwtDecode(item.accessToken).sub;
+		} catch {
+			return undefined;
+		}
+	}
+
+	private versionKey({ id, updatedAt }: ReadingProgress): string {
+		return `${id}@${new Date(updatedAt).getTime()}`;
+	}
+
+	private isSameVersion(
+		local: ReadingProgress,
+		version: SavedVersion | undefined,
+	): boolean {
+		return (
+			local.pageIndex === version?.pageIndex &&
+			new Date(local.updatedAt).getTime() === version.timestamp
+		);
+	}
+
+	/** Uma resposta sobre a página não vale pela conclusão que ela não levou. */
+	private isSettledBy(
+		local: ReadingProgress,
+		sent: SavedVersion | undefined,
+	): boolean {
+		return (
+			this.isSameVersion(local, sent) &&
+			(!local.completed || !!sent?.completed)
+		);
+	}
+
+	/** Voltar páginas não desfaz uma conclusão que o servidor ainda não sabe. */
+	private keepUnsentDetails(
+		local: ReadingProgress | undefined,
+		details: ProgressDetails | undefined,
+	): ProgressDetails {
+		const unsent = local?.syncedAt ? undefined : local;
+		return {
+			totalPages: details?.totalPages ?? unsent?.totalPages,
+			completed: details?.completed ?? unsent?.completed,
+		};
+	}
+
+	private isAwaitingSend(local: ReadingProgress): boolean {
+		return !local.syncedAt && !local.refused;
 	}
 
 	/** Uma resposta do servidor pode chegar depois de outra mais nova. */
 	private isAheadOfServer(local: ReadingProgress, serverDate: Date): boolean {
-		return (
-			local.syncedAt === null ||
-			new Date(local.syncedAt ?? local.updatedAt) > serverDate
-		);
+		if (local.syncedAt === null && !local.refused) return true;
+		const knownVersion = local.syncedAt ?? local.basedOn ?? local.updatedAt;
+		// A página recusada foi lida sobre essa mesma versão, então vale mais.
+		return local.refused
+			? new Date(knownVersion) >= serverDate
+			: new Date(knownVersion) > serverDate;
 	}
 
-	/** Lê e grava na mesma transação, para não desfazer uma página virada no meio. */
+	/**
+	 * Toda gravação de um progresso passa por aqui. Lê e grava na mesma
+	 * transação, para não desfazer uma página virada no meio, e só deixa na
+	 * fila o que ainda espera envio.
+	 */
 	private async updateProgress(
 		chapterId: string,
 		userId: string | undefined,
@@ -244,6 +373,7 @@ export class ReadingProgressService {
 			local: ReadingProgress | undefined,
 			key: { id: string; userId: string },
 		) => ReadingProgress | undefined,
+		sent?: SavedVersion,
 	): Promise<ReadingProgress | undefined> {
 		if (!this.isBrowser || !this.dbPromise) return undefined;
 
@@ -251,14 +381,26 @@ export class ReadingProgressService {
 		const id = this.generateKey(chapterId, targetUserId);
 
 		const db = await this.dbPromise;
-		const transaction = db.transaction([this.storeName], 'readwrite');
-		const store = transaction.objectStore(this.storeName);
-		const request = store.get(id);
+		const transaction = db.transaction(
+			[this.storeName, this.syncStoreName],
+			'readwrite',
+		);
+		const rows = transaction.objectStore(this.storeName);
+		const queue = transaction.objectStore(this.syncStoreName);
+		const row = rows.get(id);
+		const queued = queue.get(chapterId);
 		let result: ReadingProgress | undefined;
-		request.onsuccess = () => {
-			const local = request.result as ReadingProgress | undefined;
+		queued.onsuccess = () => {
+			const local = row.result as ReadingProgress | undefined;
 			result = update(local, { id, userId: targetUserId });
-			if (result && result !== local) store.put(result);
+			if (result && result !== local) rows.put(result);
+
+			const item = queued.result as SyncQueueItem | undefined;
+			if (!item || this.ownerOf(item) !== targetUserId) return;
+			const isSettled = result
+				? !this.isAwaitingSend(result)
+				: item.timestamp === sent?.timestamp;
+			if (isSettled) queue.delete(chapterId);
 		};
 		await this.awaitWriteTransaction(transaction);
 		return result;
@@ -308,6 +450,30 @@ export class ReadingProgressService {
 		} catch (error) {
 			console.error('Erro ao recuperar fila de sincronização:', error);
 			return [];
+		}
+	}
+
+	/** O progresso continua na fila, em nome de quem leu. */
+	async removeTokensFromQueue(): Promise<void> {
+		if (!this.isBrowser || !this.dbPromise) return;
+
+		try {
+			const db = await this.dbPromise;
+			const transaction = db.transaction(
+				[this.syncStoreName],
+				'readwrite',
+			);
+			const store = transaction.objectStore(this.syncStoreName);
+			const request = store.getAll();
+			request.onsuccess = () => {
+				for (const item of request.result as SyncQueueItem[]) {
+					const { accessToken, csrfToken, ...progress } = item;
+					store.put({ ...progress, userId: this.ownerOf(item) });
+				}
+			};
+			await this.awaitWriteTransaction(transaction);
+		} catch (error) {
+			console.error('Erro ao remover tokens da fila:', error);
 		}
 	}
 
@@ -428,7 +594,7 @@ export class ReadingProgressService {
 
 	/**
 	 * Migra os progressos do guest para o usuário logado
-	 * Mantém o maior progresso entre guest e usuário
+	 * Mantém a maior página e a conclusão, de quem quer que sejam
 	 */
 	async migrateGuestProgressToUser(userId: string): Promise<void> {
 		if (!this.isBrowser || !this.dbPromise) return;
@@ -451,16 +617,27 @@ export class ReadingProgressService {
 				userId,
 			);
 
-			// Só migra se o progresso guest for maior
-			if (!userProgress || progress.pageIndex > userProgress.pageIndex) {
+			// Só migra o que o guest acrescenta: uma página maior ou a conclusão
+			if (
+				!userProgress ||
+				progress.pageIndex > userProgress.pageIndex ||
+				(progress.completed && !userProgress.completed)
+			) {
+				// A API adota a página que vem com a conclusão, mesmo se menor.
+				const pageIndex = Math.max(
+					progress.pageIndex,
+					userProgress?.pageIndex ?? 0,
+				);
 				await this.saveProgress(
 					progress.chapterId,
 					progress.bookId,
-					progress.pageIndex,
+					pageIndex,
 					userId,
+					undefined,
+					progress,
 				);
 				console.log(
-					`✅ Migrado: ${progress.chapterId} (página ${progress.pageIndex})`,
+					`✅ Migrado: ${progress.chapterId} (página ${pageIndex})`,
 				);
 			}
 
