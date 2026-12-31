@@ -1,0 +1,52 @@
+<ng-template #list>
+	<ul>
+		@for (entry of entries(); track $index) {
+			<li>
+				<button
+					type="button"
+					[class.nested]="entry.depth > 0"
+					[style.--depth]="entry.depth"
+					[attr.aria-current]="entry === current() ? 'true' : null"
+					(click)="selected.emit(entry)"
+				>
+					{{ entry.title }}
+				</button>
+			</li>
+		}
+	</ul>
+</ng-template>
+
+@if (dialogTitle()) {
+	<div
+		class="toc dialog"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="epub-toc-title"
+		cdkTrapFocus
+		cdkTrapFocusAutoCapture
+	>
+		<header>
+			<div class="title">
+				<h2 id="epub-toc-title">{{ dialogTitle() }}</h2>
+				<p>Sumário</p>
+			</div>
+			<app-icon-button
+				name="close"
+				size="20px"
+				shape="square"
+				aria-label="Fechar sumário"
+				(click)="closed.emit()"
+			/>
+		</header>
+		<div class="body" #body>
+			<ng-container [ngTemplateOutlet]="list" />
+		</div>
+	</div>
+} @else {
+	<nav class="toc" aria-label="Sumário">
+		<p class="caption">Sumário</p>
+		<div class="body" #body>
+			<ng-container [ngTemplateOutlet]="list" />
+		</div>
+	</nav>
+}
