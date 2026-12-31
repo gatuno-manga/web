@@ -109,6 +109,18 @@ $desktop-row: 1339px;
 	display: none;
 }
 
+.hero-placeholder--reader,
+.shelf-placeholder--reader {
+	.placeholder {
+		background-position: center;
+		background-size: cover;
+	}
+}
+
+.hero-placeholder--reader .placeholder {
+	background-image: var(--home-history-cover-0, none);
+}
+
 :host-context([data-home-history]) .home--history-pending {
 	.hero-placeholder--reader {
 		display: block;
