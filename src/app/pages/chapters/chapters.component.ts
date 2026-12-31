@@ -795,7 +795,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		totalPages: number;
 		scrollPercentage?: number;
 	}): void {
-		if (event.totalPages <= 0) return;
+		if (event.totalPages <= 0 || !this.chapter()) return;
 		this.totalPages.set(event.totalPages);
 		if (!this.isDragging) this.currentPage.set(event.pageIndex);
 		const percent =

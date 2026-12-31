@@ -951,6 +951,16 @@ describe('ChaptersComponent', () => {
 			expect(text('.where')).toContain('Página 5 de 19');
 		});
 
+		it('should ignore the last event of the reader of a chapter that closed', async () => {
+			await open({ contentType: 'image' });
+			component.chapter.set(null);
+			component.totalPages.set(0);
+			component.currentPage.set(0);
+			component.onImageProgress({ pageIndex: 6, totalPages: 12 });
+			expect(component.currentPage()).toBe(0);
+			expect(component.totalPages()).toBe(0);
+		});
+
 		it('should tell how much of a text is read and how long is left', async () => {
 			await open();
 			component.onTextProgress({
