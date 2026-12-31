@@ -1,23 +1,65 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NotificationService } from '@core/services/notification/notification.service';
+import { TagsService } from '@features/books/services/tags.service';
+import { Tag } from '@models/tags.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
-
+import { Observable, of } from 'rxjs';
 import { TagsComponent } from './tags.component';
 
+const tags = ['Ação', 'Action', 'Drama'].map(
+	(name): Tag => ({ id: name, name, description: '' }),
+);
+
 describe('TagsComponent', () => {
-	let component: TagsComponent;
 	let fixture: ComponentFixture<TagsComponent>;
+	let service: jasmine.SpyObj<TagsService>;
 
-	beforeEach(async () => {
-		await TestBed.configureTestingModule({
+	const names = () =>
+		Array.from(
+			(fixture.nativeElement as HTMLElement).querySelectorAll('.name'),
+			(item) => item.textContent,
+		);
+
+	beforeEach(() => {
+		service = jasmine.createSpyObj<TagsService>('TagsService', [
+			'getTags',
+			'mergeTags',
+		]);
+		service.getTags.and.returnValue(of(tags));
+		service.mergeTags.and.returnValue(of({}));
+		TestBed.configureTestingModule({
 			imports: [TagsComponent, SharedTestingModule],
-		}).compileComponents();
-
+			providers: [{ provide: TagsService, useValue: service }],
+		});
 		fixture = TestBed.createComponent(TagsComponent);
-		component = fixture.componentInstance;
 		fixture.detectChanges();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
+	it('finds a tag typed without its accents', () => {
+		fixture.componentInstance.query.set('acao');
+		fixture.detectChanges();
+
+		expect(names()).toEqual(['Ação']);
+	});
+
+	it('offers the other tags to merge and drops the merged ones', () => {
+		const notify = spyOn(
+			TestBed.inject(NotificationService),
+			'notify',
+		).and.callThrough();
+		fixture.componentInstance.openMerge(tags[0]);
+
+		const { items, merge } = notify.calls.mostRecent().args[0]
+			.componentData as unknown as {
+			items: Tag[];
+			merge: (ids: string[]) => Observable<unknown>;
+		};
+		expect(items.map(({ name }) => name)).toEqual(['Action', 'Drama']);
+
+		merge(['Action']).subscribe();
+		fixture.detectChanges();
+
+		expect(service.mergeTags).toHaveBeenCalledOnceWith('Ação', ['Action']);
+		expect(names()).toEqual(['Ação', 'Drama']);
 	});
 });

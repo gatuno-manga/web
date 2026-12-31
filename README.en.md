@@ -31,7 +31,7 @@ The application is built with **Angular 22** with server-side rendering (SSR) se
 - real-time updates over MQTT on WebSocket (`mqtt`), such as book processing status;
 - reading progress synced across tabs and devices;
 - passwordless login with passkeys (WebAuthn, `@simplewebauthn/browser`);
-- PDF (`ng2-pdf-viewer`), Markdown (`ngx-markdown`), and chart (`echarts`) rendering.
+- PDF (`ng2-pdf-viewer`) and Markdown (`ngx-markdown`) rendering.
 
 # 📋 Motivation
 
