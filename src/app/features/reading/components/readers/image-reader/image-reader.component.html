@@ -1,3 +1,4 @@
+<ng-content />
 @for (page of pages(); track $index) {
 	<div
 		class="page-container"
@@ -10,6 +11,12 @@
 		[style.min-height]="getPageMinHeight(page, $index)"
 		(contextmenu)="onContextMenu($event, page, $index)"
 	>
+		@if (page.missing) {
+			<div class="missing-page">
+				<p>A página {{ $index + 1 }} não foi baixada.</p>
+				<ng-container [ngTemplateOutlet]="missingPageAction() ?? null" />
+			</div>
+		}
 		<div
 			class="blur-placeholder"
 			[class.fade-out]="loadedPages.has($index) && !isBlurred()"
@@ -30,7 +37,7 @@
 				<div class="placeholder"></div>
 			}
 		</div>
-		@if (shouldLoadPages.has($index) || $index < 2) {
+		@if (!page.missing && (shouldLoadPages.has($index) || $index < 2)) {
 			<img
 				#image
 				[src]="page.path"

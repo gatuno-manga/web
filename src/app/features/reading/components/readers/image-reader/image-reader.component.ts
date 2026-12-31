@@ -15,6 +15,7 @@ import {
 	output,
 	PLATFORM_ID,
 	QueryList,
+	TemplateRef,
 	ViewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -53,12 +54,23 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	bookDominantColor = input<string>();
 	bookMetadata = input<ImageMetadata>();
 	isBlurred = input(false);
+	/** Shown inside each page that the offline copy lacks. */
+	missingPageAction = input<TemplateRef<unknown>>();
 	progressChange = output<ReadingProgressEvent>();
 	contextMenu = output<ContextMenuEvent>();
 
 	constructor() {
 		effect(() => {
-			this.pages();
+			const pages = this.pages();
+			const shown = this.shownPages;
+			this.shownPages = pages;
+			// Only missing pages arrived: the reader stays where it is.
+			if (
+				shown.length === pages.length &&
+				shown.every((page, i) => page.missing || page === pages[i])
+			) {
+				return;
+			}
 			this.loadedPages.clear();
 			this.loadedRatios.clear();
 			this.position?.reset();
@@ -86,6 +98,7 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	private maxReadPageIndex = 0;
 	private currentPageIndex = 0;
 	private position: ReadingPosition | null = null;
+	private shownPages: Page[] = [];
 
 	settings = toSignal(this.settingsService.settings$, {
 		initialValue: this.settingsService.getSettings(),
@@ -274,6 +287,7 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	}
 
 	onContextMenu(event: MouseEvent, page: Page, index: number) {
+		if (page.missing) return;
 		event.preventDefault();
 		this.contextMenu.emit({ event, page, index });
 	}

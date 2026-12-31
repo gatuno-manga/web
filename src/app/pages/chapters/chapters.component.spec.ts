@@ -14,7 +14,7 @@ import { ReadingProgressService } from '@features/reading/services/reading-progr
 import { UnifiedReadingProgressService } from '@features/reading/services/unified-reading-progress.service';
 import { SettingsService } from '@features/user/services/settings.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
-import { of, ReplaySubject } from 'rxjs';
+import { of, ReplaySubject, throwError } from 'rxjs';
 
 import { ChaptersComponent } from './chapters.component';
 
@@ -875,6 +875,301 @@ describe('ChaptersComponent', () => {
 			expect(shown?.id).toBe('second');
 			expect(live).toContain(shown?.documentPath ?? '');
 			expect(live).toContain(shown?.pages[0].path ?? '');
+		});
+	});
+
+	describe('chapter saved without some pages', () => {
+		const blob = (name: string) => new Blob([name], { type: 'image/png' });
+		const partial = {
+			id: 'c1',
+			bookId: 'b1',
+			index: 3,
+			title: 'Parcial',
+			contentType: 'image',
+			status: 'partial',
+			pages: [blob('0'), blob('2'), blob('4')],
+			missingPages: [1, 3],
+			next: 'c2',
+		};
+		const whole = {
+			...partial,
+			status: 'completed',
+			missingPages: undefined,
+			pages: ['0', '1', '2', '3', '4'].map(blob),
+		};
+		const fromNetwork = {
+			id: 'c1',
+			bookId: 'b1',
+			index: 3,
+			next: 'c2',
+			contentType: 'image',
+			pages: ['0', '1', '2', '3', '4'].map((index) => ({
+				index,
+				path: `/api/data/${index}.png`,
+			})),
+		};
+		let saved: Record<string, unknown> | undefined;
+		let save: jasmine.Spy;
+		let downloads: DownloadService;
+		let request: jasmine.Spy;
+		let progress: UnifiedReadingProgressService;
+		let toasts: NotificationService;
+
+		const goOffline = () => window.dispatchEvent(new Event('offline'));
+		const goOnline = () => window.dispatchEvent(new Event('online'));
+		// Not whenStable(), which waits until the notifications go away.
+		const settle = async () => {
+			for (let i = 0; i < 3; i++) {
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				fixture.detectChanges();
+			}
+		};
+		const host = (): HTMLElement => fixture.nativeElement;
+		const resumeButton = () =>
+			host().querySelector<HTMLButtonElement>('.missing-pages button');
+		const placeholders = () =>
+			[...host().querySelectorAll('.missing-page p:first-child')].map(
+				(p) => p.textContent?.trim(),
+			);
+		const lastToast = () => toasts.toasts().at(-1);
+		const resume = async () => {
+			resumeButton()?.click();
+			while (component['isResuming']()) {
+				await new Promise((resolve) => setTimeout(resolve));
+			}
+			await settle();
+		};
+		const open = async () => {
+			await component.loadChapter('c1');
+			await settle();
+		};
+
+		beforeEach(() => {
+			saved = partial;
+			downloads = TestBed.inject(DownloadService);
+			progress = TestBed.inject(UnifiedReadingProgressService);
+			toasts = TestBed.inject(NotificationService);
+			spyOn(downloads, 'getChapter').and.callFake(
+				async (id) => (id === 'c1' ? saved : undefined) as any,
+			);
+			spyOn(downloads, 'isChapterDownloaded').and.callFake(
+				async (id) =>
+					id === 'c1' && !!saved && saved['status'] !== 'partial',
+			);
+			spyOn(downloads, 'getBook').and.resolveTo(undefined);
+			save = jasmine.createSpy('save').and.callFake(async () => {
+				saved = whole;
+				return true;
+			});
+			spyOn(downloads, 'startBookDownload').and.resolveTo(save);
+			spyOn(TestBed.inject(BookService), 'getBook').and.returnValue(
+				of({ id: 'b1' } as any),
+			);
+			request = spyOn(
+				TestBed.inject(ChapterService),
+				'getChapter',
+			).and.returnValue(of(fromNetwork as any));
+			spyOn(progress, 'getProgress').and.resolveTo(undefined);
+			spyOn(progress, 'saveProgress').and.resolveTo();
+			spyOn(progress, 'saveProgressImmediate').and.resolveTo();
+			spyOn(progress, 'markChapterRead').and.resolveTo();
+			spyOn(console, 'error');
+		});
+
+		afterEach(goOnline);
+
+		it('should open offline with each missing page in its place', async () => {
+			goOffline();
+			await open();
+
+			expect(request).not.toHaveBeenCalled();
+			expect(
+				component.chapter()?.pages.map((page) => !!page.missing),
+			).toEqual([false, true, false, true, false]);
+			expect(component.positionLabel()).toBe('1 de 5');
+			expect(placeholders()).toEqual([
+				'A página 2 não foi baixada.',
+				'A página 4 não foi baixada.',
+			]);
+			expect(
+				host().querySelector('.missing-pages')?.textContent,
+			).toContain('faltam 2 páginas');
+			expect(lastToast()?.message).toContain('faltam 2 páginas');
+			expect(resumeButton()).toBeNull();
+		});
+
+		for (const status of [0, 504]) {
+			it(`should open the saved pages when the server is out of reach (${status}) but the device has a network`, async () => {
+				request.and.returnValue(
+					throwError(() => new HttpErrorResponse({ status })),
+				);
+				await open();
+				expect(placeholders().length).toBe(2);
+				expect(resumeButton()).not.toBeNull();
+			});
+		}
+
+		it('should not hide an answer of the server behind the saved pages', async () => {
+			request.and.returnValue(
+				throwError(() => new HttpErrorResponse({ status: 404 })),
+			);
+			await open();
+			expect(component.chapter()).toBeNull();
+		});
+
+		it('should not count as read a chapter whose missing pages were skipped', async () => {
+			goOffline();
+			await open();
+			component.onImageProgress({ pageIndex: 4, totalPages: 5 });
+
+			expect(progress.saveProgress).toHaveBeenCalledWith('c1', 'b1', 4);
+			expect(progress.markChapterRead).not.toHaveBeenCalled();
+
+			saved = partial;
+			goOnline();
+			const navigate = spyOn<any>(component, 'navigateToChapter');
+			await component.nextPage();
+			expect(navigate).toHaveBeenCalledWith('c2');
+			expect(progress.markChapterRead).not.toHaveBeenCalled();
+			expect(progress.saveProgressImmediate).not.toHaveBeenCalled();
+		});
+
+		it('should resume in place when the connection comes back', async () => {
+			goOffline();
+			await open();
+			const before = component.chapter()?.pages ?? [];
+			// A chapter without a saved position goes to the top after a while.
+			await new Promise((resolve) => setTimeout(resolve, 250));
+			component.imageReader?.scrollToPage(2);
+			await settle();
+			component.onImageProgress({ pageIndex: 2, totalPages: 5 });
+			const page = host().querySelector('#page-2') as HTMLElement;
+			const { top } = page.getBoundingClientRect();
+			expect(window.scrollY).toBeGreaterThan(0);
+
+			goOnline();
+			fixture.detectChanges();
+			await resume();
+			expect(page.getBoundingClientRect().top).toBeCloseTo(top, 0);
+
+			expect(downloads.startBookDownload).toHaveBeenCalledOnceWith('b1');
+			expect(save).toHaveBeenCalledOnceWith(
+				jasmine.objectContaining({ id: 'b1' }),
+				jasmine.objectContaining({ id: 'c1' }),
+			);
+			const after = component.chapter()?.pages ?? [];
+			expect(after.some((page) => page.missing)).toBeFalse();
+			// Another URL would load again a page already on the screen.
+			expect([after[0], after[2], after[4]]).toEqual([
+				before[0],
+				before[2],
+				before[4],
+			]);
+			expect(component.currentPage()).toBe(2);
+			expect(host().querySelector('.missing-pages')).toBeNull();
+			expect(lastToast()?.type).toBe('success');
+
+			component.onImageProgress({ pageIndex: 4, totalPages: 5 });
+			expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+		});
+
+		it('should offer the same action inside a missing page', async () => {
+			await openFromCopy();
+			host()
+				.querySelector<HTMLButtonElement>('.missing-page button')
+				?.click();
+			await settle();
+			expect(save).toHaveBeenCalledTimes(1);
+		});
+
+		const openFromCopy = async () => {
+			goOffline();
+			await open();
+			goOnline();
+			fixture.detectChanges();
+		};
+
+		it('should open from the network when there is one, and resume from there', async () => {
+			await open();
+			expect(component.chapter()?.pages).toEqual(fromNetwork.pages);
+			expect(placeholders()).toEqual([]);
+
+			await resume();
+			expect(save).toHaveBeenCalledTimes(1);
+			expect(component.chapter()?.pages).toEqual(fromNetwork.pages);
+			expect(resumeButton()).toBeNull();
+			expect(lastToast()?.type).toBe('success');
+		});
+
+		it('should show the pages that arrived and say how many are still missing', async () => {
+			save.and.callFake(async () => {
+				saved = {
+					...partial,
+					pages: ['0', '1', '2', '4'].map(blob),
+					missingPages: [3],
+				};
+				return false;
+			});
+			await openFromCopy();
+			await resume();
+
+			expect(placeholders()).toEqual(['A página 4 não foi baixada.']);
+			expect(resumeButton()?.disabled).toBeFalse();
+			expect(lastToast()?.type).toBe('warning');
+			expect(lastToast()?.message).toContain('falta 1 página');
+		});
+
+		it('should let the reader try again after a failure', async () => {
+			save.and.rejectWith(new Error('sem rede'));
+			await openFromCopy();
+			await resume();
+
+			expect(lastToast()?.type).toBe('error');
+			expect(placeholders().length).toBe(2);
+			expect(resumeButton()?.disabled).toBeFalse();
+		});
+
+		it('should run one download at a time and leave another chapter alone', async () => {
+			let finish: (complete: boolean) => void = () => {};
+			save.and.returnValue(
+				new Promise((resolve) => {
+					finish = resolve;
+				}),
+			);
+			await openFromCopy();
+			const resuming = component.downloadMissingPages();
+			void component.downloadMissingPages();
+			await settle();
+			expect(resumeButton()?.disabled).toBeTrue();
+			expect(downloads.startBookDownload).toHaveBeenCalledTimes(1);
+
+			request.and.returnValue(of({ ...fromNetwork, id: 'c2' } as any));
+			await component.loadChapter('c2');
+			saved = whole;
+			finish(true);
+			await resuming;
+			expect(component.chapter()?.id).toBe('c2');
+			expect(component.chapter()?.pages).toEqual(fromNetwork.pages);
+		});
+
+		it('should go offline to a next chapter that is partial', async () => {
+			goOffline();
+			await open();
+			(downloads.getChapter as jasmine.Spy).and.resolveTo(partial as any);
+			const navigate = spyOn<any>(component, 'navigateToChapter');
+			await component.nextPage();
+			expect(navigate).toHaveBeenCalledWith('c2');
+		});
+
+		it('should open a copy of an older version, without status, as whole', async () => {
+			saved = { ...whole, status: undefined };
+			goOffline();
+			await open();
+			expect(component.chapter()?.pages.length).toBe(5);
+			expect(placeholders()).toEqual([]);
+			expect(host().querySelector('.missing-pages')).toBeNull();
+			component.onImageProgress({ pageIndex: 4, totalPages: 5 });
+			expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
 		});
 	});
 

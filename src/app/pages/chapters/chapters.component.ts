@@ -1,4 +1,8 @@
-import { DecimalPipe, isPlatformBrowser } from '@angular/common';
+import {
+	DecimalPipe,
+	isPlatformBrowser,
+	NgTemplateOutlet,
+} from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
 	AfterViewInit,
@@ -25,6 +29,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { HeaderStateService } from '@core/services/browser/header-state.service';
 import { MetaDataService } from '@core/services/browser/meta-data.service';
+import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { WakeLockService } from '@core/services/browser/wake-lock.service';
 import { NotificationSeverity } from '@core/services/notification';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
@@ -35,7 +40,10 @@ import {
 } from '@core/services/realtime/mqtt.service';
 import { NetworkStatusService } from '@core/services/realtime/network-status.service';
 import { BookService } from '@features/books/services/book.service';
-import { DownloadService } from '@features/books/services/download.service';
+import {
+	BookDeletedError,
+	DownloadService,
+} from '@features/books/services/download.service';
 import { SavedPagesService } from '@features/books/services/saved-pages.service';
 import { ChapterCommentsComponent } from '@features/reading/components/chapter-comments/chapter-comments.component';
 import { ChapterListComponent } from '@features/reading/components/chapter-list/chapter-list.component';
@@ -61,6 +69,7 @@ import {
 import { SettingsService } from '@features/user/services/settings.service';
 import { Chapter, ContentType, ImageMetadata, Page } from '@models/book.models';
 import { ContextMenuItem } from '@models/context-menu.models';
+import { OfflineChapter } from '@models/offline.models';
 import { ChapterIndexPipe } from '@shared/utils/pipes/chapter-index.pipe';
 import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
@@ -77,6 +86,11 @@ const MIN_SCROLL_TO_TOGGLE_BARS = 4;
 const TEXT_SLIDER_STEP = 5;
 const MIN_PDF_ZOOM = 50;
 const MAX_PDF_ZOOM = 150;
+
+function missingPagesText(count: number): string {
+	if (count === 0) return '';
+	return count === 1 ? 'falta 1 página' : `faltam ${count} páginas`;
+}
 
 type ChapterLoadOrigin =
 	| 'route'
@@ -112,6 +126,7 @@ type ChapterLoadFailureDiagnostic = {
 		IconsComponent,
 		RouterModule,
 		DecimalPipe,
+		NgTemplateOutlet,
 		ChapterIndexPipe,
 		AsideComponent,
 		IconButtonComponent,
@@ -145,7 +160,8 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	private highlightService = inject(HighlightService);
 	private router = inject(Router);
 	private platformId = inject(PLATFORM_ID);
-	private networkStatus = inject(NetworkStatusService);
+	protected networkStatus = inject(NetworkStatusService);
+	private ongoingWork = inject(OngoingWorkService);
 	private cdr = inject(ChangeDetectorRef);
 	private injector = inject(Injector);
 	private headerStateService = inject(HeaderStateService);
@@ -179,6 +195,15 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	protected readonly minPdfZoom = MIN_PDF_ZOOM;
 	protected readonly maxPdfZoom = MAX_PDF_ZOOM;
 	savedPageIndex = signal<number>(0);
+	/** How many pages the offline copy lacks, whether or not it is what is open. */
+	private missingPages = signal(0);
+	protected missingPagesLabel = computed(() =>
+		missingPagesText(this.missingPages()),
+	);
+	private resumingChapterId = signal<string | null>(null);
+	protected isResuming = computed(
+		() => this.resumingChapterId() === this.chapter()?.id,
+	);
 
 	private readonly chapterLoadErrorModalTitle = 'Erro ao carregar capítulo';
 	private readonly chapterLoadErrorModalMessage =
@@ -531,7 +556,16 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 				return;
 			}
 
+			const missingPages = await this.countMissingPages(chapter);
+			if (this.currentLoadRequestId !== requestId) return;
+
+			this.missingPages.set(missingPages);
 			this.chapter.set(chapter);
+			if (!silent && this.lacksPages(chapter)) {
+				this.notificationService.warning(
+					`Você está lendo sem conexão e ${this.missingPagesLabel()} deste capítulo.`,
+				);
+			}
 			this.totalPages.set(chapter.pages?.length ?? 0);
 			this.dismissedChapterLoadErrorModalId = null;
 			this.updateMetadata(chapter);
@@ -571,7 +605,128 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 				return this.loadOfflineChapter(id);
 			}
 		}
-		return lastValueFrom(this.chapterService.getChapter(id));
+		if (this.networkStatus.isOffline()) {
+			const partial = await this.loadPartialChapter(id);
+			if (partial) return partial;
+		}
+		try {
+			return await lastValueFrom(this.chapterService.getChapter(id));
+		} catch (error) {
+			// The service worker answers 504 when the server is out of reach.
+			const isUnreachable =
+				error instanceof HttpErrorResponse &&
+				(error.status === 0 || error.status === 504);
+			const partial = isUnreachable
+				? await this.loadPartialChapter(id)
+				: null;
+			if (partial) return partial;
+			throw error;
+		}
+	}
+
+	private async loadPartialChapter(id: string): Promise<Chapter | null> {
+		const saved = await this.downloadService.getChapter(id);
+		return saved?.status === 'partial' ? this.loadOfflineChapter(id) : null;
+	}
+
+	private lacksPages(chapter: Chapter): boolean {
+		return !!chapter.pages?.some((page) => page.missing);
+	}
+
+	private async countMissingPages({ id, pages }: Chapter): Promise<number> {
+		const shown = pages?.filter((page) => page.missing).length;
+		if (shown) return shown;
+		try {
+			const saved = await this.downloadService.getChapter(id);
+			return saved?.missingPages?.length ?? 0;
+		} catch {
+			return 0;
+		}
+	}
+
+	async downloadMissingPages() {
+		const opened = this.chapter();
+		if (!opened || this.isResuming()) return;
+
+		const label = `Capítulo ${opened.index}`;
+		this.resumingChapterId.set(opened.id);
+		try {
+			const isComplete = await this.ongoingWork.track(async () => {
+				const [save, book, chapter] = await Promise.all([
+					this.downloadService.startBookDownload(opened.bookId),
+					lastValueFrom(this.bookService.getBook(opened.bookId)),
+					lastValueFrom(this.chapterService.getChapter(opened.id)),
+				]);
+				return save(book, chapter);
+			});
+			const missing = await this.showDownloadedPages(opened.id);
+			if (isComplete) {
+				this.notificationService.success(
+					`${label} baixado por inteiro.`,
+				);
+			} else {
+				this.notificationService.warning(
+					`${label} ainda incompleto: ${missingPagesText(missing)}. Tente de novo.`,
+				);
+			}
+		} catch (error) {
+			if (error instanceof BookDeletedError) {
+				this.notificationService.warning(
+					'O livro foi excluído dos downloads.',
+				);
+				return;
+			}
+			console.error('Error resuming download', error);
+			this.notificationService.error(
+				'Não foi possível baixar as páginas que faltam. Verifique sua conexão e tente de novo.',
+			);
+		} finally {
+			this.resumingChapterId.update((id) =>
+				id === opened.id ? null : id,
+			);
+		}
+	}
+
+	/** Fills the open chapter without moving the reader. Returns how many pages are still missing. */
+	private async showDownloadedPages(id: string): Promise<number> {
+		const saved = await this.downloadService.getChapter(id);
+		const missing = saved?.missingPages?.length ?? 0;
+		const current = this.chapter();
+		if (this.destroyRef.destroyed || current?.id !== id) return missing;
+
+		if (saved && this.lacksPages(current)) {
+			if (saved.pages.length + missing !== current.pages.length) {
+				await this.loadChapter(id, false, true, 'refresh');
+				return missing;
+			}
+			this.chapter.set({
+				...current,
+				pages: this.offlinePages(saved, current.pages),
+			});
+		}
+		this.missingPages.set(missing);
+		return missing;
+	}
+
+	/** Every page in its position, reusing the ones already shown. */
+	private offlinePages(saved: OfflineChapter, shown: Page[] = []): Page[] {
+		const missing = new Set(saved.missingPages);
+		const blobs = saved.pages.values();
+		return Array.from(
+			{ length: saved.pages.length + missing.size },
+			(_, position) => {
+				const index = position.toString();
+				const blob = missing.has(position)
+					? undefined
+					: blobs.next().value;
+				if (!blob) return { index, path: '', missing: true };
+
+				const page = shown[position];
+				return page && !page.missing
+					? page
+					: { index, path: this.createObjectUrl(blob) };
+			},
+		);
 	}
 
 	private async classifyChapterLoadFailureOnNull(
@@ -715,17 +870,12 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			);
 			if (this.destroyRef.destroyed) return null;
 
-			const pages = offlineChapter.pages.map((blob, index) => ({
-				index: index.toString(),
-				path: this.createObjectUrl(blob),
-			}));
-
 			return {
 				id: offlineChapter.id,
 				bookId: offlineChapter.bookId,
 				title: offlineChapter.title,
 				index: offlineChapter.index,
-				pages: pages,
+				pages: this.offlinePages(offlineChapter),
 				bookTitle: offlineBook?.title || '',
 				totalChapters: offlineBook?.totalChapters || 0,
 				originalUrl: '',
@@ -770,9 +920,11 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			);
 		}
 
+		// Nobody has read a chapter that still lacks pages.
 		if (
-			visualProgressPercentage >= this.READ_THRESHOLD_PERCENTAGE ||
-			isLastPage
+			!this.lacksPages(currentChapter) &&
+			(visualProgressPercentage >= this.READ_THRESHOLD_PERCENTAGE ||
+				isLastPage)
 		) {
 			void this.markCurrentChapterAsRead();
 		}
@@ -1047,7 +1199,11 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		if (direction === 'next') {
 			const isNextDownloaded =
 				await this.downloadService.isChapterDownloaded(targetChapterId);
-			if (!isNextDownloaded && this.networkStatus.isOffline()) {
+			if (
+				!isNextDownloaded &&
+				this.networkStatus.isOffline() &&
+				!(await this.downloadService.getChapter(targetChapterId))
+			) {
 				this.modalNotificationService.show(
 					'Você chegou ao fim',
 					'Você chegou ao último capítulo baixado e está sem internet.',
@@ -1056,7 +1212,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 				);
 				return;
 			}
-			await this.markChapterAsCompleted();
+			if (!this.lacksPages(current)) await this.markChapterAsCompleted();
 		}
 
 		this.navigateToChapter(targetChapterId);

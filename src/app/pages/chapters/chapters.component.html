@@ -121,6 +121,22 @@
 					}
 					@default {
 						@defer (on immediate) {
+							<ng-template #resumeDownload>
+								@if (networkStatus.isOnline()) {
+									<button
+										type="button"
+										class="action"
+										[disabled]="isResuming()"
+										(click)="downloadMissingPages()"
+										(dblclick)="$event.stopPropagation()"
+									>
+										<app-icons name="download" size="20" />
+										{{ isResuming() ? 'Baixando…' : 'Baixar o que falta' }}
+									</button>
+								} @else {
+									<p class="offline-hint">Conecte-se à internet para baixar o que falta.</p>
+								}
+							</ng-template>
 							<app-image-reader
 								[pages]="currentChapter.pages"
 								[showPageNumbers]="settings().showPageNumbers"
@@ -128,11 +144,19 @@
 								[bookDominantColor]="bookDominantColor()"
 								[bookMetadata]="bookMetadata()"
 								[isBlurred]="privacyService.isBlurred()"
+								[missingPageAction]="resumeDownload"
 								(progressChange)="onImageProgress($event)"
 								(contextMenu)="
 									onContextMenu($event.event, $event.page, $event.index)
 								"
-							/>
+							>
+								@if (missingPagesLabel()) {
+									<section class="missing-pages" aria-label="Download incompleto">
+										<p>Download incompleto: {{ missingPagesLabel() }} deste capítulo.</p>
+										<ng-container [ngTemplateOutlet]="resumeDownload" />
+									</section>
+								}
+							</app-image-reader>
 						}
 					}
 				}

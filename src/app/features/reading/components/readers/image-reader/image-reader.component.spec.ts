@@ -193,6 +193,62 @@ describe('ImageReaderComponent', () => {
 		expect(page.offsetHeight).toBe(600);
 	});
 
+	it('should keep the page being read when the missing ones arrive', async () => {
+		const image = document.createElement('canvas');
+		image.width = 100;
+		image.height = 300;
+		const path = image.toDataURL();
+		document.body.style.paddingBottom = '100vh';
+		fixture.nativeElement.style.width = '300px';
+		const pages = [0, 1, 2, 3, 4].map((index) =>
+			index === 1
+				? { index: `${index}`, path: '', missing: true }
+				: { index: `${index}`, path },
+		);
+		fixture.componentRef.setInput('pages', pages);
+		fixture.autoDetectChanges();
+		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+		await wait(300);
+		const events: number[] = [];
+		component.progressChange.subscribe((e) => events.push(e.pageIndex));
+		component.scrollToPage(3);
+		await wait(300);
+		const page: HTMLElement =
+			fixture.nativeElement.querySelector('#page-3');
+		const { top } = page.getBoundingClientRect();
+
+		fixture.componentRef.setInput(
+			'pages',
+			pages.map((shown) =>
+				shown.missing ? { index: shown.index, path } : shown,
+			),
+		);
+		await wait(500);
+
+		expect(fixture.nativeElement.querySelector('.missing-page')).toBeNull();
+		expect(fixture.nativeElement.querySelector('#page-1 img')).toBeTruthy();
+		expect(page.getBoundingClientRect().top).toBeCloseTo(top, 0);
+		expect(component.loadedPages.has(3)).toBeTrue();
+		expect(events.at(-1)).toBe(3);
+		document.body.style.paddingBottom = '';
+		window.scrollTo(0, 0);
+	});
+
+	it('should not offer the image actions on a missing page', () => {
+		const opened = jasmine.createSpy('contextMenu');
+		component.contextMenu.subscribe(opened);
+		fixture.componentRef.setInput('pages', [
+			{ index: '0', path: '', missing: true },
+		]);
+		fixture.detectChanges();
+		const page: HTMLElement =
+			fixture.nativeElement.querySelector('#page-0');
+		page.dispatchEvent(new MouseEvent('contextmenu'));
+		expect(opened).not.toHaveBeenCalled();
+		expect(page.querySelector('img')).toBeNull();
+		expect(page.textContent).toContain('A página 1 não foi baixada.');
+	});
+
 	it('should report a page that is short or was already read when sent to it', async () => {
 		document.body.style.paddingBottom = '100vh';
 		fixture.nativeElement.style.width = '300px';

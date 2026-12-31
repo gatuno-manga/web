@@ -277,6 +277,8 @@ export interface Page {
 	path: string;
 	blurHash?: string;
 	metadata?: ImageMetadata;
+	/** The offline copy of the chapter lacks this page, so there is no path. */
+	missing?: boolean;
 }
 
 export interface BookPageOptions extends PageRequest {
