@@ -120,7 +120,7 @@ svg {
 	fill: var(--primary-color);
 	stroke: none;
 	transform-origin: 50% 60%;
-	animation: blink 3.5s infinite;
+	animation: blink calc(3.5s * var(--motion-scale)) infinite;
 
 	@include mobile {
 		width: 36.3%;
@@ -129,7 +129,7 @@ svg {
 
 .pupils {
 	fill: var(--app-background-color);
-	animation: hide-pupils 3.5s infinite;
+	animation: hide-pupils calc(3.5s * var(--motion-scale)) infinite;
 }
 
 .sound {
@@ -232,11 +232,4 @@ p {
 	font-size: 12px;
 	font-weight: 500;
 	line-height: 1.3;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.eyes,
-	.pupils {
-		animation: none;
-	}
 }

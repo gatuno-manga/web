@@ -15,6 +15,13 @@
 			@if (hasImage()) {
 				<img [src]="previewUrl()" [alt]="cover().title" appImageFallback />
 			}
+			@if (uploadProgress() !== null) {
+				<app-upload-preview
+					animate.leave="upload-leave"
+					[src]="previewUrl()!"
+					[progress]="uploadProgress() ?? 0"
+				/>
+			}
 		</div>
 		<div class="fields">
 			<app-input
@@ -55,6 +62,6 @@
 			appearance="atom"
 			[disabled]="isSaving()"
 			(click)="onSave()"
-		>{{ isSaving() ? 'Salvando…' : 'Salvar' }}</app-button>
+		>{{ saveLabel() }}</app-button>
 	</div>
 </div>

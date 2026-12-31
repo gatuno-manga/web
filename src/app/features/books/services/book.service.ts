@@ -1,6 +1,10 @@
 import { isPlatformBrowser } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject, NgZone, PLATFORM_ID } from '@angular/core';
+import {
+	ProgressListener,
+	withUploadProgress,
+} from '@core/http/with-upload-progress';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { MqttService } from '@core/services/realtime/mqtt.service';
 import { environment } from '@environments/environment';
@@ -594,16 +598,19 @@ export class BookService {
 		coverId: string,
 		file: File,
 		title?: string,
+		onProgress?: ProgressListener,
 	) {
 		const formData = new FormData();
 		formData.append('file', file);
 		if (title) {
 			formData.append('title', title);
 		}
-		return this.http.patch<Cover>(
-			`books/${bookId}/covers/${coverId}/image`,
-			formData,
-		);
+		return this.http
+			.patch<Cover>(`books/${bookId}/covers/${coverId}/image`, formData, {
+				observe: 'events',
+				reportUploadProgress: true,
+			})
+			.pipe(withUploadProgress(onProgress));
 	}
 
 	deleteCover(bookId: string, coverId: string) {

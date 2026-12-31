@@ -1,4 +1,7 @@
+import { isPlatformBrowser } from '@angular/common';
 import {
+	FetchBackend,
+	HttpBackend,
 	provideHttpClient,
 	withFetch,
 	withInterceptors,
@@ -9,6 +12,7 @@ import {
 	inject,
 	isDevMode,
 	LOCALE_ID,
+	PLATFORM_ID,
 	provideBrowserGlobalErrorListeners,
 	provideEnvironmentInitializer,
 	provideZonelessChangeDetection,
@@ -25,13 +29,16 @@ import {
 	withNavigationErrorHandler,
 	withPreloading,
 	withRouterConfig,
+	withViewTransitions,
 } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
 import { GlobalErrorHandler } from '@core/errors/global-error-handler';
+import { UploadProgressBackend } from '@core/http/upload-progress.backend';
 import { HttpClientRequestInterceptor } from '@core/interceptors/http-client-request.interceptor';
 import { httpClientResponseInterceptor } from '@core/interceptors/http-client-response.interceptor';
 import { isTransferable } from '@core/interceptors/transfer-cache';
 import { writeTrackingInterceptor } from '@core/interceptors/write-tracking.interceptor';
+import { animatePageChange } from '@core/routing/page-transition';
 import { scrollToTopOnNewPage } from '@core/routing/scroll-to-top';
 import { SelectivePreloadingStrategy } from '@core/routing/selective-preloading.strategy';
 import { reloadOnStaleChunk } from '@core/routing/stale-chunk.handler';
@@ -51,6 +58,10 @@ export const appConfig: ApplicationConfig = {
 			withPreloading(SelectivePreloadingStrategy),
 			withNavigationErrorHandler(reloadOnStaleChunk),
 			withInMemoryScrolling(),
+			withViewTransitions({
+				skipInitialTransition: true,
+				onViewTransitionCreated: animatePageChange,
+			}),
 		),
 		provideEnvironmentInitializer(scrollToTopOnNewPage),
 		provideEnvironmentInitializer(() => inject(UpdateService).start()),
@@ -71,6 +82,15 @@ export const appConfig: ApplicationConfig = {
 				httpClientResponseInterceptor,
 			]),
 		),
+		UploadProgressBackend,
+		{
+			provide: HttpBackend,
+			// The server uploads nothing, and Angular expects `fetch` there.
+			useFactory: () =>
+				isPlatformBrowser(inject(PLATFORM_ID))
+					? inject(UploadProgressBackend)
+					: inject(FetchBackend),
+		},
 		provideServiceWorker('custom-sw.js', {
 			enabled: !isDevMode(),
 			registrationStrategy: 'registerWhenStable:30000',

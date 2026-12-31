@@ -1,6 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { computed, Injectable, inject, signal } from '@angular/core';
 import { toObservable } from '@angular/core/rxjs-interop';
+import {
+	ProgressListener,
+	withUploadProgress,
+} from '@core/http/with-upload-progress';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { Role, UserProfile } from '@models/user.models';
 import {
@@ -105,25 +109,33 @@ export class UserService {
 		);
 	}
 
-	uploadAvatar(file: File) {
+	uploadAvatar(file: File, onProgress?: ProgressListener) {
 		const formData = new FormData();
 		formData.append('file', file);
 
 		return this.http
-			.patch<{ data: UserProfile }>('/users/me/avatar', formData)
+			.patch<{ data: UserProfile }>('/users/me/avatar', formData, {
+				observe: 'events',
+				reportUploadProgress: true,
+			})
 			.pipe(
+				withUploadProgress(onProgress),
 				map((res) => res.data),
 				tap((profile) => this.mergeProfile(profile)),
 			);
 	}
 
-	uploadBanner(file: File) {
+	uploadBanner(file: File, onProgress?: ProgressListener) {
 		const formData = new FormData();
 		formData.append('file', file);
 
 		return this.http
-			.patch<{ data: UserProfile }>('/users/me/banner', formData)
+			.patch<{ data: UserProfile }>('/users/me/banner', formData, {
+				observe: 'events',
+				reportUploadProgress: true,
+			})
 			.pipe(
+				withUploadProgress(onProgress),
 				map((res) => res.data),
 				tap((profile) => this.mergeProfile(profile)),
 			);

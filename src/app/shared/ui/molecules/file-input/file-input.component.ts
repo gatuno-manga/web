@@ -10,11 +10,12 @@ import {
 	viewChild,
 } from '@angular/core';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
+import { UploadPreviewComponent } from '@ui/molecules/upload-preview/upload-preview.component';
 
 @Component({
 	selector: 'app-file-input',
 	standalone: true,
-	imports: [CommonModule, IconsComponent],
+	imports: [CommonModule, IconsComponent, UploadPreviewComponent],
 	templateUrl: './file-input.component.html',
 	styleUrl: './file-input.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -26,10 +27,23 @@ export class FileInputComponent {
 	maxSize = input<number | null>(null); // MB
 	initialPreviewUrl = input<string | null>(null);
 	isLoading = input<boolean>(false);
+	/** Upload progress, from 0 to 1. */
+	progress = input(0);
+	/** The chosen file was not sent, and can be sent again. */
+	failed = input(false);
 	variant = input<'default' | 'avatar' | 'banner'>('default');
 
 	fileSelected = output<File | null>();
 	error = output<string | null>();
+	retry = output<void>();
+
+	percent = computed(() => Math.round(this.progress() * 100));
+	uploadLabel = computed(() => {
+		if (this.variant() === 'avatar') return `${this.percent()}%`;
+		// All was sent, and the server is still working on the picture.
+		if (this.percent() === 100) return 'Salvando…';
+		return `Enviando… ${this.percent()}%`;
+	});
 
 	inputRef = viewChild<ElementRef<HTMLInputElement>>('input');
 
@@ -101,6 +115,11 @@ export class FileInputComponent {
 		if (input) {
 			input.nativeElement.value = '';
 		}
+	}
+
+	onRetry(event: Event) {
+		event.stopPropagation();
+		this.retry.emit();
 	}
 
 	triggerInput() {

@@ -1,5 +1,5 @@
 <div class="page">
-	@defer (when !isLoading()) {
+	@defer (when !isLoading() && !travellingCover.moving()) {
 		@if (book(); as b) {
 			<div class="backdrop" aria-hidden="true">
 				<div
@@ -32,21 +32,36 @@
 							<app-icons name="image" size="48" />
 						</div>
 						@if (b.cover) {
-							@if (b.blurHash || b.coverMetadata?.blurHash; as hash) {
-								<div class="cover-blur" [class.fade-out]="isImageLoaded()">
-									<app-blurhash
-										[hash]="hash"
-										[width]="b.coverMetadata?.width || 32"
-										[height]="b.coverMetadata?.height || 32"
-									/>
-								</div>
+							@if (coverPreview(); as preview) {
+								<img class="cover-preview" [src]="preview" alt="" />
+							} @else if (b.blurHash || b.coverMetadata?.blurHash; as hash) {
+								@if (!isCoverShown()) {
+									<div class="cover-blur" animate.leave="placeholder-leave">
+										@if (motion.reduced()) {
+											<app-blurhash
+												[hash]="hash"
+												[width]="b.coverMetadata?.width || 32"
+												[height]="b.coverMetadata?.height || 32"
+											/>
+										} @else {
+											<app-liquid-blurhash
+												[hash]="hash"
+												[image]="loadedCover()"
+												[still]="coverFailed()"
+												(revealed)="isImageLoaded.set(true)"
+											/>
+										}
+									</div>
+								}
 							}
 							<img
 								class="cover-image"
 								[src]="b.cover"
 								alt="Capa do livro {{ b.title }}"
-								[class.loaded]="isImageLoaded()"
-								(load)="onImageLoad()"
+								[class.loaded]="isCoverShown()"
+								#cover
+								(load)="onCoverLoad(cover)"
+								(error)="coverFailed.set(true)"
 								fetchpriority="high"
 								appImageFallback
 							/>
@@ -279,7 +294,11 @@
 		<div class="content skeleton" aria-hidden="true">
 			<div class="back placeholder"></div>
 			<div class="book">
-				<div class="book-cover placeholder"></div>
+				<div class="book-cover placeholder" [class.travelling]="travellingCover.moving()">
+					@if (travellingCover.arrived()?.image; as image) {
+						<img class="cover-preview" [src]="image" alt="" />
+					}
+				</div>
 				<div class="heading">
 					<div class="placeholder skeleton-title"></div>
 					<div class="placeholder skeleton-byline"></div>

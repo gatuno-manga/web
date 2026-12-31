@@ -76,12 +76,10 @@
 	}
 
 	&.confirmation {
-		@include glass-overlay;
 		max-width: 310px;
 		gap: 16px;
 		padding: 24px 24px 16px;
 		border-color: rgb(from var(--app-text-color) r g b / 0.1);
-		background: var(--context-menu-bg);
 		box-shadow: 0 12px 40px rgb(from var(--shadow-color) r g b / 0.4);
 	}
 }

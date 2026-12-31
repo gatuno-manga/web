@@ -5,7 +5,6 @@ import { ProfileVisibilityService } from '@features/user/services/profile-visibi
 import { UserService } from '@features/user/services/user.service';
 import { UserProfile } from '@models/user.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
-import { FileInputComponent } from '@ui/molecules/file-input/file-input.component';
 import { of, throwError } from 'rxjs';
 import { ProfileComponent } from './profile.component';
 
@@ -104,22 +103,25 @@ describe('ProfileComponent', () => {
 		).toBeFalse();
 	});
 
-	it('does not leave the preview of an image that was not saved', async () => {
+	it('offers to send again the image that failed, without choosing it', async () => {
 		spyOn(console, 'error');
 		userServiceSpy.uploadAvatar.and.returnValue(
 			throwError(() => new Error('500')),
 		);
-		const input = { localPreviewUrl: signal<string | null>('blob:x') };
-		await component.onAvatarSelected(
-			new File([], 'a.png'),
-			input as unknown as FileInputComponent,
-		);
+		const file = new File([], 'a.png');
+		await component.onAvatarSelected(file);
 		await fixture.whenStable();
 
-		expect(input.localPreviewUrl()).toBeNull();
-		expect(component.isAvatarLoading()).toBeFalse();
+		expect(component.avatar.unsent()).toBe(file);
+		expect(component.avatar.isLoading()).toBeFalse();
 		expect(
 			fixture.nativeElement.querySelector('[role=alert]').textContent,
 		).toContain('Não foi possível enviar a imagem');
+
+		userServiceSpy.uploadAvatar.and.returnValue(of(mockProfile));
+		await component.onAvatarSelected(component.avatar.unsent());
+
+		expect(component.avatar.unsent()).toBeNull();
+		expect(component.imageError()).toBeNull();
 	});
 });

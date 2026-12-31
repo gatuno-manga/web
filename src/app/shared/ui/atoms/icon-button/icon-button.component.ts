@@ -1,10 +1,14 @@
 import {
+	afterRenderEffect,
 	ChangeDetectionStrategy,
 	Component,
 	ElementRef,
+	inject,
 	input,
+	untracked,
 	viewChild,
 } from '@angular/core';
+import { MotionService } from '@core/services/theme/motion.service';
 import { IconsComponent } from '../icons/icons.component';
 
 @Component({
@@ -61,6 +65,25 @@ export class IconButtonComponent {
 
 	private button =
 		viewChild.required<ElementRef<HTMLButtonElement>>('button');
+
+	private icon = viewChild.required('icon', { read: ElementRef });
+	private motion = inject(MotionService);
+	/** A state that comes from the server is not an answer to the user. */
+	protected wasClicked = false;
+
+	constructor() {
+		afterRenderEffect(() => {
+			const isOn = this.ariaPressed();
+			const isAnswer = this.wasClicked;
+			this.wasClicked = false;
+			if (!isOn || !isAnswer) return;
+			if (untracked(this.motion.reduced)) return;
+			this.icon().nativeElement.animate(
+				{ translate: ['0 0', '0 -5px', '0 0'] },
+				{ duration: 250, easing: 'ease-out' },
+			);
+		});
+	}
 
 	focus() {
 		this.button().nativeElement.focus();

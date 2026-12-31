@@ -26,7 +26,6 @@ export interface ReaderSettings {
 	/** What the dyslexia mode replaced, given back when it is turned off. */
 	beforeDyslexiaMode?: Partial<ReaderSettings>;
 	readingRuler?: boolean;
-	reduceMotion?: boolean;
 
 	// Browser API Settings
 	keepAwake?: boolean;
@@ -65,7 +64,6 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
 	readingTheme: 'default',
 	dyslexiaMode: false,
 	readingRuler: false,
-	reduceMotion: false,
 	keepAwake: false,
 	privacyBlurOnHide: false,
 	privacyBlurOnIdle: false,

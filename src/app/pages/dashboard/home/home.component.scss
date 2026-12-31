@@ -123,10 +123,6 @@ dd {
 	span {
 		flex: 1 0 3px;
 		transition: flex-grow var(--motion-cover) var(--motion-ease);
-
-		@media (prefers-reduced-motion: reduce) {
-			transition: none;
-		}
 	}
 
 	.process {
@@ -215,10 +211,6 @@ dd,
 		border-radius: 0 4px 4px 0;
 		background-color: rgb(from var(--app-text-color) r g b / 0.4);
 		transition: translate var(--motion-cover) var(--motion-ease);
-
-		@media (prefers-reduced-motion: reduce) {
-			transition: none;
-		}
 	}
 }
 

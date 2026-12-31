@@ -46,7 +46,7 @@ h2 {
 }
 
 .spin {
-	animation: spin 1s linear infinite;
+	animation: spin calc(1s * var(--motion-scale)) linear infinite;
 }
 
 .reviews-grid {

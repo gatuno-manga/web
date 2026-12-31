@@ -4,7 +4,6 @@
 	[class.bars-hidden]="!barsVisible()"
 	[class.progress-on-top]="settings().progressBarPosition === 'top'"
 	[class.zoomed]="pdfZoom() > 100"
-	[class.reduce-motion]="settings().reduceMotion"
 	[class.epub]="isEpub()"
 >
 	<header class="bar" (focusin)="barsVisible.set(true)">
@@ -219,7 +218,7 @@
 						Fim do capítulo {{ currentChapter.index | chapterIndex }}
 					</h2>
 					@if (chapterRead()) {
-						<p class="read-mark">
+						<p class="read-mark" animate.enter="dialog-enter">
 							<app-icons name="eye" size="16" />
 							Marcado como lido
 						</p>

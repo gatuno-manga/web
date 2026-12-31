@@ -62,10 +62,15 @@
 							<li class="card" [style.--cover-color]="reads.book.dominantColor || null">
 								<!-- Same destination as the title, so only pointers need it. -->
 								<a class="cover" [routerLink]="['/books', reads.book.id]" tabindex="-1" aria-hidden="true">
-									@if (reads.book.blurHash; as hash) {
-										<app-blurhash class="cover-blur" [hash]="hash" [width]="2" [height]="3" />
-									}
 									@if (reads.book.cover; as cover) {
+										@if (reveal.pending()) {
+											<app-halftone
+												class="cover-dots"
+												animate.leave="placeholder-leave"
+												[hash]="reads.book.blurHash"
+												[color]="reads.book.dominantColor"
+											/>
+										}
 										<img
 											class="cover-image"
 											[ngSrc]="cover"
@@ -74,6 +79,8 @@
 											[priority]="reads.coverPriority"
 											alt=""
 											appImageFallback
+											appImageReveal
+											#reveal="imageReveal"
 										/>
 									}
 									@if (reads.flag; as flag) {
