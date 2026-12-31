@@ -6,6 +6,7 @@ import {
 } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BookService } from '@features/books/services/book.service';
+import { BookList } from '@models/book.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, Subject } from 'rxjs';
 import { SearchMoleculeComponent } from './search.molecule';
@@ -127,6 +128,30 @@ describe('SearchMoleculeComponent', () => {
 		fixture.nativeElement.querySelector('.search-submit button').click();
 
 		expect(mockRouter.navigate).not.toHaveBeenCalled();
+	});
+
+	it('should download covers as small as the results show them on each screen', () => {
+		component.isSearchExpanded.set(true);
+		component.searchResults.set([
+			{
+				id: '1',
+				title: 'Lâmina Rubra',
+				cover: 'http://covers.test/b1_w300.jpg',
+				coverVariants: [300, 150, 75].map((width) => ({
+					width,
+					url: `http://covers.test/b1_w${width}.jpg`,
+				})),
+			} as BookList,
+		]);
+		fixture.detectChanges();
+
+		expect(
+			fixture.nativeElement
+				.querySelector('.book-mini-cover')
+				.getAttribute('srcset'),
+		).toBe(
+			'http://covers.test/b1_w75.jpg 1x, http://covers.test/b1_w75.jpg 2x, http://covers.test/b1_w150.jpg 3x',
+		);
 	});
 
 	it('should clear search', () => {
