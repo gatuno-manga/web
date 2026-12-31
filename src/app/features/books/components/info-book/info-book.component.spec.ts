@@ -186,6 +186,39 @@ describe('InfoBookComponent', () => {
 		expect(component.covers()[0].id).toBe('cv1');
 	});
 
+	it('shows each art above its placeholder', async () => {
+		const image =
+			'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+		mockBookService.getCovers.and.returnValue(
+			of([{ id: 'cv1', url: image }]),
+		);
+		// The component picks its first tab after the first render.
+		await fixture.whenStable();
+		component.selectTab(component.tab.covers);
+		fixture.detectChanges();
+		await fixture.whenStable();
+		fixture.detectChanges();
+
+		const tab: HTMLElement = fixture.nativeElement.querySelector('#covers');
+		const cover = tab.querySelector('.cover') as HTMLElement;
+		const img = cover.querySelector('img') as HTMLElement;
+		tab.style.transition = 'none';
+		cover.style.contentVisibility = 'visible';
+		// Images ignore the pointer, which would hide them from the lookup.
+		img.style.pointerEvents = 'auto';
+		img.scrollIntoView({ block: 'center' });
+		const { x, y, width, height } = img.getBoundingClientRect();
+
+		const topToBottom = document
+			.elementsFromPoint(x + width / 2, y + height / 2)
+			.filter((el) => el === img || el.matches('.cover-placeholder'));
+
+		expect(topToBottom).toEqual([
+			img,
+			cover.querySelector('.cover-placeholder') as HTMLElement,
+		]);
+	});
+
 	it('loadExtraInfo should set extraInfo from service', () => {
 		component.loadExtraInfo();
 		expect(mockBookService.getInfo).toHaveBeenCalledWith('book-1');
