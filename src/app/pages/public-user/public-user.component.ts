@@ -18,9 +18,18 @@ import {
 	PublicUserBundle,
 	PublicUserService,
 } from '@features/user/services/public-user.service';
+import { isUuid } from '@shared/utils/uuid.utils';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
 import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
-import { catchError, map, of, Subject, startWith, switchMap } from 'rxjs';
+import {
+	catchError,
+	map,
+	Observable,
+	of,
+	Subject,
+	startWith,
+	switchMap,
+} from 'rxjs';
 
 type PublicUserState =
 	| 'loading'
@@ -80,7 +89,9 @@ export class PublicUserComponent implements OnInit {
 		this.retries.next();
 	}
 
-	private load(userId: string) {
+	private load(userId: string): Observable<PublicUserState> {
+		if (!isUuid(userId)) return of('not-found');
+
 		return this.publicUserService.getPublicUserBundle(userId).pipe(
 			map(
 				(bundle): PublicUserState => ({

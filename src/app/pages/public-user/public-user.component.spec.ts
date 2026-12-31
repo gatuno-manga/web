@@ -14,9 +14,12 @@ import { PublicUserComponent } from './public-user.component';
 
 registerLocaleData(localePt, 'pt-BR');
 
+const USER = '0b6f7a52-3c1d-4e8f-9a2b-5d4c3e2f1a01';
+const OTHER_USER = '0b6f7a52-3c1d-4e8f-9a2b-5d4c3e2f1a02';
+
 const bundle = (userName: string): PublicUserBundle => ({
 	profile: {
-		id: 'u1',
+		id: USER,
 		userName,
 		name: 'Marina Costa',
 		profileImageUrl: '',
@@ -32,10 +35,10 @@ describe('PublicUserComponent', () => {
 	let element: HTMLElement;
 	let load: jasmine.Spy<PublicUserService['getPublicUserBundle']>;
 	let setMetaData: jasmine.Spy<MetaDataService['setMetaData']>;
-	const params = new BehaviorSubject(convertToParamMap({ userId: 'u1' }));
+	const params = new BehaviorSubject(convertToParamMap({ userId: USER }));
 
 	beforeEach(() => {
-		params.next(convertToParamMap({ userId: 'u1' }));
+		params.next(convertToParamMap({ userId: USER }));
 		load = jasmine
 			.createSpy('getPublicUserBundle')
 			.and.returnValue(of(bundle('marina.le')));
@@ -93,7 +96,7 @@ describe('PublicUserComponent', () => {
 			element
 				.querySelector('app-collection-card a')
 				?.getAttribute('href'),
-		).toBe('/collection/c1?owner=u1');
+		).toBe(`/collection/c1?owner=${USER}`);
 	});
 
 	for (const status of [400, 404]) {
@@ -106,6 +109,17 @@ describe('PublicUserComponent', () => {
 			expect(setMetaData).toHaveBeenCalledWith(
 				jasmine.objectContaining({ robots: 'noindex' }),
 			);
+		});
+	}
+
+	for (const userId of ['../../x', `${USER}/../../x`, 'marina']) {
+		it(`asks the API for nothing when the id is ${userId}`, () => {
+			params.next(convertToParamMap({ userId }));
+			render();
+
+			// In the path of the request, it would reach another endpoint.
+			expect(load).not.toHaveBeenCalled();
+			expect(heading()).toBe('Perfil não encontrado');
 		});
 	}
 
@@ -130,11 +144,11 @@ describe('PublicUserComponent', () => {
 	it('drops the answer of the profile that was left', () => {
 		const left = new Subject<PublicUserBundle>();
 		load.and.callFake((userId) =>
-			userId === 'u1' ? left : of(bundle('outra.pessoa')),
+			userId === USER ? left : of(bundle('outra.pessoa')),
 		);
 		render();
 
-		params.next(convertToParamMap({ userId: 'u2' }));
+		params.next(convertToParamMap({ userId: OTHER_USER }));
 		left.next(bundle('marina.le'));
 		fixture.detectChanges();
 
