@@ -1,4 +1,5 @@
 import { isPlatformBrowser, Location } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import {
 	ChangeDetectionStrategy,
 	Component,
@@ -7,6 +8,7 @@ import {
 	OnDestroy,
 	OnInit,
 	PLATFORM_ID,
+	RESPONSE_INIT,
 	signal,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -146,6 +148,7 @@ export class BookComponent implements OnInit, OnDestroy {
 	private location = inject(Location);
 	private chapterIndexPipe = inject(ChapterIndexPipe);
 	private platformId = inject(PLATFORM_ID);
+	private responseInit = inject(RESPONSE_INIT, { optional: true });
 	private env = inject(ENVIRONMENT, { optional: true });
 
 	goBack() {
@@ -216,8 +219,16 @@ export class BookComponent implements OnInit, OnDestroy {
 					this.setupWebSocket(book.id);
 				}
 			},
-			error: async () => {
+			error: async (error: unknown) => {
 				if (!isPlatformBrowser(this.platformId)) {
+					// Any other failure may be temporary, so it must not tell crawlers to drop the page.
+					if (
+						this.responseInit &&
+						error instanceof HttpErrorResponse &&
+						error.status === 404
+					) {
+						this.responseInit.status = 404;
+					}
 					// Prevent SSR from redirecting. Let the client hydrate and retry fetching the book.
 					return;
 				}
