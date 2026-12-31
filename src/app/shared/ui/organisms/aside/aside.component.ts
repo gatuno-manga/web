@@ -36,7 +36,7 @@ export class AsideComponent implements OnInit, OnDestroy {
 	isOpen = model(false);
 	private touchStartX = 0;
 	private touchStartY = 0;
-	private isDragging = signal(false);
+	protected isDragging = signal(false);
 	public dragOffset = signal(0);
 	private isBrowser: boolean;
 

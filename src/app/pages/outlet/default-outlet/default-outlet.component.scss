@@ -42,7 +42,6 @@ app-header {
 	position: absolute;
 	inset: 0;
 	background-color: rgb(from var(--black) r g b / 0.5);
-	animation: fadeIn 0.3s ease-in-out;
 	pointer-events: auto;
 }
 
@@ -55,7 +54,7 @@ app-header {
 	height: 100%;
 	background-color: var(--app-background-color);
 	transform: translateX(-100%);
-	transition: transform 0.3s ease-in-out;
+	transition: transform var(--motion-drawer-out) var(--motion-ease);
 	pointer-events: auto;
 	overflow-y: auto;
 	outline: none;
@@ -68,6 +67,7 @@ app-header {
 
 	.sidebar-content {
 		transform: translateX(0);
+		transition-duration: var(--motion-drawer-in);
 	}
 }
 
@@ -115,14 +115,5 @@ app-header {
 			display: flex;
 			flex-direction: column;
 		}
-	}
-}
-
-@keyframes fadeIn {
-	from {
-		opacity: 0;
-	}
-	to {
-		opacity: 1;
 	}
 }

@@ -322,6 +322,7 @@
 >
 	@if (listOpen() && epubReader(); as reader) {
 		<app-epub-toc
+			animate.leave="drawer-content-leave"
 			[dialogTitle]="chapter()?.bookTitle || 'Sumário'"
 			[entries]="reader.toc()"
 			[current]="reader.currentEntry()"
@@ -330,6 +331,7 @@
 		/>
 	} @else if (listOpen() && chapter(); as currentChapter) {
 		<app-chapter-list
+			animate.leave="drawer-content-leave"
 			[bookId]="currentChapter.bookId"
 			[bookTitle]="currentChapter.bookTitle"
 			[totalChapters]="currentChapter.totalChapters"
@@ -347,6 +349,7 @@
 
 @if (settingsOpen()) {
 	<app-reader-settings-panel
+		animate.leave="drawer-content-leave"
 		[contentType]="getContentType()"
 		(closed)="settingsOpen.set(false)"
 	/>
