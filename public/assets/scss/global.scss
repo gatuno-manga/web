@@ -2,6 +2,7 @@
 @use 'color';
 @use 'color-definitions';
 @use 'mixins';
+@use 'motion';
 
 * {
 	padding: 0;
@@ -16,6 +17,7 @@
 :root {
 	@include color-definitions.light-definitions();
 	@include color.colors();
+	@include motion.motion-tokens();
 
 	// Firefox (WebKit usa as regras ::-webkit-scrollbar abaixo)
 	scrollbar-color: var(--scrollbar-thumb-color) var(--scrollbar-color);
@@ -97,6 +99,8 @@ markdown {
 		text-decoration: underline;
 	}
 }
+
+@include motion.motion-classes();
 
 img {
 	user-select: none;

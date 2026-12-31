@@ -1,0 +1,121 @@
+// Durations and easing of the "Movimento" frame in Figma. Closing is never
+// slower than opening, and only position and opacity change.
+@mixin motion-tokens {
+	--motion-ease: cubic-bezier(0, 0, 0.2, 1);
+	--motion-feedback: 150ms;
+	--motion-cover: 200ms;
+	--motion-menu-in: 150ms;
+	--motion-menu-out: 100ms;
+	--motion-dialog-in: 200ms;
+	--motion-dialog-out: 150ms;
+	--motion-drawer-in: 250ms;
+	--motion-drawer-out: 200ms;
+	--motion-toast-in: 200ms;
+	--motion-toast-out: 150ms;
+	--motion-reader-bars: 200ms;
+}
+
+// Classes for `animate.enter` and `animate.leave`. They are global because
+// Angular renames the keyframes declared in the styles of a component.
+@mixin motion-classes {
+	@keyframes motion-fade-in {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@keyframes motion-fade-out {
+		to {
+			opacity: 0;
+		}
+	}
+
+	@keyframes motion-slide-in {
+		from {
+			opacity: 0;
+			translate: var(--motion-from, 0 0);
+		}
+	}
+
+	@keyframes motion-slide-out {
+		to {
+			opacity: 0;
+			translate: var(--motion-from, 0 0);
+		}
+	}
+
+	.backdrop-enter {
+		animation: motion-fade-in var(--motion-dialog-in) var(--motion-ease) both;
+	}
+
+	.backdrop-leave {
+		animation: motion-fade-out var(--motion-dialog-out) var(--motion-ease) both;
+	}
+
+	.menu-enter,
+	.menu-leave {
+		--motion-from: 0 -4px;
+	}
+
+	.menu-enter {
+		animation: motion-slide-in var(--motion-menu-in) var(--motion-ease) both;
+	}
+
+	.menu-leave {
+		animation: motion-slide-out var(--motion-menu-out) var(--motion-ease) both;
+	}
+
+	.dialog-enter,
+	.dialog-leave {
+		--motion-from: 0 8px;
+	}
+
+	.dialog-enter {
+		animation: motion-slide-in var(--motion-dialog-in) var(--motion-ease) both;
+	}
+
+	.dialog-leave {
+		animation: motion-slide-out var(--motion-dialog-out) var(--motion-ease) both;
+	}
+
+	.drawer-enter,
+	.drawer-leave {
+		--motion-from: 100% 0;
+	}
+
+	.drawer-enter {
+		animation: motion-slide-in var(--motion-drawer-in) var(--motion-ease) both;
+	}
+
+	.drawer-leave {
+		animation: motion-slide-out var(--motion-drawer-out) var(--motion-ease) both;
+	}
+
+	.toast-enter,
+	.toast-leave {
+		--motion-from: 100% 0;
+	}
+
+	.toast-enter {
+		animation: motion-slide-in var(--motion-toast-in) var(--motion-ease) both;
+	}
+
+	.toast-leave {
+		animation: motion-slide-out var(--motion-toast-out) var(--motion-ease) both;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.backdrop-enter,
+		.backdrop-leave,
+		.menu-enter,
+		.menu-leave,
+		.dialog-enter,
+		.dialog-leave,
+		.drawer-enter,
+		.drawer-leave,
+		.toast-enter,
+		.toast-leave {
+			animation: none;
+		}
+	}
+}
