@@ -194,6 +194,18 @@
 							Marcado como lido
 						</p>
 					}
+					@if (currentChapter.scanGroups?.length) {
+						<p class="credits">
+							Tradução:
+							@for (group of currentChapter.scanGroups; track group.id) {
+								@if (group.url) {
+									<a [href]="group.url" target="_blank" rel="noopener noreferrer">{{ group.name }}</a>
+								} @else {
+									<span>{{ group.name }}</span>
+								}{{ $last ? '' : ', ' }}
+							}
+						</p>
+					}
 					<div class="actions">
 						@if (currentChapter.next) {
 							<button type="button" class="action primary" (click)="nextPage()">
