@@ -1250,6 +1250,54 @@ describe('ChaptersComponent', () => {
 				});
 			}
 
+			it('should not count it as read before 80% because the new pages were still short', async () => {
+				const frame = window.frameElement as HTMLElement;
+				frame.style.width = '400px';
+				frame.style.height = '800px';
+				const canvas = document.createElement('canvas');
+				canvas.width = 100;
+				canvas.height = 400;
+				const tall = await new Promise<Blob>((resolve) =>
+					canvas.toBlob((image) => resolve(image as Blob)),
+				);
+				saved = {
+					...partial,
+					pages: Array(7).fill(tall),
+					missingPages: [7, 8, 9],
+				};
+				save.and.callFake(async () => {
+					saved = { ...whole, pages: Array(10).fill(tall) };
+					return true;
+				});
+				fixture.autoDetectChanges();
+				await openFromCopy();
+				await pause();
+				for (let page = 1; page <= 7; page++) {
+					component.imageReader?.scrollToPage(page);
+					await pause();
+				}
+				const { shouldLoadPages } = component.imageReader as any;
+				const has = spyOn(shouldLoadPages, 'has').and.callFake(
+					(index: unknown) => (index as number) < 7,
+				);
+				await resume();
+				await pause();
+				has.and.callThrough();
+				component['cdr'].markForCheck();
+				component.imageReader?.['cdr'].markForCheck();
+				await pause();
+				window.scrollBy(0, 30);
+				await pause();
+				const height = document.documentElement.scrollHeight;
+				const read = window.scrollY / (height - window.innerHeight);
+				frame.style.width = '';
+				frame.style.height = '';
+
+				expect(read).toBeGreaterThan(0.6);
+				expect(read).toBeLessThan(0.8);
+				expect(progress.markChapterRead).not.toHaveBeenCalled();
+			});
+
 			it('should count it as read once the reader scrolls', async () => {
 				await resumeAtTheEnd();
 				window.scrollBy(0, -5);
@@ -1314,18 +1362,20 @@ describe('ChaptersComponent', () => {
 				documentFormat: 'pdf',
 				document: new Blob(['pdf']),
 			};
-			const loadPdf = (numPages: number) => async () => {
-				component['cdr'].markForCheck();
-				await pause();
-				component.documentReader?.pdfPageComponent.set(EmptyPage);
-				component.documentReader?.onPdfLoaded({
-					numPages,
-					getPage: async () => ({
-						getViewport: () => ({ width: 600, height: 800 }),
-					}),
-				} as any);
-				await pause();
-			};
+			const loadPdf =
+				(numPages: number, height = 800) =>
+				async () => {
+					component['cdr'].markForCheck();
+					await pause();
+					component.documentReader?.pdfPageComponent.set(EmptyPage);
+					component.documentReader?.onPdfLoaded({
+						numPages,
+						getPage: async () => ({
+							getViewport: () => ({ width: 600, height }),
+						}),
+					} as any);
+					await pause();
+				};
 
 			beforeEach(() => {
 				document.body.append(host());
@@ -1427,6 +1477,19 @@ describe('ChaptersComponent', () => {
 					new MouseEvent('mousemove', { clientX: right }),
 				);
 				document.dispatchEvent(new MouseEvent('mouseup'));
+				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+			});
+
+			it('should count as read a PDF of one page that fits the screen, once the reader scrolls', async () => {
+				document.body.style.paddingBottom = '200vh';
+				await resumeInto(pdf, 0, loadPdf(1, 200));
+				const page = host().querySelector('app-document-reader');
+				expect(page?.clientHeight).toBeLessThan(window.innerHeight);
+				expect(progress.markChapterRead).not.toHaveBeenCalled();
+
+				window.scrollBy(0, 30);
+				await pause();
+				document.body.style.paddingBottom = '';
 				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
 			});
 

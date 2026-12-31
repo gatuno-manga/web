@@ -1001,8 +1001,14 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	onReaderMove() {
 		if (!this.isWaitingForReader) return;
 		this.isWaitingForReader = false;
-		// At the end, the readers may have nothing new to report.
-		this.updateProgressState(this.maxReadPageIndex, this.readingProgress());
+		// Images report every scroll, and the last report may be older than the
+		// sizes on the screen. The other readers are silent when they stay at the end.
+		if (!this.isImageReader()) {
+			this.updateProgressState(
+				this.maxReadPageIndex,
+				this.readingProgress(),
+			);
+		}
 	}
 
 	onImageProgress(event: ReadingProgressEvent) {
