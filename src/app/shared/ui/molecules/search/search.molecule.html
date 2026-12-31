@@ -78,7 +78,7 @@
 						(keydown)="onKeydown($event)"
 					>
 						@if (book.cover) {
-							<img [src]="book.cover" alt="" class="book-mini-cover" />
+							<img [attr.srcset]="miniCoverSrcset(book)" [src]="book.cover" alt="" class="book-mini-cover" />
 						}
 						<span class="book-title">{{ book.title }}</span>
 					</a>

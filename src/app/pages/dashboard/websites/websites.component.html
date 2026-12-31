@@ -13,7 +13,7 @@
 		<form class="card website-form" [formGroup]="form" (ngSubmit)="save()">
 			<h2>{{ website === 'new' ? 'Novo site' : 'Editar site' }}</h2>
 
-			<app-input type="text" id="website-url" appearance="outlined" label="URL do site" placeholder="https://exemplo.com" formControlName="url" />
+			<app-input type="text" id="website-url" appearance="outlined" label="Endereço do site" placeholder="exemplo.com" formControlName="url" />
 			<app-switch formControlName="isActive">Ativo</app-switch>
 
 			<section>
