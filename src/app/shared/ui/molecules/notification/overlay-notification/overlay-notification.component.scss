@@ -12,21 +12,19 @@
 // Estilos do Modal
 .modal-backdrop {
 	position: fixed;
-	top: 0;
-	left: 0;
-	width: 100vw;
-	height: 100vh;
-	background: var(--overlay-bg);
-	@include glass-overlay;
+	inset: 0;
 	pointer-events: all;
 	z-index: 11000;
-	opacity: 0;
-	transition: opacity 0.3s ease;
-	transform: translateZ(0);
 
 	&.show {
-		opacity: 1;
+		background: var(--overlay-bg);
 	}
+}
+
+// Um segundo clique durante a saída não pode repetir a ação do modal.
+.backdrop-leave,
+.dialog-leave {
+	pointer-events: none;
 }
 
 .modal-container {
@@ -40,143 +38,142 @@
 	justify-content: center;
 	pointer-events: none;
 	z-index: 11001;
+}
 
-	.modal-content {
-		pointer-events: all;
-		background: rgb(from var(--app-background-color) r g b / 0.75);
-		@include glass-panel;
-		border: 1px solid var(--border-color);
-		border-radius: 16px;
-		box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
-		padding: 0; // Padding removido para permitir headers full-width
-		max-width: 600px;
-		width: 90%;
-		max-height: min(90vh, var(--visible-height, 90vh));
-		display: flex;
-		flex-direction: column;
-		position: relative;
-		animation: modalAppear 0.5s cubic-bezier(0.32, 0.72, 0, 1);
-		will-change: transform, opacity;
-		overflow: visible; // Alterado para visible para permitir dropdowns de saírem do modal
+.modal-content {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	width: calc(100% - 32px);
+	max-width: 480px;
+	max-height: min(90vh, var(--visible-height, 90vh));
+	border: 1px solid var(--border-color);
+	border-radius: 16px;
+	background: var(--secondary-color);
+	color: var(--app-text-color);
+	pointer-events: all;
+	overflow: visible; // Permite que dropdowns saiam do modal
 
-		&.size-small {
-			max-width: 480px;
-			width: calc(100% - 32px);
+	&.dialog-leave {
+		pointer-events: none;
+	}
+
+	&.size-medium {
+		max-width: 620px;
+	}
+
+	&.size-large {
+		max-width: 760px;
+	}
+
+	&.size-extra-large {
+		max-width: 1200px;
+	}
+
+	&.size-full {
+		max-width: 95vw;
+		height: 95vh;
+	}
+
+	&.confirmation {
+		@include glass-overlay;
+		max-width: 310px;
+		gap: 16px;
+		padding: 24px 24px 16px;
+		border-color: rgb(from var(--app-text-color) r g b / 0.1);
+		background: var(--context-menu-bg);
+		box-shadow: 0 12px 40px rgb(from var(--shadow-color) r g b / 0.4);
+	}
+}
+
+.close-modal-btn {
+	position: absolute;
+	top: 16px;
+	right: 16px;
+	z-index: 2;
+	width: 40px;
+	height: 40px;
+	border: none;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--app-text-color-secondary);
+	font-family: var(--font-ui);
+	font-size: 28px;
+	line-height: 1;
+	cursor: pointer;
+	transition:
+		color var(--motion-feedback) var(--motion-ease),
+		background-color var(--motion-feedback) var(--motion-ease);
+
+	&:hover {
+		background-color: var(--hover-color);
+		color: var(--app-text-color);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--app-text-color);
+		outline-offset: 2px;
+	}
+}
+
+.modal-header {
+	font-family: var(--font-display);
+	font-size: 20px;
+	font-weight: 500;
+	line-height: 1.4;
+	overflow-wrap: anywhere;
+}
+
+.modal-body {
+	min-height: 0;
+	overflow-y: auto;
+	font-family: var(--font-body);
+	font-size: 14px;
+	line-height: 1.5;
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.modal-footer {
+	display: flex;
+	flex-shrink: 0;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+
+	button {
+		min-height: 48px;
+		padding: 0 12px;
+		border: none;
+		border-radius: 8px;
+		background: transparent;
+		color: var(--app-text-color);
+		font-family: var(--font-ui);
+		font-size: 14px;
+		font-weight: 600;
+		line-height: 1.2;
+		cursor: pointer;
+		transition: background-color var(--motion-feedback) var(--motion-ease);
+
+		&:hover {
+			background-color: var(--hover-color);
 		}
 
-		&.size-large {
-			max-width: 900px;
-		}
-		
-		&.size-extra-large {
-			max-width: 1200px;
+		&:active {
+			background-color: rgb(from currentColor r g b / 0.16);
 		}
 
-		&.size-full {
-			max-width: 95vw;
-			height: 95vh;
+		&:focus-visible {
+			outline: 2px solid currentColor;
+			outline-offset: -2px;
 		}
 
-		.close-modal-btn {
-			position: absolute;
-			top: 16px;
-			right: 16px;
-			background: transparent;
-			border: none;
-			font-family: var(--font-ui);
-			font-size: 28px;
-			line-height: 1;
-			cursor: pointer;
-			padding: 4px;
-			opacity: 0.6;
-			transition: opacity 0.2s;
-			z-index: 2;
-			pointer-events: auto;
-			color: var(--app-text-color, #333);
-
-			&:hover {
-				opacity: 1;
-			}
+		&.primary {
+			color: var(--primary-color);
 		}
 
-		.modal-header {
-			display: flex;
-			justify-content: space-between;
-			align-items: center;
-			margin-bottom: 0;
-			padding: 24px 24px 16px;
-			border-bottom: 1px solid var(--border-color);
-			padding-right: 40px;
-
-			h3 {
-				margin: 0;
-				font-size: 1.5rem;
-				color: var(--app-text-color);
-			}
-
-			&.error h3 {
-				color: var(--danger, #dc3545);
-			}
-			&.success h3 {
-				color: var(--success, #28a745);
-			}
-			&.warning h3 {
-				color: var(--yellow, #ffc107);
-			}
-		}
-
-		.modal-body {
-			margin-bottom: 24px;
-			padding: 0 24px; // Padding lateral
-			p {
-				line-height: 1.6;
-				margin: 0;
-			}
-		}
-
-		.modal-footer {
-			display: flex;
-			justify-content: flex-end;
-			gap: 12px;
-			padding: 0 24px 24px; // Padding inferior e lateral
-
-			button {
-				padding: 10px 24px;
-				border-radius: 30px;
-				border: none;
-				font-weight: 600;
-				cursor: pointer;
-				transition: all 0.3s cubic-bezier(0.32, 0.72, 0, 1);
-
-				&:hover {
-					filter: brightness(0.9);
-				}
-
-				&:active {
-					transform: scale(0.98);
-				}
-
-				&.primary {
-					background: var(--primary-color);
-					color: white;
-				}
-
-				&.danger {
-					background: var(--danger, #dc3545);
-					color: white;
-				}
-
-				&.secondary {
-					background: transparent;
-					color: var(--app-text-color);
-					border: 1px solid
-						color-mix(
-							in srgb,
-							var(--app-text-color) 20%,
-							transparent
-						);
-				}
-			}
+		&.danger {
+			color: var(--danger-color);
 		}
 	}
 }
@@ -353,17 +350,6 @@
 				var(--app-background-color)
 			);
 		}
-	}
-}
-
-@keyframes modalAppear {
-	from {
-		opacity: 0;
-		transform: scale(0.95) translateY(-20px);
-	}
-	to {
-		opacity: 1;
-		transform: scale(1) translateY(0);
 	}
 }
 

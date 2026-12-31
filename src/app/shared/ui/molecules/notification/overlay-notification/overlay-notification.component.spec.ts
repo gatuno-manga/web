@@ -6,10 +6,26 @@ import { NotificationSeverity } from '@core/services/notification/notification-s
 
 import { OverlayNotificationComponent } from './overlay-notification.component';
 
+@Component({ template: '<button type="button">Ok</button>' })
+class CustomModalComponent {}
+
 describe('OverlayNotificationComponent', () => {
 	let component: OverlayNotificationComponent;
 	let fixture: ComponentFixture<OverlayNotificationComponent>;
 	let notificationService: NotificationService;
+
+	const openCustomModal = () => {
+		notificationService.notify({
+			message: '',
+			level: 'custom',
+			severity: NotificationSeverity.CRITICAL,
+			component: CustomModalComponent,
+			componentData: {},
+		});
+		fixture.detectChanges();
+	};
+	const clickOutside = () =>
+		fixture.nativeElement.querySelector('.modal-backdrop').click();
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
@@ -48,17 +64,38 @@ describe('OverlayNotificationComponent', () => {
 		expect(notificationService.modal()).toBeNull();
 	});
 
-	it('should close modal when close button X is clicked', () => {
-		notificationService.showModal('Falha ao carregar', 'error', 'Erro');
-		fixture.detectChanges();
+	it('should close a modal with its own component when close button X is clicked', () => {
+		openCustomModal();
 
-		const closeButton = fixture.debugElement.query(
-			By.css('.close-modal-btn'),
-		);
-		closeButton.triggerEventHandler('click', null);
-		fixture.detectChanges();
+		fixture.debugElement
+			.query(By.css('.close-modal-btn'))
+			.triggerEventHandler('click', null);
 
 		expect(notificationService.modal()).toBeNull();
+	});
+
+	it('should cancel a confirmation on a click outside, without confirming it', () => {
+		const confirm = jasmine.createSpy('confirm');
+		notificationService.notify({
+			message: '',
+			level: 'warning',
+			severity: NotificationSeverity.CRITICAL,
+			buttons: [{ label: 'Apagar', type: 'danger', callback: confirm }],
+		});
+		fixture.detectChanges();
+
+		clickOutside();
+
+		expect(notificationService.modal()).toBeNull();
+		expect(confirm).not.toHaveBeenCalled();
+	});
+
+	it('should keep a modal with its own component on a click outside, so typed text is not lost', () => {
+		openCustomModal();
+
+		clickOutside();
+
+		expect(notificationService.modal()).not.toBeNull();
 	});
 
 	it('should allow callback to open a new modal after dismissing current one', () => {
@@ -130,16 +167,7 @@ describe('OverlayNotificationComponent', () => {
 		});
 
 		it('should leave Escape to modals with their own component', () => {
-			@Component({ template: '<button type="button">Ok</button>' })
-			class CustomModalComponent {}
-			notificationService.notify({
-				message: '',
-				level: 'custom',
-				severity: NotificationSeverity.CRITICAL,
-				component: CustomModalComponent,
-				componentData: {},
-			});
-			fixture.detectChanges();
+			openCustomModal();
 
 			pressEscape();
 

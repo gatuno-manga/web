@@ -109,9 +109,9 @@ export class OverlayNotificationComponent {
 		};
 	}
 
-	// Modais com componente próprio têm selects e menus que também usam Esc;
-	// cada um decide se a tecla o fecha.
-	onEscape(): void {
+	// Modais com componente próprio têm selects e menus que também usam Esc, e
+	// campos que um clique fora perderia; cada um decide como se fecha.
+	dismissConfirmation(): void {
 		if (!this.modal()?.component) this.notificationService.dismissModal();
 	}
 
