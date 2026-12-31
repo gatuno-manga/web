@@ -100,9 +100,9 @@ app.get('/{*splat}', (req, res, next) => {
 	angularApp
 		.handle(req, context)
 		.then(async (response) => {
+			// The wildcard matches any address, so this is a page that failed to load.
 			if (!response) {
-				next();
-				return;
+				throw new Error(`Failed to render ${req.path}`);
 			}
 			const html = await response.text();
 			// The engine's ETag identifies the page before the theme is applied.

@@ -7,7 +7,7 @@ export const authRoutes: Routes = [
 	{
 		path: '',
 		pathMatch: 'full',
-		redirectTo: '404',
+		redirectTo: 'login',
 	},
 	{
 		path: 'login',
