@@ -1,3 +1,5 @@
+@use 'motion';
+
 .input {
 	position: relative;
 	display: flex;
@@ -7,7 +9,7 @@
 	border: 1px solid var(--border-color);
 	border-radius: 8px;
 	overflow: hidden;
-	transition: border-color 0.2s;
+	transition: border-color var(--motion-feedback) var(--motion-ease);
 
 	&:focus-within {
 		border-color: var(--primary-color);
@@ -79,6 +81,11 @@ label {
 	cursor: pointer;
 	color: inherit;
 	background-color: var(--hover-color);
+	@include motion.feedback;
+
+	&:hover {
+		background-color: var(--border-color);
+	}
 
 	&:focus-visible {
 		outline: 2px solid var(--primary-color);
@@ -103,7 +110,6 @@ label {
 	$line-height: 1.6rem;
 
 	height: calc(var(--error-count) * #{$line-height});
-	transition: 0.3s;
 	display: flex;
 	flex-direction: column;
 	margin-top: 10px;

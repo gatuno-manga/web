@@ -1,3 +1,5 @@
+@use 'motion';
+
 .input {
 	position: relative;
 	padding: 0 0.75rem;
@@ -8,7 +10,7 @@
 	background-color: var(--text-input-background, var(--secondary-color));
 	border: none;
 	border-radius: 0.75rem; // 12px
-	transition: all 0.3s ease-in-out;
+	transition: box-shadow var(--motion-feedback) var(--motion-ease);
 
 	&.label {
 		margin-top: 1.5rem;
@@ -35,7 +37,8 @@ input {
 	position: absolute;
 	font-weight: 500;
 	z-index: 2;
-	transition: all 0.3s ease-in-out;
+	transition: var(--motion-feedback) var(--motion-ease);
+	transition-property: top, left, transform;
 	top: 50%;
 	transform: translateY(-50%);
 	left: 0rem;
@@ -61,7 +64,6 @@ app-icons.clickable {
 	$line-height: 1.6rem;
 
 	height: calc(var(--error-count) * #{$line-height});
-	transition: 0.3s;
 	display: flex;
 	flex-direction: column;
 	margin-top: 10px;
@@ -88,6 +90,7 @@ app-icons.clickable {
 	border-radius: 8px;
 	color: var(--app-text-color-secondary);
 	cursor: pointer;
+	@include motion.feedback;
 
 	&:hover {
 		color: var(--app-text-color);
@@ -109,7 +112,7 @@ app-icons.clickable {
 	flex: 1;
 	border-radius: 2px;
 	background-color: var(--hover-color);
-	transition: background-color 0.3s ease;
+	transition: background-color var(--motion-feedback) var(--motion-ease);
 
 	&.filled {
 		background-color: var(--primary-color);
@@ -181,7 +184,7 @@ app-icons.clickable {
 		gap: 10px;
 		border: 1px solid var(--border-color);
 		border-radius: 8px;
-		transition: border-color 0.2s ease;
+		transition: border-color var(--motion-feedback) var(--motion-ease);
 
 		&.focused {
 			box-shadow: none;
