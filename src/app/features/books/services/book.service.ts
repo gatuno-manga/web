@@ -44,7 +44,7 @@ type HomeBookNode = Omit<
 > & {
 	description: string | null;
 	covers: {
-		url: string;
+		thumbnailUrl: string;
 		isMain: boolean;
 		metadata?: Pick<ImageMetadata, 'blurHash' | 'dominantColor'> | null;
 	}[];
@@ -73,7 +73,7 @@ function toBookSummary({
 	return {
 		...book,
 		description: (description ?? '').slice(0, SYNOPSIS_MAX_LENGTH),
-		cover: cover?.url ?? null,
+		cover: cover?.thumbnailUrl ?? null,
 		blurHash: cover?.metadata?.blurHash,
 		dominantColor: cover?.metadata?.dominantColor,
 	};
@@ -179,7 +179,7 @@ export class BookService {
 			fragment BookSummary on Book {
 				id title description originalLanguageCode totalChapters updatedAt
 				chaptersPerLanguage { language count }
-				covers { url isMain metadata { blurHash dominantColor } }
+				covers { thumbnailUrl isMain metadata { blurHash dominantColor } }
 			}
 		`;
 
@@ -299,7 +299,7 @@ export class BookService {
 		const queryFields = fields.filter((f) => f !== 'cover');
 		if (fields.includes('cover')) {
 			queryFields.push(
-				'covers { url isMain metadata { blurHash dominantColor } }',
+				'covers { thumbnailUrl isMain metadata { blurHash dominantColor } }',
 			);
 		}
 
@@ -332,7 +332,7 @@ export class BookService {
 							b as import('@models/book.models').BookList & {
 								covers?: {
 									isMain?: boolean;
-									url?: string;
+									thumbnailUrl?: string;
 									metadata?: {
 										blurHash?: string;
 										dominantColor?: string;
@@ -343,7 +343,7 @@ export class BookService {
 							book.covers?.find((c) => c.isMain) ||
 							book.covers?.[0];
 						if (mainCover) {
-							book.cover = mainCover.url as string;
+							book.cover = mainCover.thumbnailUrl as string;
 							if (mainCover.metadata) {
 								book.blurHash = mainCover.metadata.blurHash;
 								book.dominantColor =

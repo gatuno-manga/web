@@ -30,7 +30,7 @@ export interface LibraryCollection {
 	isSpecial?: boolean;
 	books: string[] | BookList[];
 	bookCovers?: {
-		url: string;
+		thumbnailUrl: string;
 		isMain?: boolean;
 		metadata?: ImageMetadata;
 	}[][];
@@ -46,7 +46,7 @@ interface GraphQlLibraryResponse {
 				book: Partial<BookList> & {
 					cover?: string;
 					covers?: {
-						url: string;
+						thumbnailUrl: string;
 						isMain?: boolean;
 						metadata?: {
 							blurHash?: string;
@@ -65,7 +65,7 @@ interface GraphQlLibraryResponse {
 				coverUrl?: string;
 				books?: string[] | BookList[];
 				bookCovers?: {
-					url: string;
+					thumbnailUrl: string;
 					isMain?: boolean;
 					metadata?: ImageMetadata;
 				}[][];
@@ -85,7 +85,7 @@ const LIBRARY_QUERY = `
 				coverUrl
 				books
 				bookCovers(limit: 4) {
-					url
+					thumbnailUrl
 					isMain
 					metadata {
 						blurHash
@@ -100,7 +100,7 @@ const LIBRARY_QUERY = `
 					id
 					title
 					covers {
-						url
+						thumbnailUrl
 						isMain
 						metadata {
 							blurHash
@@ -169,7 +169,7 @@ export class LibraryComponent implements OnInit {
 									covers?.[0];
 								return {
 									...b,
-									cover: mainCover?.url || b.cover,
+									cover: mainCover?.thumbnailUrl || b.cover,
 									metadata: mainCover?.metadata,
 									blurHash: mainCover?.metadata?.blurHash,
 									dominantColor:
@@ -188,7 +188,7 @@ export class LibraryComponent implements OnInit {
 							bookCovers: favoriteBooks
 								.map((b) => [
 									{
-										url: b.cover,
+										thumbnailUrl: b.cover,
 										metadata: b.coverMetadata,
 										isMain: true,
 									},
@@ -265,7 +265,7 @@ export class LibraryComponent implements OnInit {
 
 	getCovers(
 		bookCovers: {
-			url: string;
+			thumbnailUrl: string;
 			isMain?: boolean;
 			metadata?: ImageMetadata;
 		}[][],
