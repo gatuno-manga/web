@@ -1,4 +1,5 @@
 @use 'mixins' as *;
+@use 'motion';
 @use 'reading-themes' as *;
 
 // With this much room, the controls live beside the page instead of over it.
@@ -136,7 +137,7 @@ $bottom-bar-mobile: 108px;
 	padding-inline: 16px;
 	border-bottom: 1px solid var(--border-color);
 	background-color: var(--app-background-color);
-	transition: opacity 0.2s ease;
+	transition: translate var(--motion-reader-bars) var(--motion-ease);
 }
 
 .titles {
@@ -185,6 +186,7 @@ $bottom-bar-mobile: 108px;
 	font-weight: 500;
 	white-space: nowrap;
 	cursor: pointer;
+	@include motion.feedback;
 
 	&:hover {
 		background-color: var(--hover-color);
@@ -221,7 +223,7 @@ $bottom-bar-mobile: 108px;
 	line-height: 17px;
 	font-variant-numeric: tabular-nums;
 	transform: translateX(-50%);
-	transition: opacity 0.2s ease;
+	transition: translate var(--motion-reader-bars) var(--motion-ease);
 
 	small {
 		margin-left: 8px;
@@ -304,7 +306,7 @@ $bottom-bar-mobile: 108px;
 	border-radius: inherit;
 	background-color: var(--primary-color);
 	transform-origin: left;
-	transition: transform 0.1s ease-out;
+	transition: transform var(--motion-feedback) var(--motion-ease);
 }
 
 .progress-on-top {
@@ -334,6 +336,20 @@ $bottom-bar-mobile: 108px;
 		font-size: 24px;
 		font-weight: 600;
 		line-height: 1.35;
+	}
+}
+
+.credits {
+	margin-top: 6px;
+	font-family: var(--font-body);
+	font-size: 14px;
+	line-height: 21px;
+	color: var(--app-text-color-secondary);
+	overflow-wrap: anywhere;
+
+	a {
+		color: inherit;
+		text-decoration: underline;
 	}
 }
 
@@ -369,6 +385,7 @@ $bottom-bar-mobile: 108px;
 	font-weight: 500;
 	cursor: pointer;
 	pointer-events: auto;
+	@include motion.feedback;
 
 	&:hover {
 		background-color: var(--hover-color);
@@ -400,9 +417,19 @@ $bottom-bar-mobile: 108px;
 
 // Still focusable, so that the keyboard brings the bars back.
 @media (max-width: #{$wide - 0.02px}) {
-	.bars-hidden :is(.bar, .position) {
-		opacity: 0;
-		pointer-events: none;
+	.bars-hidden {
+		.bar,
+		.position {
+			pointer-events: none;
+		}
+
+		.bar {
+			translate: 0 -100%;
+		}
+
+		.position {
+			translate: 0 calc(100% + 30px);
+		}
 	}
 }
 
@@ -555,6 +582,41 @@ $bottom-bar-mobile: 108px;
 		gap: 4px;
 		height: $bar-mobile;
 		padding-inline: 6px;
+		border: none;
+		background: none;
+
+		&::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			border-bottom: 1px solid var(--border-color);
+			background-color: var(--app-background-color);
+		}
+
+		&::before,
+		> * {
+			transition: translate var(--motion-reader-bars) var(--motion-ease);
+		}
+	}
+
+	// The bar cannot slide as a whole: it would stop the chapter navigation, at
+	// the bottom, from being fixed to the screen.
+	.bars-hidden .bar {
+		translate: none;
+
+		&::before,
+		> * {
+			translate: 0 (-$bar-mobile);
+		}
+
+		> .chapter-nav {
+			translate: 0 $bottom-bar-mobile;
+		}
+	}
+
+	.bars-hidden .position {
+		translate: 0 100%;
 	}
 
 	.position {
@@ -606,14 +668,7 @@ $bottom-bar-mobile: 108px;
 	}
 }
 
-.reduce-motion :is(.bar, .position, .progress-read) {
-	transition: none;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.bar,
-	.position,
-	.progress-read {
-		transition: none;
-	}
+.reduce-motion {
+	--motion-reader-bars: 0ms;
+	--motion-feedback: 0ms;
 }

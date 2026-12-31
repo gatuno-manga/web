@@ -30,8 +30,8 @@
 		stroke-width: var(--icon-stroke-width, inherit);
 		stroke: var(--icon-stroke, none);
 		transition:
-			fill 0.3s ease,
-			stroke 0.3s ease,
-			color 0.3s ease;
+			fill var(--motion-feedback) var(--motion-ease),
+			stroke var(--motion-feedback) var(--motion-ease),
+			color var(--motion-feedback) var(--motion-ease);
 	}
 }

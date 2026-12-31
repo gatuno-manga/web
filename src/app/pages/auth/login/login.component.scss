@@ -1,3 +1,4 @@
+@use 'motion';
 @use '../auth-form';
 
 .divider {
@@ -30,6 +31,7 @@
 	padding: 0 14px;
 	border: 1px solid var(--border-color);
 	border-radius: 8px;
+	transition: border-color var(--motion-feedback) var(--motion-ease);
 
 	&:has(input:focus-visible) {
 		border-color: var(--primary-color);
@@ -59,6 +61,7 @@
 		font-size: 14px;
 		font-weight: 600;
 		line-height: 1.2;
+		@include motion.feedback;
 
 		&:hover {
 			text-decoration: underline;

@@ -224,6 +224,18 @@
 							Marcado como lido
 						</p>
 					}
+					@if (currentChapter.scanGroups?.length) {
+						<p class="credits">
+							Tradução:
+							@for (group of currentChapter.scanGroups; track group.id) {
+								@if (group.url) {
+									<a [href]="group.url" target="_blank" rel="noopener noreferrer">{{ group.name }}</a>
+								} @else {
+									<span>{{ group.name }}</span>
+								}{{ $last ? '' : ', ' }}
+							}
+						</p>
+					}
 					<div class="actions">
 						@if (currentChapter.next) {
 							<button type="button" class="action primary" (click)="nextPage()">
@@ -356,6 +368,7 @@
 >
 	@if (listOpen() && epubReader(); as reader) {
 		<app-epub-toc
+			animate.leave="drawer-content-leave"
 			[dialogTitle]="chapter()?.bookTitle || 'Sumário'"
 			[entries]="reader.toc()"
 			[current]="reader.currentEntry()"
@@ -364,6 +377,7 @@
 		/>
 	} @else if (listOpen() && chapter(); as currentChapter) {
 		<app-chapter-list
+			animate.leave="drawer-content-leave"
 			[bookId]="currentChapter.bookId"
 			[bookTitle]="currentChapter.bookTitle"
 			[totalChapters]="currentChapter.totalChapters"
@@ -381,6 +395,7 @@
 
 @if (settingsOpen()) {
 	<app-reader-settings-panel
+		animate.leave="drawer-content-leave"
 		[contentType]="getContentType()"
 		(closed)="settingsOpen.set(false)"
 	/>

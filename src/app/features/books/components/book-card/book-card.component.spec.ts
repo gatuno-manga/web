@@ -110,6 +110,53 @@ describe('BookCardComponent', () => {
 		);
 	});
 
+	const coverVariants = [600, 300, 150, 75].map((width) => ({
+		width,
+		url: `http://covers.test/b1_w${width}.jpg`,
+	}));
+
+	it('downloads a cover as small as the list layout shows it on each screen', () => {
+		const cover = render(
+			{ coverVariants },
+			{ layout: 'list' },
+		).querySelector('.cover-image');
+
+		expect(cover?.getAttribute('srcset')).toBe(
+			'http://covers.test/b1_w75.jpg 1x, http://covers.test/b1_w150.jpg 2x, http://covers.test/b1_w300.jpg 3x',
+		);
+	});
+
+	it('keeps the regular cover in the list layout until it has other sizes', () => {
+		const cover = render({}, { layout: 'list' }).querySelector(
+			'.cover-image',
+		);
+
+		expect(cover?.getAttribute('srcset')).not.toContain('_w');
+		expect(cover?.getAttribute('src')).toBe(book.cover);
+	});
+
+	it('keeps the regular cover in the layouts that show it large', () => {
+		const cover = render({ coverVariants }).querySelector('.cover-image');
+
+		expect(cover?.getAttribute('src')).toBe(book.cover);
+		expect(cover?.hasAttribute('srcset')).toBeFalse();
+	});
+
+	it('changes the size of the cover along with the layout', () => {
+		TestBed.configureTestingModule({
+			imports: [BookCardComponent, SharedTestingModule],
+		});
+		const fixture = TestBed.createComponent(BookCardComponent);
+		fixture.componentRef.setInput('book', { ...book, coverVariants });
+		fixture.detectChanges();
+
+		fixture.componentRef.setInput('layout', 'list');
+		fixture.detectChanges();
+
+		const cover = fixture.nativeElement.querySelector('.cover-image');
+		expect(cover.getAttribute('srcset')).toContain('b1_w75.jpg 1x');
+	});
+
 	it('glows with the colour of the cover only when it is known', () => {
 		expect(render({ dominantColor: '#445566' }).classList).toContain(
 			'has-cover-color',

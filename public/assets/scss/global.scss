@@ -2,6 +2,7 @@
 @use 'color';
 @use 'color-definitions';
 @use 'mixins';
+@use 'motion';
 
 * {
 	padding: 0;
@@ -16,6 +17,7 @@
 :root {
 	@include color-definitions.light-definitions();
 	@include color.colors();
+	@include motion.motion-tokens();
 
 	// Firefox (WebKit usa as regras ::-webkit-scrollbar abaixo)
 	scrollbar-color: var(--scrollbar-thumb-color) var(--scrollbar-color);
@@ -98,6 +100,8 @@ markdown {
 	}
 }
 
+@include motion.motion-classes();
+
 img {
 	user-select: none;
 	-webkit-user-drag: none;
@@ -116,15 +120,17 @@ img {
 	pointer-events: none;
 	z-index: 10000;
 	opacity: 0;
-	transform: translateY(5px) scale(0.95);
-	transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+	translate: 0 4px;
+	transition: var(--motion-menu-out) var(--motion-ease);
+	transition-property: opacity, translate;
 	box-shadow: 0 4px 10px rgb(from var(--shadow-color) r g b / 0.3);
 	white-space: nowrap;
 	font-weight: 500;
 
 	&.show {
 		opacity: 1;
-		transform: translateY(0) scale(1);
+		translate: 0 0;
+		transition-duration: var(--motion-menu-in);
 	}
 
 	&::after {
@@ -206,11 +212,11 @@ img {
 }
 
 .cdk-drag-animating {
-	transition: transform 250ms cubic-bezier(0.32, 0.72, 0, 1);
+	transition: transform var(--motion-feedback) var(--motion-ease);
 }
 
 .scrollable-list.cdk-drop-list-dragging .list-item:not(.cdk-drag-placeholder) {
-	transition: transform 250ms cubic-bezier(0.32, 0.72, 0, 1);
+	transition: transform var(--motion-feedback) var(--motion-ease);
 }
 
 // --- Performance Utilities ---

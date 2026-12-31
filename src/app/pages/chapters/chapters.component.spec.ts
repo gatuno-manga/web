@@ -1697,6 +1697,34 @@ describe('ChaptersComponent', () => {
 			expect(text('.where')).toContain('3 min restantes');
 		});
 
+		it('should credit who translated the chapter, linking to the groups that have a site', async () => {
+			await open({
+				scanGroups: [
+					{
+						id: 'g1',
+						name: 'Alfa Scan',
+						url: 'https://alfa.example/',
+					},
+					{ id: 'g2', name: 'Beta Scan', url: null },
+				],
+			});
+
+			expect(text('.credits')?.trim()).toBe(
+				'Tradução: Alfa Scan, Beta Scan',
+			);
+			const links =
+				host().querySelectorAll<HTMLAnchorElement>('.credits a');
+			expect(Array.from(links, (link) => link.href)).toEqual([
+				'https://alfa.example/',
+			]);
+		});
+
+		it('should show no credits for a chapter without them', async () => {
+			await open({ scanGroups: [] });
+
+			expect(host().querySelector('.credits')).toBeNull();
+		});
+
 		it('should change chapters with the arrow keys, but not while typing', async () => {
 			await open();
 			const next = spyOn(component, 'nextPage').and.resolveTo();

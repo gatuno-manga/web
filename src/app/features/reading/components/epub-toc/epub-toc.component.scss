@@ -1,3 +1,5 @@
+@use 'motion';
+
 :host,
 .toc {
 	display: flex;
@@ -41,6 +43,7 @@ button {
 	text-align: left;
 	overflow-wrap: anywhere;
 	cursor: pointer;
+	@include motion.feedback;
 
 	&.nested {
 		color: var(--app-text-color-secondary);

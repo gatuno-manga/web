@@ -60,6 +60,8 @@
 			<div
 				id="search-results"
 				class="search-dropdown"
+				animate.enter="menu-enter"
+				animate.leave="menu-leave"
 				role="listbox"
 				aria-label="Resultados da pesquisa"
 				(mousedown)="preventBlur($event)"
@@ -78,7 +80,7 @@
 						(keydown)="onKeydown($event)"
 					>
 						@if (book.cover) {
-							<img [src]="book.cover" alt="" class="book-mini-cover" />
+							<img [attr.srcset]="miniCoverSrcset(book)" [src]="book.cover" alt="" class="book-mini-cover" />
 						}
 						<span class="book-title">{{ book.title }}</span>
 					</a>
