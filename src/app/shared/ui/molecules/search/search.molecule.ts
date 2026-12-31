@@ -14,10 +14,13 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { BookService } from '@features/books/services/book.service';
 import { BookList } from '@models/book.models';
+import { coverForWidth } from '@shared/utils/cover-size';
 import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
 import { distinctUntilChanged, EMPTY, switchMap, tap, timer } from 'rxjs';
 
 const SEARCH_DELAY_MS = 300;
+/** The same as in the stylesheet. */
+const MINI_COVER_WIDTH = 30;
 
 @Component({
 	selector: 'app-search',
@@ -81,6 +84,15 @@ export class SearchMoleculeComponent {
 				this.searchResults.set(response.data);
 				this.focusedIndex.set(-1);
 			});
+	}
+
+	protected miniCoverSrcset({ cover, coverVariants }: BookList): string {
+		return [1, 2, 3]
+			.map((density) => {
+				const width = MINI_COVER_WIDTH * density;
+				return `${coverForWidth(cover, coverVariants, width)} ${density}x`;
+			})
+			.join(', ');
 	}
 
 	openSearch() {
