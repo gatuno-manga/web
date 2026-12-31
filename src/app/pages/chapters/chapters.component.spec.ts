@@ -1048,6 +1048,17 @@ describe('ChaptersComponent', () => {
 
 		afterEach(goOnline);
 
+		it('should not scroll the page that the reader went to after leaving', async () => {
+			await open();
+			fixture.destroy();
+			document.body.style.height = '5000px';
+			window.scrollTo(0, 1000);
+			await new Promise((resolve) => setTimeout(resolve, 300));
+			const { scrollY } = window;
+			document.body.style.height = '';
+			expect(scrollY).toBe(1000);
+		});
+
 		it('should open offline with each missing page in its place', async () => {
 			goOffline();
 			await open();

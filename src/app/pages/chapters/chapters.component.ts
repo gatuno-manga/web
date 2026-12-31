@@ -1192,7 +1192,10 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			this.scrollToPageWhenReady(targetPageIndex, requestId);
 		} else {
 			this.readingProgress.set(0);
-			setTimeout(() => this.scrollToTop(), 200);
+			setTimeout(() => {
+				// The reader may have left, and this would scroll another page.
+				if (this.currentLoadRequestId === requestId) this.scrollToTop();
+			}, 200);
 		}
 	}
 
