@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SwPush } from '@angular/service-worker';
+import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { firstValueFrom, of } from 'rxjs';
 
 @Injectable({
@@ -19,6 +20,7 @@ export class NotificationSettingsService {
 	private swPush = inject(SwPush, { optional: true });
 	private platformId = inject(PLATFORM_ID);
 	private destroyRef = inject(DestroyRef);
+	private ongoingWork = inject(OngoingWorkService);
 
 	public isPushSupported = signal(false);
 	public isPushEnabled = signal(false);
@@ -85,6 +87,10 @@ export class NotificationSettingsService {
 			);
 		}
 
+		await this.ongoingWork.track(() => this.changePushSubscription(enable));
+	}
+
+	private async changePushSubscription(enable: boolean): Promise<void> {
 		if (enable) {
 			try {
 				// 1. Pegar a chave pública do VAPID

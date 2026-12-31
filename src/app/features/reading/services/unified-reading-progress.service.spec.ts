@@ -1,6 +1,7 @@
 import { PLATFORM_ID, signal } from '@angular/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { UserTokenService } from '@core/services/auth/user-token.service';
+import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { Subject } from 'rxjs';
 import { ReadingProgressService } from './reading-progress.service';
 import { ReadingProgressSyncService } from './reading-progress-sync.service';
@@ -87,6 +88,24 @@ describe('UnifiedReadingProgressService react to userIdSignal', () => {
 		TestBed.flushEffects();
 
 		expect(readingService.onUserLogout).toHaveBeenCalledTimes(1);
+	});
+
+	it('should hold site updates until the history read as a guest is sent', async () => {
+		const ongoingWork = TestBed.inject(OngoingWorkService);
+		let finishSync!: () => void;
+		spyOn(readingService, 'onUserLogin').and.returnValue(
+			new Promise((resolve) => {
+				finishSync = resolve;
+			}),
+		);
+
+		userIdSignal.set('user-123');
+		TestBed.flushEffects();
+		expect(ongoingWork.isWorking()).toBeTrue();
+
+		finishSync();
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(ongoingWork.isWorking()).toBeFalse();
 	});
 
 	it('markChapterRead delega para syncService', async () => {

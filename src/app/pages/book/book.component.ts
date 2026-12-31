@@ -12,6 +12,7 @@ import {
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { MetaDataService } from '@core/services/browser/meta-data.service';
+import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { NotificationSeverity } from '@core/services/notification/notification-strategy.interface';
@@ -112,6 +113,7 @@ export class BookComponent implements OnInit, OnDestroy {
 	private router = inject(Router);
 	private wsService = inject(MqttService);
 	private downloadService = inject(DownloadService);
+	private ongoingWork = inject(OngoingWorkService);
 	private readingProgressService = inject(UnifiedReadingProgressService);
 	private chapterService = inject(ChapterService);
 	private sensitiveContentService = inject(SensitiveContentService);
@@ -784,7 +786,9 @@ export class BookComponent implements OnInit, OnDestroy {
 					type: 'primary',
 					callback: async () => {
 						this.modalService.close();
-						await this.startOfflineSaveProcess();
+						await this.ongoingWork.track(() =>
+							this.startOfflineSaveProcess(),
+						);
 					},
 				},
 			],

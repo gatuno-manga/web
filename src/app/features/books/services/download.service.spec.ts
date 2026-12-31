@@ -1,6 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+	HttpTestingController,
+	provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { DownloadProgress, OfflineChapter } from '@models/offline.models';
 import { DownloadService } from './download.service';
 
@@ -34,6 +38,46 @@ describe('DownloadService', () => {
 			providers: [provideHttpClient(), provideHttpClientTesting()],
 		});
 		service = TestBed.inject(DownloadService);
+	});
+
+	it('should hold site updates while a saved book is being erased', async () => {
+		const ongoingWork = TestBed.inject(OngoingWorkService);
+		let heldWhileErasing = false;
+		spyOn(service, 'getChaptersByBook').and.callFake(async () => {
+			heldWhileErasing = ongoingWork.isWorking();
+			return [];
+		});
+
+		await service.deleteBook('spec-book-1');
+
+		expect(heldWhileErasing).toBeTrue();
+		expect(ongoingWork.isWorking()).toBeFalse();
+	});
+
+	it('should hold site updates until a page reaches the device', () => {
+		const ongoingWork = TestBed.inject(OngoingWorkService);
+		const clicked = spyOn(HTMLAnchorElement.prototype, 'click');
+
+		service.saveToDevice('/pages/1.webp', '1.webp');
+		expect(ongoingWork.isWorking()).toBeTrue();
+
+		TestBed.inject(HttpTestingController)
+			.expectOne((request) => request.url.endsWith('/pages/1.webp'))
+			.flush(new Blob(['page']));
+		expect(clicked).toHaveBeenCalled();
+		expect(ongoingWork.isWorking()).toBeFalse();
+	});
+
+	it('should hold site updates until a page from another domain reaches the device', async () => {
+		const ongoingWork = TestBed.inject(OngoingWorkService);
+		spyOn(console, 'error');
+		spyOn(window, 'fetch').and.rejectWith(new Error('sem rede'));
+
+		service.saveToDevice('https://cdn.test/1.webp', '1.webp');
+		expect(ongoingWork.isWorking()).toBeTrue();
+
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(ongoingWork.isWorking()).toBeFalse();
 	});
 
 	describe('isBookDownloaded', () => {

@@ -157,59 +157,13 @@ app.get('**', (req, res, next) => {
 
 ### 4.2. Auto-Atualização com Angular `SwUpdate`
 
-Para que os clientes ativos no navegador recebam a versão nova sem precisar adivinhar que houve deploy, crie o serviço `UpdateService`:
+O `UpdateService` (`src/app/core/services/browser/update.service.ts`), iniciado em `src/app/app.config.ts`, leva a aba para a versão nova sem avisos e sem recarregar a página no meio do uso:
 
-```typescript
-// src/app/core/services/update.service.ts
-import { inject, Injectable } from '@angular/core';
-import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
-import { filter } from 'rxjs';
+- **Procura versão nova** quando a pessoa volta para a aba e a cada hora com a aba visível, no máximo uma vez por minuto. O próprio Service Worker já procura a cada carga completa.
+- **Aplica na próxima troca de página:** depois de `VERSION_READY` (ou `unrecoverable`), a navegação seguinte vira uma carga completa da URL de destino. Recarregar a página à mão também abre a versão nova.
+- **Espera a troca seguinte** quando a carga completa atrapalharia: no Voltar/Avançar, ao mudar só filtros da mesma página, sem rede, em tela cheia, com um campo de texto em foco, com um aviso na tela, na saída das páginas de login e cadastro ou durante um download, um envio de dados ou a saída da conta.
 
-@Injectable({ providedIn: 'root' })
-export class UpdateService {
-	private readonly swUpdate = inject(SwUpdate);
-
-	constructor() {
-		if (!this.swUpdate.isEnabled) {
-			return;
-		}
-
-		// Escuta eventos de nova versão baixada em segundo plano
-		this.swUpdate.versionUpdates
-			.pipe(
-				filter(
-					(evt): evt is VersionReadyEvent =>
-						evt.type === 'VERSION_READY',
-				),
-			)
-			.subscribe(() => {
-				console.log('[PWA] Nova versão detectada e pronta.');
-				// Ativa a nova versão e recarrega a página automaticamente
-				this.swUpdate.activateUpdate().then(() => {
-					window.location.reload();
-				});
-			});
-
-		// Opcional: verificar atualizações quando o usuário volta para a aba
-		if (typeof document !== 'undefined') {
-			document.addEventListener('visibilitychange', () => {
-				if (document.visibilityState === 'visible') {
-					this.swUpdate.checkForUpdate();
-				}
-			});
-		}
-	}
-}
-```
-
-E inicialize o serviço no `AppComponent` (`src/app/app.component.ts`):
-
-```typescript
-export class AppComponent {
-	private readonly updateService = inject(UpdateService);
-	// ...
-}
-```
+Um trabalho em segundo plano que não pode ser interrompido por uma carga completa deve rodar dentro de `OngoingWorkService.track()`. As requisições do `HttpClient` que não são `GET` já são contadas pelo `writeTrackingInterceptor`.
 
 ---
 

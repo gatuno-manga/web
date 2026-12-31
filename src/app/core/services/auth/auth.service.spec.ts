@@ -10,6 +10,7 @@ import {
 	registerRequest,
 } from '@models/user.models';
 import { AuthenticationResponseJSON } from '@simplewebauthn/browser';
+import { OngoingWorkService } from '../browser/ongoing-work.service';
 import { AuthService } from './auth.service';
 import { CsrfService } from './csrf.service';
 import { REFRESH_ERROR_CODES } from './refresh-error.util';
@@ -143,6 +144,21 @@ describe('AuthService', () => {
 			expect(req.request.method).toBe('GET');
 			expect(req.request.headers.get('x-csrf-token')).toBe('mock-csrf');
 			req.flush({});
+		});
+
+		it('should hold site updates until the session is gone from this browser', () => {
+			const ongoingWork = TestBed.inject(OngoingWorkService);
+			let heldWhileRemoving = false;
+			userTokenServiceSpy.removeTokens.and.callFake(() => {
+				heldWhileRemoving = ongoingWork.isWorking();
+			});
+
+			service.logout().subscribe();
+			expect(ongoingWork.isWorking()).toBeTrue();
+
+			httpMock.expectOne('/auth/logout').flush({});
+			expect(heldWhileRemoving).toBeTrue();
+			expect(ongoingWork.isWorking()).toBeFalse();
 		});
 
 		it('should re-read CSRF token and retry once on 403 CSRF_TOKEN_INVALID', () => {

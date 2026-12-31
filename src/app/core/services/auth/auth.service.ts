@@ -8,8 +8,9 @@ import {
 	registerRequest,
 } from '@models/user.models';
 import { AuthenticationResponseJSON } from '@simplewebauthn/browser';
-import { Observable, of, TimeoutError, throwError } from 'rxjs';
-import { catchError, switchMap, tap, timeout } from 'rxjs/operators';
+import { defer, Observable, of, TimeoutError, throwError } from 'rxjs';
+import { catchError, finalize, switchMap, tap, timeout } from 'rxjs/operators';
+import { OngoingWorkService } from '../browser/ongoing-work.service';
 import { CsrfService } from './csrf.service';
 import { retryOnInvalidCsrf } from './refresh-error.util';
 import { RefreshLockService } from './refresh-lock.service';
@@ -23,6 +24,7 @@ export class AuthService {
 	private readonly userTokenService = inject(UserTokenService);
 	private readonly csrfService = inject(CsrfService);
 	private readonly refreshLock = inject(RefreshLockService);
+	private readonly ongoingWork = inject(OngoingWorkService);
 
 	private readonly LOGOUT_STEP_LIMIT_MS = 5_000;
 
@@ -65,7 +67,15 @@ export class AuthService {
 			);
 	}
 
-	logout() {
+	logout(): Observable<void> {
+		// Uma carga completa antes da resposta manteria a sessão neste navegador.
+		return defer(() => {
+			const finish = this.ongoingWork.start();
+			return this.endSession().pipe(finalize(finish));
+		});
+	}
+
+	private endSession(): Observable<void> {
 		// Na vez do refresh: um refresh em andamento em outra aba trocaria o token
 		// que o servidor acabou de encerrar por um novo, e a sessão continuaria.
 		// Se a vez não chega, sai assim mesmo: o refresh que a prende é cancelado

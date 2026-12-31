@@ -34,6 +34,7 @@ import {
 	RouterModule,
 } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
+import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { NotificationSeverity } from '@core/services/notification';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
@@ -138,6 +139,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	private relationshipService = inject(BookRelationshipService);
 	private modalService = inject(ModalNotificationService);
 	private downloadService = inject(DownloadService);
+	private ongoingWork = inject(OngoingWorkService);
 	private chapterService = inject(ChapterService);
 	private contextMenuService = inject(ContextMenuService);
 	private savedPagesService = inject(SavedPagesService);
@@ -854,18 +856,23 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		}
 
 		try {
-			// Fetch full chapter details first
-			const fullChapter = await firstValueFrom(
-				this.chapterService.getChapter(chapterList.id),
-			);
+			await this.ongoingWork.track(async () => {
+				// Fetch full chapter details first
+				const fullChapter = await firstValueFrom(
+					this.chapterService.getChapter(chapterList.id),
+				);
 
-			// Fetch full book details
-			const fullBookBasic = await firstValueFrom(
-				this.bookService.getBook(this.id()),
-			);
+				// Fetch full book details
+				const fullBookBasic = await firstValueFrom(
+					this.bookService.getBook(this.id()),
+				);
 
-			const bookToSave = fullBookBasic as unknown as Book;
-			await this.downloadService.downloadChapter(bookToSave, fullChapter);
+				const bookToSave = fullBookBasic as unknown as Book;
+				await this.downloadService.downloadChapter(
+					bookToSave,
+					fullChapter,
+				);
+			});
 		} catch (e) {
 			console.error('Download failed', e);
 		}
@@ -1374,18 +1381,24 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 			return newMap;
 		});
 
-		for (const chapterId of chaptersToDownload) {
-			const chapter = this.chapters().find((c) => c.id === chapterId);
-			if (chapter) {
-				try {
-					await this.downloadChapter(chapter);
-				} catch (e) {
-					console.error('Failed to download chapter:', chapterId, e);
+		await this.ongoingWork.track(async () => {
+			for (const chapterId of chaptersToDownload) {
+				const chapter = this.chapters().find((c) => c.id === chapterId);
+				if (chapter) {
+					try {
+						await this.downloadChapter(chapter);
+					} catch (e) {
+						console.error(
+							'Failed to download chapter:',
+							chapterId,
+							e,
+						);
+					}
+					// Delay maior para garantir que o download termine
+					await new Promise((resolve) => setTimeout(resolve, 300));
 				}
-				// Delay maior para garantir que o download termine
-				await new Promise((resolve) => setTimeout(resolve, 300));
 			}
-		}
+		});
 
 		this.clearSelection();
 	}
@@ -1415,14 +1428,18 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 					label: 'Excluir',
 					type: 'danger',
 					callback: async () => {
-						for (const chapterId of downloadedIds) {
-							await this.downloadService.deleteChapter(chapterId);
-							this.chaptersDownloadStatus.update((map) => {
-								const newMap = new Map(map);
-								newMap.delete(chapterId);
-								return newMap;
-							});
-						}
+						await this.ongoingWork.track(async () => {
+							for (const chapterId of downloadedIds) {
+								await this.downloadService.deleteChapter(
+									chapterId,
+								);
+								this.chaptersDownloadStatus.update((map) => {
+									const newMap = new Map(map);
+									newMap.delete(chapterId);
+									return newMap;
+								});
+							}
+						});
 						this.clearSelection();
 					},
 				},
@@ -2330,8 +2347,9 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 
 	async downloadImage(url: string, filename: string) {
 		try {
-			const response = await fetch(url);
-			const blob = await response.blob();
+			const blob = await this.ongoingWork.track(async () =>
+				(await fetch(url)).blob(),
+			);
 			const extension = blob.type.split('/')[1] || 'jpg';
 			const link = document.createElement('a');
 			link.href = URL.createObjectURL(blob);
