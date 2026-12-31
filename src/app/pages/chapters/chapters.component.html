@@ -5,6 +5,7 @@
 	[class.progress-on-top]="settings().progressBarPosition === 'top'"
 	[class.zoomed]="pdfZoom() > 100"
 	[class.reduce-motion]="settings().reduceMotion"
+	[class.epub]="isEpub()"
 >
 	<header class="bar" (focusin)="barsVisible.set(true)">
 		<app-icon-button
@@ -17,9 +18,14 @@
 
 		@if (chapter(); as currentChapter) {
 			@let chapterTitle =
+				epubReader()?.currentEntry()?.part ||
 				'Capítulo ' +
-				(currentChapter.index | chapterIndex) +
-				(currentChapter.title ? ' · ' + currentChapter.title : '');
+					(currentChapter.index | chapterIndex) +
+					(currentChapter.title ? ' · ' + currentChapter.title : '');
+			@let hasPrevious =
+				!!currentChapter.previous || epubReader()?.isFirstSection() === false;
+			@let hasNext =
+				!!currentChapter.next || epubReader()?.isLastSection() === false;
 			<div class="titles">
 				<p class="book-title">{{ currentChapter.bookTitle }}</p>
 				@if (isTextReader()) {
@@ -29,13 +35,16 @@
 				}
 			</div>
 
-			<nav class="chapter-nav" aria-label="Capítulos">
+			<nav
+				class="chapter-nav"
+				[attr.aria-label]="isEpub() ? 'Trechos' : 'Capítulos'"
+			>
 				<app-icon-button
 					name="arrow-left"
 					size="20px"
 					shape="square"
-					aria-label="Capítulo anterior"
-					[disabled]="!currentChapter.previous"
+					[aria-label]="isEpub() ? 'Trecho anterior' : 'Capítulo anterior'"
+					[disabled]="!hasPrevious"
 					(click)="previousPage()"
 				/>
 				<button
@@ -45,9 +54,15 @@
 					[attr.aria-expanded]="listOpen()"
 					(click)="listOpen.set(true)"
 				>
-					Capítulo {{ currentChapter.index | chapterIndex }}
-					@if (currentChapter.totalChapters) {
-						de {{ currentChapter.totalChapters | number: '1.0-0' : 'pt-BR' }}
+					@if (isEpub()) {
+						<span class="section-title">
+							{{ epubReader()?.currentEntry()?.title || 'Sumário' }}
+						</span>
+					} @else {
+						Capítulo {{ currentChapter.index | chapterIndex }}
+						@if (currentChapter.totalChapters) {
+							de {{ currentChapter.totalChapters | number: '1.0-0' : 'pt-BR' }}
+						}
 					}
 					<app-icons name="chevron-down" size="16" />
 				</button>
@@ -55,11 +70,22 @@
 					name="arrow-right"
 					size="20px"
 					shape="square"
-					aria-label="Próximo capítulo"
-					[disabled]="!currentChapter.next"
+					[aria-label]="isEpub() ? 'Próximo trecho' : 'Próximo capítulo'"
+					[disabled]="!hasNext"
 					(click)="nextPage()"
 				/>
 			</nav>
+
+			@if (epubReader(); as reader) {
+				@if (reader.toc().length > 0) {
+					<app-epub-toc
+						class="toc"
+						[entries]="reader.toc()"
+						[current]="reader.currentEntry()"
+						(selected)="reader.openEntry($event)"
+					/>
+				}
+			}
 		}
 
 		<app-icon-button
@@ -86,7 +112,7 @@
 				[class.is-blurred]="isBlurred()"
 				[class.is-image]="isImageReader()"
 				[class.fills-screen]="
-					currentChapter.contentType !== 'document' || isPdf()
+					currentChapter.contentType !== 'document' || isPdf() || isEpub()
 				"
 				[style.filter]="filterStyle()"
 			>
@@ -108,15 +134,27 @@
 						}
 					}
 					@case ('document') {
-						@defer (on immediate) {
-							<app-document-reader
-								[src]="currentChapter.documentPath || ''"
-								[format]="currentChapter.documentFormat || 'pdf'"
-								[initialPage]="savedPageIndex() + 1"
-								[showPageNumbers]="settings().showPageNumbers"
-								[zoom]="pdfZoom()"
-								(pageChange)="onDocumentProgress($event)"
-							/>
+						@if (isEpub()) {
+							@defer (on immediate) {
+								<app-epub-reader
+									#epubReader
+									[src]="currentChapter.documentPath || ''"
+									[languageCode]="currentChapter.languageCode"
+									(progressChange)="onTextProgress($event)"
+									(dyslexiaModeOff)="toggleDyslexiaMode()"
+								/>
+							}
+						} @else {
+							@defer (on immediate) {
+								<app-document-reader
+									[src]="currentChapter.documentPath || ''"
+									[format]="currentChapter.documentFormat || 'pdf'"
+									[initialPage]="savedPageIndex() + 1"
+									[showPageNumbers]="settings().showPageNumbers"
+									[zoom]="pdfZoom()"
+									(pageChange)="onDocumentProgress($event)"
+								/>
+							}
 						}
 					}
 					@default {
@@ -138,39 +176,44 @@
 				}
 			</div>
 
-			<div class="next-chapter-zone" (touchend)="onZoneTouch($event)"></div>
-		</div>
-
-		<div class="after-chapter">
-			<section class="chapter-end" aria-labelledby="chapter-end-title">
-				<h2 id="chapter-end-title">
-					Fim do capítulo {{ currentChapter.index | chapterIndex }}
-				</h2>
-				@if (chapterRead()) {
-					<p class="read-mark">
-						<app-icons name="eye" size="16" />
-						Marcado como lido
-					</p>
-				}
-				<div class="actions">
-					@if (currentChapter.next) {
-						<button type="button" class="action primary" (click)="nextPage()">
-							Próximo capítulo
-							<app-icons name="arrow-right" size="20" />
-						</button>
-					}
-					<button type="button" class="action" (click)="backPage()">
-						Voltar ao livro
-					</button>
-				</div>
-			</section>
-
-			@defer (on viewport) {
-				<app-chapter-comments [chapterId]="currentChapter.id" />
-			} @placeholder {
-				<div style="min-height: 200px"></div>
+			<!-- An EPUB has a button there, and links that must take the touch. -->
+			@if (!isEpub()) {
+				<div class="next-chapter-zone" (touchend)="onZoneTouch($event)"></div>
 			}
 		</div>
+
+		@if (!isEpub() || epubReader()?.isLastSection()) {
+			<div class="after-chapter">
+				<section class="chapter-end" aria-labelledby="chapter-end-title">
+					<h2 id="chapter-end-title">
+						Fim do capítulo {{ currentChapter.index | chapterIndex }}
+					</h2>
+					@if (chapterRead()) {
+						<p class="read-mark">
+							<app-icons name="eye" size="16" />
+							Marcado como lido
+						</p>
+					}
+					<div class="actions">
+						@if (currentChapter.next) {
+							<button type="button" class="action primary" (click)="nextPage()">
+								Próximo capítulo
+								<app-icons name="arrow-right" size="20" />
+							</button>
+						}
+						<button type="button" class="action" (click)="backPage()">
+							Voltar ao livro
+						</button>
+					</div>
+				</section>
+
+				@defer (on viewport) {
+					<app-chapter-comments [chapterId]="currentChapter.id" />
+				} @placeholder {
+					<div style="min-height: 200px"></div>
+				}
+			</div>
+		}
 
 		@if (hasProgress()) {
 			<div class="position" (focusin)="barsVisible.set(true)">
@@ -210,7 +253,8 @@
 							@if (minutesLeft() > 0) {
 								<small>
 									<span class="about">cerca de</span>
-									{{ minutesLeft() }} min restantes
+									{{ minutesLeft() }} min
+									{{ isEpub() ? 'neste trecho' : 'restantes' }}
 								</small>
 							}
 						} @else {
@@ -276,7 +320,15 @@
 	[position]="settings().asidePosition"
 	[(isOpen)]="listOpen"
 >
-	@if (listOpen() && chapter(); as currentChapter) {
+	@if (listOpen() && epubReader(); as reader) {
+		<app-epub-toc
+			[dialogTitle]="chapter()?.bookTitle || 'Sumário'"
+			[entries]="reader.toc()"
+			[current]="reader.currentEntry()"
+			(closed)="listOpen.set(false)"
+			(selected)="listOpen.set(false); reader.openEntry($event)"
+		/>
+	} @else if (listOpen() && chapter(); as currentChapter) {
 		<app-chapter-list
 			[bookId]="currentChapter.bookId"
 			[bookTitle]="currentChapter.bookTitle"

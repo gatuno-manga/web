@@ -57,6 +57,11 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 	/** Such as "Capítulo 12". */
 	chapterLabel = input('');
 	languageCode = input<string>();
+	/**
+	 * For a section of a longer book: the part it is in, or '' outside of any.
+	 * Null when the content is a whole chapter.
+	 */
+	part = input<string | null>(null);
 	progressChange = output<TextProgressEvent>();
 	dyslexiaModeOff = output<void>();
 

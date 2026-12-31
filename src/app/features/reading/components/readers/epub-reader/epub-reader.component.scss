@@ -1,0 +1,93 @@
+@use 'mixins' as *;
+
+:host {
+	display: block;
+	padding-bottom: 80px;
+}
+
+app-text-reader:focus {
+	outline: none;
+}
+
+.next {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 56px;
+	margin-top: 48px;
+	padding: 12px 16px;
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	background: transparent;
+	color: inherit;
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.3;
+	letter-spacing: 0;
+	word-spacing: 0;
+	text-align: left;
+	cursor: pointer;
+
+	span {
+		flex: 1;
+		min-width: 0;
+		font-family: var(--font-ui);
+	}
+
+	app-icons {
+		flex: none;
+	}
+
+	&:hover {
+		background-color: var(--hover-color);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--primary-color);
+		outline-offset: 2px;
+	}
+}
+
+.state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 16px;
+	min-height: 400px;
+	padding: 96px 24px 40px;
+	text-align: center;
+	color: var(--app-text-color-secondary);
+
+	h2 {
+		font-size: 24px;
+		font-weight: 600;
+		color: var(--app-text-color);
+	}
+
+	a {
+		display: flex;
+		align-items: center;
+		height: 48px;
+		padding-inline: 24px;
+		border-radius: 8px;
+		background: var(--primary-color);
+		color: var(--on-primary-color);
+		font-family: var(--font-ui);
+		font-size: 13px;
+		font-weight: 500;
+
+		&:focus-visible {
+			outline: 2px solid var(--app-text-color);
+			outline-offset: 2px;
+		}
+	}
+}
+
+@include mobile {
+	:host {
+		// Room for the bottom bar over the last lines.
+		padding-bottom: 132px;
+	}
+}

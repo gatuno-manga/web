@@ -12,7 +12,7 @@
 	[style.word-spacing.px]="s.wordSpacing"
 	[style.text-align]="s.textAlign"
 >
-	<header class="opening">
+	<header class="opening" [class.section]="part() !== null">
 		@if (s.dyslexiaMode) {
 			<button type="button" class="mode" (click)="dyslexiaModeOff.emit()">
 				Modo dislexia ativo ·
@@ -20,15 +20,20 @@
 				<span class="without-keyboard">Toque para desligar</span>
 			</button>
 		}
+		@if (part()) {
+			<p class="part">{{ part() }}</p>
+		}
 		@if (title() || chapterLabel()) {
 			<h1>{{ title() || chapterLabel() }}</h1>
 		}
-		<p>
-			@if (title() && chapterLabel()) {
-				{{ chapterLabel() }} ·
-			}
-			cerca de {{ minutes() }} min de leitura
-		</p>
+		@if (part() === null) {
+			<p>
+				@if (title() && chapterLabel()) {
+					{{ chapterLabel() }} ·
+				}
+				cerca de {{ minutes() }} min de leitura
+			</p>
+		}
 	</header>
 
 	<!-- Só o texto: a tela do capítulo espera ele aparecer para retomar a posição. -->
@@ -45,6 +50,8 @@
 			}
 		}
 	</div>
+
+	<ng-content />
 
 	@if (s.readingRuler) {
 		<div class="ruler-area" aria-hidden="true">
