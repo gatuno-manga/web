@@ -6,7 +6,11 @@
 		"outDir": "./out-tsc/spec",
 		"types": ["jasmine", "node"]
 	},
-	"include": ["src/**/*.spec.ts", "src/**/*.d.ts"],
+	"include": [
+		"src/testing/test-main.ts",
+		"src/**/*.spec.ts",
+		"src/**/*.d.ts"
+	],
 	"angularCompilerOptions": {
 		"extendedDiagnostics": {
 			"checks": {
