@@ -44,14 +44,14 @@ describe('SensitiveContentService react to userIdSignal', () => {
 		vi.spyOn(sensitiveContentService, 'invalidateCache');
 
 		userIdSignal.set('user-123');
-		TestBed.flushEffects();
+		TestBed.tick();
 
 		expect(sensitiveContentService.invalidateCache).toHaveBeenCalledTimes(
 			1,
 		);
 
 		userIdSignal.set(null);
-		TestBed.flushEffects();
+		TestBed.tick();
 
 		expect(sensitiveContentService.invalidateCache).toHaveBeenCalledTimes(
 			2,

@@ -19,16 +19,14 @@ export class SensitiveContentService {
 	});
 
 	constructor() {
-		if (typeof this.userTokenService?.userIdSignal === 'function') {
-			let previousUserId = this.userTokenService.userIdSignal();
-			effect(() => {
-				const currentUserId = this.userTokenService.userIdSignal();
-				if (currentUserId !== previousUserId) {
-					previousUserId = currentUserId;
-					this.invalidateCache();
-				}
-			});
-		}
+		let previousUserId = this.userTokenService.userIdSignal();
+		effect(() => {
+			const currentUserId = this.userTokenService.userIdSignal();
+			if (currentUserId !== previousUserId) {
+				previousUserId = currentUserId;
+				this.invalidateCache();
+			}
+		});
 	}
 
 	KEY = 'sensitive-content-allow';
