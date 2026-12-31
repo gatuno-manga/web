@@ -12,6 +12,7 @@ button {
 	justify-content: center;
 	align-items: center;
 	transition: 0.3s;
+	transition-property: background-color, border-color, color, filter, opacity;
 	cursor: pointer;
 	font-weight: 500;
 

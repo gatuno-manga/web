@@ -20,6 +20,26 @@ describe('TextInputComponent', () => {
 		expect(component).toBeTruthy();
 	});
 
+	it('shows the error of a floating field only after it loses the focus', () => {
+		fixture.componentRef.setInput('errors', { required: true });
+		fixture.detectChanges();
+		const error = () =>
+			fixture.nativeElement.querySelector('.error-message');
+		expect(error()).toBeNull();
+
+		fixture.nativeElement
+			.querySelector('input')
+			.dispatchEvent(new Event('blur'));
+		fixture.detectChanges();
+		expect(error().textContent).toBe('Este campo é obrigatório');
+
+		fixture.componentRef.setInput('errors', {
+			minlength: { requiredLength: 3, actualLength: 1 },
+		});
+		fixture.detectChanges();
+		expect(error().textContent).toBe('Não pode ser menor que 3 caracteres');
+	});
+
 	it('ties the error to the outlined field only after it is touched', () => {
 		fixture.componentRef.setInput('appearance', 'outlined');
 		fixture.componentRef.setInput('id', 'email');

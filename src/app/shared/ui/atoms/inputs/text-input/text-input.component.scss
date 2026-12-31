@@ -8,7 +8,8 @@
 	background-color: var(--secondary-color);
 	border: none;
 	border-radius: 0.75rem; // 12px
-	transition: all 0.3s ease-in-out;
+	transition: 0.3s ease-in-out;
+	transition-property: margin-top, box-shadow, outline;
 
 	&.label {
 		margin-top: 1.5rem;
@@ -35,7 +36,8 @@ input {
 	position: absolute;
 	font-weight: 500;
 	z-index: 2;
-	transition: all 0.3s ease-in-out;
+	transition: 0.3s ease-in-out;
+	transition-property: top, left, transform;
 	top: 50%;
 	transform: translateY(-50%);
 	left: 0rem;
@@ -61,7 +63,7 @@ app-icons.clickable {
 	$line-height: 1.6rem;
 
 	height: calc(var(--error-count) * #{$line-height});
-	transition: 0.3s;
+	transition: height 0.3s, margin-top 0.3s;
 	display: flex;
 	flex-direction: column;
 	margin-top: 10px;

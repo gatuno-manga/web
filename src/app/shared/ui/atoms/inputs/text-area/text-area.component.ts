@@ -9,6 +9,7 @@ import {
 	input,
 	model,
 	output,
+	signal,
 	viewChild,
 } from '@angular/core';
 import {
@@ -61,7 +62,7 @@ export class TextAreaComponent implements ControlValueAccessor, AfterViewInit {
 
 	characterCount = computed(() => this.value()?.length || 0);
 
-	firstLostFocus = false;
+	firstLostFocus = signal(false);
 
 	inputErrorMessages: {
 		[key: string]: string;
@@ -78,7 +79,7 @@ export class TextAreaComponent implements ControlValueAccessor, AfterViewInit {
 	}
 
 	onBlur(_value: string): void {
-		this.firstLostFocus = true;
+		this.firstLostFocus.set(true);
 		this.blur.emit();
 	}
 
@@ -114,12 +115,12 @@ export class TextAreaComponent implements ControlValueAccessor, AfterViewInit {
 	onChange: (value: string) => void = () => {};
 	onTouched: () => void = () => {};
 
-	errorMessages(): string[] {
+	errorMessages = computed<string[]>(() => {
 		const errorsValue = this.errors();
 		if (
 			errorsValue &&
-			this.firstLostFocus &&
-			(this.touched() || this.firstLostFocus)
+			this.firstLostFocus() &&
+			(this.touched() || this.firstLostFocus())
 		) {
 			const errorKeys = Object.keys(errorsValue);
 			if (errorKeys.length > 0) {
@@ -151,5 +152,5 @@ export class TextAreaComponent implements ControlValueAccessor, AfterViewInit {
 			}
 		}
 		return [];
-	}
+	});
 }
