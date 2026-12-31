@@ -12,18 +12,21 @@ import { HeaderComponent } from './header.component';
 describe('HeaderComponent', () => {
 	let component: HeaderComponent;
 	let fixture: ComponentFixture<HeaderComponent>;
-	const mockLocation = { back: jasmine.createSpy('back') };
+	const mockLocation = { back: vi.fn().mockName('back') };
 	const mockUserTokenService = {
 		hasValidAccessTokenSignal: signal(true),
 		isAdminSignal: signal(true),
 	};
 	const mockUserService = {
-		profileSignal: signal<{ profileImageUrl?: string } | null>(null),
+		profileSignal: signal<{
+			profileImageUrl?: string;
+		} | null>(null),
 	};
 	const mockBookService = {
-		getBooks: jasmine
-			.createSpy('getBooks')
-			.and.returnValue(of({ data: [] })),
+		getBooks: vi
+			.fn()
+			.mockName('getBooks')
+			.mockReturnValue(of({ data: [] })),
 	};
 
 	beforeEach(async () => {
@@ -59,8 +62,8 @@ describe('HeaderComponent', () => {
 	});
 
 	it('isLoggedIn/isAdmin rely on services', () => {
-		expect(component.isLoggedIn()).toBeTrue();
-		expect(component.isAdmin()).toBeTrue();
+		expect(component.isLoggedIn()).toBe(true);
+		expect(component.isAdmin()).toBe(true);
 	});
 
 	it('should show notifications and the avatar when logged in', () => {
@@ -86,7 +89,7 @@ describe('HeaderComponent', () => {
 	});
 
 	it('should ask to open the menu, and drop button and logo once it is open', () => {
-		const opened = jasmine.createSpy('toggleMenu');
+		const opened = vi.fn().mockName('toggleMenu');
 		component.toggleMenu.subscribe(opened);
 
 		query<HTMLButtonElement>('[aria-label="Abrir menu"]')?.click();

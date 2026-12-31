@@ -103,9 +103,8 @@ describe('CheckboxComponent', () => {
 
 						expect(
 							contrast(style.borderTopColor, style.outlineColor),
-						)
-							.withContext(`${surface}, checked: ${checked}`)
-							.toBeGreaterThanOrEqual(3);
+							`${surface}, checked: ${checked}`,
+						).toBeGreaterThanOrEqual(3);
 					}
 				}
 			});
@@ -117,7 +116,7 @@ describe('CheckboxComponent', () => {
 			input.focus();
 
 			expect(document.activeElement).toBe(input);
-			expect(input.matches(':focus-visible')).toBeTrue();
+			expect(input.matches(':focus-visible')).toBe(true);
 			expect(getComputedStyle(box).outlineStyle).toBe('solid');
 			expect(getComputedStyle(box).outlineWidth).toBe('2px');
 		});
@@ -167,7 +166,7 @@ describe('CheckboxComponent', () => {
 			host.detectChanges();
 			input.click();
 
-			expect(checkbox.value()).toBeFalse();
+			expect(checkbox.value()).toBe(false);
 			expect(getComputedStyle(box).opacity).toBe('0.5');
 		});
 	});

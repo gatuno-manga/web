@@ -1,7 +1,10 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { PdfPageComponent } from './pdf-page.component';
 
-let pageSize: { width: number; height: number };
+let pageSize: {
+	width: number;
+	height: number;
+};
 const A4 = { width: 595, height: 842 };
 
 describe('PdfPageComponent', () => {
@@ -57,8 +60,8 @@ describe('PdfPageComponent', () => {
 
 	it('should limit the memory of a canvas and keep the shape of the page', async () => {
 		const { width, height } = await render(1140, 3);
-		expect(width * height).toBeLessThanOrEqual(5_242_880);
-		expect(width * height).toBeGreaterThan(5_000_000);
+		expect(width * height).toBeLessThanOrEqual(5242880);
+		expect(width * height).toBeGreaterThan(5000000);
 		expect(width / height).toBeCloseTo(A4.width / A4.height, 2);
 	});
 

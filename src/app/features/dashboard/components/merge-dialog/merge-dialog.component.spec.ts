@@ -1,11 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of, Subject, throwError } from 'rxjs';
+import type { Mock } from 'vitest';
 import { MergeDialogComponent } from './merge-dialog.component';
 
 describe('MergeDialogComponent', () => {
 	let fixture: ComponentFixture<MergeDialogComponent>;
-	let merge: jasmine.Spy;
-	let close: jasmine.Spy;
+	let merge: Mock;
+	let close: Mock;
 
 	const root = () => fixture.nativeElement as HTMLElement;
 	const find = <T extends HTMLElement>(selector: string, text = ''): T => {
@@ -29,8 +30,8 @@ describe('MergeDialogComponent', () => {
 	};
 
 	beforeEach(() => {
-		merge = jasmine.createSpy('merge').and.returnValue(of(null));
-		close = jasmine.createSpy('close');
+		merge = vi.fn().mockName('merge').mockReturnValue(of(null));
+		close = vi.fn().mockName('close');
 		fixture = TestBed.createComponent(MergeDialogComponent);
 		fixture.componentRef.setInput('target', { id: 't1', name: 'Ação' });
 		fixture.componentRef.setInput('items', [
@@ -45,7 +46,7 @@ describe('MergeDialogComponent', () => {
 	});
 
 	it('says how many tags stop existing, as it cannot be undone', () => {
-		expect(confirmButton().disabled).toBeTrue();
+		expect(confirmButton().disabled).toBe(true);
 
 		check('Action');
 		expect(confirmButton().textContent?.trim()).toBe('Mesclar 1 tag');
@@ -63,13 +64,15 @@ describe('MergeDialogComponent', () => {
 
 		confirmButton().click();
 
-		expect(merge).toHaveBeenCalledOnceWith(['t2']);
+		expect(merge).toHaveBeenCalledTimes(1);
+
+		expect(merge).toHaveBeenCalledWith(['t2']);
 		expect(close).toHaveBeenCalled();
 	});
 
 	it('sends one request and stays open until it ends', () => {
 		const response = new Subject<void>();
-		merge.and.returnValue(response);
+		merge.mockReturnValue(response);
 		check('Action');
 
 		fixture.componentInstance.confirm();
@@ -81,7 +84,7 @@ describe('MergeDialogComponent', () => {
 	});
 
 	it('keeps the choice when the merge fails, to try again', () => {
-		merge.and.returnValue(throwError(() => new Error('offline')));
+		merge.mockReturnValue(throwError(() => new Error('offline')));
 		check('Action');
 
 		confirmButton().click();

@@ -1,18 +1,21 @@
 import { PLATFORM_ID } from '@angular/core';
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
+import type { Mock } from 'vitest';
 import { AuthSyncMessage, CrossTabSyncService } from './cross-tab-sync.service';
 
 describe('CrossTabSyncService', () => {
 	let service: CrossTabSyncService;
 
 	// Mock do localStorage
-	let mockLocalStorage: { [key: string]: string } = {};
+	let mockLocalStorage: {
+		[key: string]: string;
+	} = {};
 	let storageEventListeners: ((event: StorageEvent) => void)[] = [];
 
 	describe('com fallback StorageEvent (sem BroadcastChannel)', () => {
 		let originalBroadcastChannel: typeof BroadcastChannel;
-		let addEventListenerSpy: jasmine.Spy;
-		let removeEventListenerSpy: jasmine.Spy;
+		let addEventListenerSpy: Mock;
+		let removeEventListenerSpy: Mock;
 
 		beforeEach(() => {
 			// Remove BroadcastChannel para forçar fallback
@@ -20,39 +23,39 @@ describe('CrossTabSyncService', () => {
 			delete (window as any).BroadcastChannel;
 
 			// Mock localStorage
-			spyOn(localStorage, 'setItem').and.callFake(
+			vi.spyOn(localStorage, 'setItem').mockImplementation(
 				(key: string, value: string) => {
 					mockLocalStorage[key] = value;
 				},
 			);
-			spyOn(localStorage, 'removeItem').and.callFake((key: string) => {
-				delete mockLocalStorage[key];
-			});
-			spyOn(localStorage, 'getItem').and.callFake(
+			vi.spyOn(localStorage, 'removeItem').mockImplementation(
+				(key: string) => {
+					delete mockLocalStorage[key];
+				},
+			);
+			vi.spyOn(localStorage, 'getItem').mockImplementation(
 				(key: string) => mockLocalStorage[key] || null,
 			);
 
 			// Mock addEventListener para storage
 			storageEventListeners = [];
-			addEventListenerSpy = spyOn(
-				window,
-				'addEventListener',
-			).and.callFake((type: string, listener: any) => {
-				if (type === 'storage') {
-					storageEventListeners.push(listener);
-				}
-			});
-			removeEventListenerSpy = spyOn(
-				window,
-				'removeEventListener',
-			).and.callFake((type: string, listener: any) => {
-				if (type === 'storage') {
-					const index = storageEventListeners.indexOf(listener);
-					if (index > -1) {
-						storageEventListeners.splice(index, 1);
+			addEventListenerSpy = vi
+				.spyOn(window, 'addEventListener')
+				.mockImplementation((type: string, listener: any) => {
+					if (type === 'storage') {
+						storageEventListeners.push(listener);
 					}
-				}
-			});
+				});
+			removeEventListenerSpy = vi
+				.spyOn(window, 'removeEventListener')
+				.mockImplementation((type: string, listener: any) => {
+					if (type === 'storage') {
+						const index = storageEventListeners.indexOf(listener);
+						if (index > -1) {
+							storageEventListeners.splice(index, 1);
+						}
+					}
+				});
 
 			TestBed.configureTestingModule({
 				providers: [
@@ -72,13 +75,13 @@ describe('CrossTabSyncService', () => {
 		});
 
 		it('deve usar StorageEvent como fallback', () => {
-			expect(service.isUsingBroadcastChannel).toBeFalse();
+			expect(service.isUsingBroadcastChannel).toBe(false);
 		});
 
 		it('deve registrar listener de storage event', () => {
 			expect(addEventListenerSpy).toHaveBeenCalledWith(
 				'storage',
-				jasmine.any(Function),
+				expect.any(Function),
 			);
 		});
 
@@ -87,14 +90,15 @@ describe('CrossTabSyncService', () => {
 
 			expect(localStorage.setItem).toHaveBeenCalledWith(
 				'@gatuno/auth-sync',
-				jasmine.any(String),
+				expect.any(String),
 			);
 			expect(localStorage.removeItem).toHaveBeenCalledWith(
 				'@gatuno/auth-sync',
 			);
 		});
 
-		it('deve emitir mensagens recebidas via StorageEvent', fakeAsync(() => {
+		it('deve emitir mensagens recebidas via StorageEvent', async () => {
+			vi.useFakeTimers();
 			const receivedMessages: AuthSyncMessage[] = [];
 			service.messages$.subscribe((msg) => receivedMessages.push(msg));
 
@@ -114,13 +118,14 @@ describe('CrossTabSyncService', () => {
 			storageEventListeners.forEach((listener) => {
 				listener(storageEvent);
 			});
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 
 			expect(receivedMessages.length).toBe(1);
 			expect(receivedMessages[0].type).toBe('TOKEN_REMOVE');
-		}));
+		});
 
-		it('deve ignorar StorageEvent com chave diferente', fakeAsync(() => {
+		it('deve ignorar StorageEvent com chave diferente', async () => {
+			vi.useFakeTimers();
 			const receivedMessages: AuthSyncMessage[] = [];
 			service.messages$.subscribe((msg) => receivedMessages.push(msg));
 
@@ -133,12 +138,13 @@ describe('CrossTabSyncService', () => {
 			storageEventListeners.forEach((listener) => {
 				listener(storageEvent);
 			});
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 
 			expect(receivedMessages.length).toBe(0);
-		}));
+		});
 
-		it('deve ignorar StorageEvent com valor inválido', fakeAsync(() => {
+		it('deve ignorar StorageEvent com valor inválido', async () => {
+			vi.useFakeTimers();
 			const receivedMessages: AuthSyncMessage[] = [];
 			service.messages$.subscribe((msg) => receivedMessages.push(msg));
 
@@ -148,22 +154,22 @@ describe('CrossTabSyncService', () => {
 				oldValue: null,
 			});
 
-			spyOn(console, 'warn');
+			vi.spyOn(console, 'warn').mockReturnValue(undefined);
 
 			// Simula StorageEvent
 			storageEventListeners.forEach((listener) => {
 				listener(storageEvent);
 			});
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 
 			expect(receivedMessages.length).toBe(0);
-		}));
+		});
 
 		it('deve remover listener no ngOnDestroy', () => {
 			service.ngOnDestroy();
 			expect(removeEventListenerSpy).toHaveBeenCalledWith(
 				'storage',
-				jasmine.any(Function),
+				expect.any(Function),
 			);
 		});
 	});
@@ -189,7 +195,7 @@ describe('CrossTabSyncService', () => {
 		});
 
 		it('deve ter isUsingBroadcastChannel como false', () => {
-			expect(service.isUsingBroadcastChannel).toBeFalse();
+			expect(service.isUsingBroadcastChannel).toBe(false);
 		});
 
 		it('não deve lançar erro ao chamar notifyTokenUpdate', () => {
@@ -205,10 +211,10 @@ describe('CrossTabSyncService', () => {
 		// Testes usando o BroadcastChannel real do navegador
 		// Estes testes verificam a integração real quando disponível
 
-		beforeEach(() => {
+		beforeEach((context) => {
 			// Usa o BroadcastChannel real se disponível
 			if (typeof BroadcastChannel === 'undefined') {
-				pending('BroadcastChannel não disponível neste ambiente');
+				context.skip('BroadcastChannel não disponível neste ambiente');
 			}
 
 			TestBed.configureTestingModule({
@@ -228,7 +234,7 @@ describe('CrossTabSyncService', () => {
 		});
 
 		it('deve usar BroadcastChannel quando disponível', () => {
-			expect(service.isUsingBroadcastChannel).toBeTrue();
+			expect(service.isUsingBroadcastChannel).toBe(true);
 		});
 
 		it('deve criar o serviço sem erros', () => {

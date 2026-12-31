@@ -1,18 +1,19 @@
 import { TestBed } from '@angular/core/testing';
 import { LocalStorageService } from '@core/services/storage/local-storage.service';
 import { DEFAULT_SETTINGS } from '@models/settings.models';
+import type { MockedObject } from 'vitest';
 import { SettingsService } from './settings.service';
 
 describe('SettingsService', () => {
 	let service: SettingsService;
-	let localStorageService: jasmine.SpyObj<LocalStorageService>;
+	let localStorageService: MockedObject<LocalStorageService>;
 
 	beforeEach(() => {
-		const localStorageSpy = jasmine.createSpyObj('LocalStorageService', [
-			'get',
-			'set',
-		]);
-		localStorageSpy.get.and.returnValue(null);
+		const localStorageSpy = {
+			get: vi.fn().mockName('LocalStorageService.get'),
+			set: vi.fn().mockName('LocalStorageService.set'),
+		};
+		localStorageSpy.get.mockReturnValue(null);
 
 		TestBed.configureTestingModule({
 			providers: [
@@ -24,7 +25,7 @@ describe('SettingsService', () => {
 		service = TestBed.inject(SettingsService);
 		localStorageService = TestBed.inject(
 			LocalStorageService,
-		) as jasmine.SpyObj<LocalStorageService>;
+		) as MockedObject<LocalStorageService>;
 	});
 
 	it('should be created', () => {
@@ -37,14 +38,16 @@ describe('SettingsService', () => {
 
 	it('should initialize with saved settings from local storage', () => {
 		const savedSettings = { ...DEFAULT_SETTINGS, grayScale: true };
-		const localStorageSpy = jasmine.createSpyObj('LocalStorageService', [
-			'get',
-			'set',
-		]);
-		localStorageSpy.get.and.returnValue(savedSettings);
+		const localStorageSpy = {
+			get: vi.fn().mockName('LocalStorageService.get'),
+			set: vi.fn().mockName('LocalStorageService.set'),
+		};
+		localStorageSpy.get.mockReturnValue(savedSettings);
 
-		const newService = new SettingsService(localStorageSpy);
-		expect(newService.getSettings().grayScale).toBeTrue();
+		const newService = new SettingsService(
+			localStorageSpy as unknown as LocalStorageService,
+		);
+		expect(newService.getSettings().grayScale).toBe(true);
 		expect(newService.getSettings().asidePosition).toBe(
 			DEFAULT_SETTINGS.asidePosition,
 		);
@@ -53,10 +56,10 @@ describe('SettingsService', () => {
 	it('should update settings and persist to local storage', () => {
 		const newPartial = { showPageNumbers: false };
 		service.updateSettings(newPartial);
-		expect(service.getSettings().showPageNumbers).toBeFalse();
+		expect(service.getSettings().showPageNumbers).toBe(false);
 		expect(localStorageService.set).toHaveBeenCalledWith(
 			'reader-settings',
-			jasmine.any(Object),
+			expect.any(Object),
 		);
 	});
 

@@ -16,6 +16,7 @@ import {
 } from '@models/book.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, Subject, throwError } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { HomeComponent } from './home.component';
 
 const book = (id: string, data: Partial<BookSummary> = {}): BookSummary => ({
@@ -25,7 +26,7 @@ const book = (id: string, data: Partial<BookSummary> = {}): BookSummary => ({
 	cover: null,
 	totalChapters: 10,
 	chaptersPerLanguage: [{ language: 'pt-BR', count: 10 }],
-	updatedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+	updatedAt: new Date(Date.now() - 2 * 3600000).toISOString(),
 	...data,
 });
 
@@ -35,7 +36,7 @@ const read = (bookId: string, minutesAgo: number): ReadingProgress => ({
 	bookId,
 	userId: 'guest',
 	pageIndex: 0,
-	updatedAt: new Date(Date.now() - minutesAgo * 60_000),
+	updatedAt: new Date(Date.now() - minutesAgo * 60000),
 });
 
 const forgetHistory = () => {
@@ -48,9 +49,9 @@ const forgetHistory = () => {
 describe('HomeComponent', () => {
 	let fixture: ComponentFixture<HomeComponent>;
 	let element: HTMLElement;
-	let bookService: jasmine.SpyObj<BookService>;
-	let chapterService: jasmine.SpyObj<ChapterService>;
-	let progressService: jasmine.SpyObj<ReadingProgressService>;
+	let bookService: MockedObject<BookService>;
+	let chapterService: MockedObject<ChapterService>;
+	let progressService: MockedObject<ReadingProgressService>;
 	const allowContentSignal = signal<string[]>([]);
 	const userIdSignal = signal<string | null>(null);
 
@@ -88,23 +89,27 @@ describe('HomeComponent', () => {
 			(title) => title.textContent,
 		);
 	const requests = () =>
-		bookService.getHomeBooksData.calls
-			.allArgs()
-			.map(([request]) => request);
+		vi
+			.mocked(bookService.getHomeBooksData)
+			.mock.calls.map(([request]) => request);
 
 	beforeEach(() => {
 		forgetHistory();
 		allowContentSignal.set([]);
 		userIdSignal.set(null);
 
-		bookService = jasmine.createSpyObj('BookService', ['getHomeBooksData']);
-		bookService.getHomeBooksData.and.callFake((request) =>
+		bookService = {
+			getHomeBooksData: vi.fn().mockName('BookService.getHomeBooksData'),
+		} as unknown as MockedObject<BookService>;
+		bookService.getHomeBooksData.mockImplementation((request) =>
 			of(respond(request)),
 		);
-		chapterService = jasmine.createSpyObj('ChapterService', [
-			'getChaptersBatch',
-		]);
-		chapterService.getChaptersBatch.and.callFake((ids) =>
+		chapterService = {
+			getChaptersBatch: vi
+				.fn()
+				.mockName('ChapterService.getChaptersBatch'),
+		} as unknown as MockedObject<ChapterService>;
+		chapterService.getChaptersBatch.mockImplementation((ids) =>
 			of(
 				ids.map(
 					(id): Chapter => ({
@@ -125,10 +130,12 @@ describe('HomeComponent', () => {
 				),
 			),
 		);
-		progressService = jasmine.createSpyObj('ReadingProgressService', [
-			'getAllProgress',
-		]);
-		progressService.getAllProgress.and.resolveTo([]);
+		progressService = {
+			getAllProgress: vi
+				.fn()
+				.mockName('ReadingProgressService.getAllProgress'),
+		} as unknown as MockedObject<ReadingProgressService>;
+		progressService.getAllProgress.mockResolvedValue([]);
 
 		TestBed.configureTestingModule({
 			imports: [HomeComponent, SharedTestingModule],
@@ -198,12 +205,12 @@ describe('HomeComponent', () => {
 	});
 
 	describe('with a reading history', () => {
-		beforeEach(() =>
-			progressService.getAllProgress.and.resolveTo([
+		beforeEach(() => {
+			progressService.getAllProgress.mockResolvedValue([
 				read('old', 60),
 				read('last', 1),
-			]),
-		);
+			]);
+		});
 
 		it('puts the last book read in the hero and the others in the shelf', async () => {
 			localStorage.setItem('@gatuno/home-history', 'hero-and-shelf');
@@ -220,7 +227,7 @@ describe('HomeComponent', () => {
 		});
 
 		it('skips a book that the API no longer returns', async () => {
-			bookService.getHomeBooksData.and.callFake((request) =>
+			bookService.getHomeBooksData.mockImplementation((request) =>
 				of({ ...respond(request), continueReading: [book('old')] }),
 			);
 			await render();
@@ -235,14 +242,14 @@ describe('HomeComponent', () => {
 
 			fixture.destroy();
 			userIdSignal.set('u1');
-			bookService.getHomeBooksData.calls.reset();
+			bookService.getHomeBooksData.mockClear();
 			await render();
 			expect(requests()[0].readStatesOf).toBe('last');
 		});
 
 		it('still shows the hero when the chapters cannot be loaded', async () => {
-			spyOn(console, 'error');
-			chapterService.getChaptersBatch.and.returnValue(
+			vi.spyOn(console, 'error').mockReturnValue(undefined);
+			chapterService.getChaptersBatch.mockReturnValue(
 				throwError(() => new Error('offline')),
 			);
 			await render();
@@ -252,7 +259,7 @@ describe('HomeComponent', () => {
 
 		it('shows the covers without waiting for the chapters', async () => {
 			const chapters = new Subject<Chapter[]>();
-			chapterService.getChaptersBatch.and.returnValue(chapters);
+			chapterService.getChaptersBatch.mockReturnValue(chapters);
 			await render();
 
 			expect(text('app-home-hero h2')).toBe('Livro last');
@@ -262,7 +269,7 @@ describe('HomeComponent', () => {
 
 		it('shows the covers without waiting for the other shelves', async () => {
 			const pending = new Subject<HomeBooksData>();
-			bookService.getHomeBooksData.and.callFake((request) =>
+			bookService.getHomeBooksData.mockImplementation((request) =>
 				request.includeShelves ? pending : of(respond(request)),
 			);
 			await render();
@@ -273,7 +280,7 @@ describe('HomeComponent', () => {
 
 		it('paints the remembered covers before the history is read', async () => {
 			const cover = (id: string) => `https://cdn.test/${id}.webp`;
-			bookService.getHomeBooksData.and.callFake((request) =>
+			bookService.getHomeBooksData.mockImplementation((request) =>
 				of({
 					...respond(request),
 					continueReading: request.continueReadingIds.map((id) =>
@@ -288,7 +295,7 @@ describe('HomeComponent', () => {
 			fixture.destroy();
 			document.documentElement.removeAttribute('style');
 
-			progressService.getAllProgress.and.returnValue(
+			progressService.getAllProgress.mockReturnValue(
 				new Promise(() => undefined),
 			);
 			fixture = TestBed.createComponent(HomeComponent);
@@ -316,7 +323,7 @@ describe('HomeComponent', () => {
 				'@gatuno/home-history-covers',
 				JSON.stringify([cover]),
 			);
-			bookService.getHomeBooksData.and.callFake((request) =>
+			bookService.getHomeBooksData.mockImplementation((request) =>
 				of({
 					...respond(request),
 					continueReading: [book('last', { cover })],
@@ -369,7 +376,7 @@ describe('HomeComponent', () => {
 		});
 
 		it('asks only for the history when the shelves came from the server', async () => {
-			progressService.getAllProgress.and.resolveTo([
+			progressService.getAllProgress.mockResolvedValue([
 				read('last', 1),
 				read('old', 9),
 			]);
@@ -393,7 +400,7 @@ describe('HomeComponent', () => {
 		it('keeps what is on screen during a refetch', async () => {
 			await render();
 			const pending = new Subject<HomeBooksData>();
-			bookService.getHomeBooksData.and.returnValue(pending);
+			bookService.getHomeBooksData.mockReturnValue(pending);
 
 			allowContentSignal.set(['gore']);
 			fixture.detectChanges();
@@ -407,9 +414,9 @@ describe('HomeComponent', () => {
 		});
 
 		it('keeps what is on screen when a refetch fails', async () => {
-			spyOn(console, 'error');
+			vi.spyOn(console, 'error').mockReturnValue(undefined);
 			await render();
-			bookService.getHomeBooksData.and.returnValue(
+			bookService.getHomeBooksData.mockReturnValue(
 				throwError(() => new Error('offline')),
 			);
 
@@ -422,8 +429,8 @@ describe('HomeComponent', () => {
 	});
 
 	it('explains a failure and recovers when trying again', async () => {
-		spyOn(console, 'error');
-		bookService.getHomeBooksData.and.returnValue(
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
+		bookService.getHomeBooksData.mockReturnValue(
 			throwError(() => new Error('offline')),
 		);
 		await render();
@@ -431,7 +438,7 @@ describe('HomeComponent', () => {
 			'Não foi possível carregar os livros',
 		);
 
-		bookService.getHomeBooksData.and.callFake((request) =>
+		bookService.getHomeBooksData.mockImplementation((request) =>
 			of(respond(request)),
 		);
 		element.querySelector<HTMLElement>('[role="alert"] button')?.click();
@@ -442,7 +449,7 @@ describe('HomeComponent', () => {
 	});
 
 	it('says so when the catalogue is empty for the current filters', async () => {
-		bookService.getHomeBooksData.and.returnValue(
+		bookService.getHomeBooksData.mockReturnValue(
 			of({
 				shelves: { latestUpdated: [], recentlyAdded: [] },
 				continueReading: [],

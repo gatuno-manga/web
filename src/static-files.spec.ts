@@ -16,8 +16,8 @@ describe('static-files', () => {
 			'/styles-G4STMS22.css',
 			'/media/inter-Ab12Cd34.woff2',
 		]) {
-			expect(isContentHashed(path)).withContext(path).toBeTrue();
-			expect(cacheControlFor(path)).withContext(path).toBe(ONE_YEAR);
+			expect(isContentHashed(path), path).toBe(true);
+			expect(cacheControlFor(path), path).toBe(ONE_YEAR);
 		}
 	});
 
@@ -32,7 +32,7 @@ describe('static-files', () => {
 			'/index.csr.html',
 			'/manifest.webmanifest',
 		]) {
-			expect(cacheControlFor(path)).withContext(path).toBe('no-cache');
+			expect(cacheControlFor(path), path).toBe('no-cache');
 		}
 	});
 
@@ -46,14 +46,14 @@ describe('static-files', () => {
 	});
 
 	it('should tell missing files apart from application routes', () => {
-		expect(looksLikeFile('/assets/missing.png')).toBeTrue();
-		expect(looksLikeFile('/chunk-OLDHASH1.js')).toBeTrue();
-		expect(looksLikeFile('/robots.txt')).toBeTrue();
+		expect(looksLikeFile('/assets/missing.png')).toBe(true);
+		expect(looksLikeFile('/chunk-OLDHASH1.js')).toBe(true);
+		expect(looksLikeFile('/robots.txt')).toBe(true);
 
-		expect(looksLikeFile('/')).toBeFalse();
-		expect(looksLikeFile('/books')).toBeFalse();
+		expect(looksLikeFile('/')).toBe(false);
+		expect(looksLikeFile('/books')).toBe(false);
 		expect(
 			looksLikeFile('/books/0b8f1c1e-9a53-4c0c-8d7a-2f9f0c1f7a11/ch-1'),
-		).toBeFalse();
+		).toBe(false);
 	});
 });

@@ -8,14 +8,14 @@ import { ProfileVisibilityComponent } from './profile-visibility.component';
 
 describe('ProfileVisibilityComponent', () => {
 	let fixture: ComponentFixture<ProfileVisibilityComponent>;
-	const service = jasmine.createSpyObj<ProfileVisibilityService>(
-		'ProfileVisibilityService',
-		['getItems', 'setPublic'],
-	);
-	const notifications = jasmine.createSpyObj<NotificationService>(
-		'NotificationService',
-		['success', 'error'],
-	);
+	const service = {
+		getItems: vi.fn().mockName('ProfileVisibilityService.getItems'),
+		setPublic: vi.fn().mockName('ProfileVisibilityService.setPublic'),
+	};
+	const notifications = {
+		success: vi.fn().mockName('NotificationService.success'),
+		error: vi.fn().mockName('NotificationService.error'),
+	};
 
 	const createItems = (count: number) =>
 		Array.from({ length: count }, (_, i) => ({
@@ -36,8 +36,8 @@ describe('ProfileVisibilityComponent', () => {
 	};
 
 	beforeEach(() => {
-		notifications.error.calls.reset();
-		service.getItems.and.callFake((kind) =>
+		notifications.error.mockClear();
+		service.getItems.mockImplementation((kind) =>
 			of(kind === 'collections' ? createItems(12) : []),
 		);
 		TestBed.configureTestingModule({
@@ -69,11 +69,11 @@ describe('ProfileVisibilityComponent', () => {
 
 	it('goes back when the API refuses the change', async () => {
 		const answer = new Subject<unknown>();
-		service.setPublic.and.returnValue(answer);
+		service.setPublic.mockReturnValue(answer);
 		await create();
 		switches()[0].click();
 		await fixture.whenStable();
-		expect(switches()[0].checked).toBeTrue();
+		expect(switches()[0].checked).toBe(true);
 
 		answer.error(new Error('500'));
 		await new Promise((resolve) => setTimeout(resolve));
@@ -84,12 +84,12 @@ describe('ProfileVisibilityComponent', () => {
 			'i0',
 			true,
 		);
-		expect(switches()[0].checked).toBeFalse();
+		expect(switches()[0].checked).toBe(false);
 		expect(notifications.error).toHaveBeenCalled();
 	});
 
 	it('does not call a list empty when it could not load', async () => {
-		service.getItems.and.callFake((kind) =>
+		service.getItems.mockImplementation((kind) =>
 			kind === 'collections'
 				? throwError(() => new Error('500'))
 				: of([]),

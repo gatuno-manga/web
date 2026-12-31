@@ -103,7 +103,7 @@ describe('SuccessDetailsNotificationComponent', () => {
 	});
 
 	it('should call actionCallback when button clicked', () => {
-		const mockCallback = jasmine.createSpy('callback');
+		const mockCallback = vi.fn().mockName('callback');
 		fixture.componentRef.setInput('actionLabel', 'Ação');
 		fixture.componentRef.setInput('actionCallback', mockCallback);
 		fixture.detectChanges();

@@ -48,7 +48,7 @@ describe('EpubReaderComponent', () => {
 		expect(nextButton()?.textContent?.trim()).toBe(
 			'Próximo trecho: 1. A carta',
 		);
-		expect(component.isFirstSection()).toBeTrue();
+		expect(component.isFirstSection()).toBe(true);
 	});
 
 	it('goes through the sections until the last one, where the next chapter takes over', async () => {
@@ -58,13 +58,13 @@ describe('EpubReaderComponent', () => {
 		fixture.detectChanges();
 		expect(heading()).toBe('1. A carta');
 
-		expect(component.next()).toBeTrue();
+		expect(component.next()).toBe(true);
 		fixture.detectChanges();
 		expect(heading()).toBe('3. Sal e ferrugem');
 		expect(element.querySelector('.part')?.textContent).toBe('Parte II');
-		expect(component.isLastSection()).toBeTrue();
+		expect(component.isLastSection()).toBe(true);
 		expect(nextButton()).toBeNull();
-		expect(component.next()).toBeFalse();
+		expect(component.next()).toBe(false);
 		expect(heading()).toBe('3. Sal e ferrugem');
 	});
 
@@ -126,7 +126,7 @@ describe('EpubReaderComponent', () => {
 	});
 
 	it('frees the pictures of a section when leaving it', async () => {
-		const revoke = spyOn(URL, 'revokeObjectURL').and.callThrough();
+		const revoke = vi.spyOn(URL, 'revokeObjectURL');
 		await open();
 		component.scrollToPage(5);
 		fixture.detectChanges();
@@ -139,12 +139,12 @@ describe('EpubReaderComponent', () => {
 	});
 
 	it('offers the file and the end of the chapter when the book does not open', async () => {
-		spyOn(console, 'error');
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
 		await open(new Uint8Array([1, 2, 3]));
 
 		expect(element.querySelector('[role="alert"] a')).not.toBeNull();
-		expect(component.isLastSection()).toBeTrue();
-		expect(component.next()).toBeFalse();
+		expect(component.isLastSection()).toBe(true);
+		expect(component.next()).toBe(false);
 	});
 
 	it('lands on the target of a link when no section has paragraphs', async () => {

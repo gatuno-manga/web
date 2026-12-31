@@ -1,14 +1,15 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import type { Mock } from 'vitest';
 import { ImageViewerComponent } from './image-viewer.component';
 
 describe('ImageViewerComponent', () => {
 	let fixture: ComponentFixture<ImageViewerComponent>;
-	let close: jasmine.Spy;
+	let close: Mock;
 	const find = (selector: string) =>
 		fixture.nativeElement.querySelector(selector) as HTMLElement;
 
 	beforeEach(() => {
-		close = jasmine.createSpy('close');
+		close = vi.fn().mockName('close');
 		fixture = TestBed.createComponent(ImageViewerComponent);
 		fixture.componentRef.setInput('imageTitle', 'Cap. 118 · Pág. 12');
 		fixture.componentInstance.close.subscribe(close);

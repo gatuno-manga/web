@@ -5,14 +5,15 @@ import { NotificationService } from '@core/services/notification/notification.se
 import { SavedPagesService } from '@features/books/services/saved-pages.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, throwError } from 'rxjs';
+import type { Mock } from 'vitest';
 
 import { ChaptersComponent } from './chapters.component';
 
 describe('ChaptersComponent save page', () => {
 	let fixture: ComponentFixture<ChaptersComponent>;
 	let notifications: NotificationService;
-	let savePage: jasmine.Spy;
-	let signedIn: jasmine.Spy;
+	let savePage: Mock;
+	let signedIn: Mock;
 
 	const openDialog = () => {
 		(fixture.componentInstance as any).savePage(
@@ -27,22 +28,28 @@ describe('ChaptersComponent save page', () => {
 			imports: [ChaptersComponent, SharedTestingModule],
 		}).compileComponents();
 		notifications = TestBed.inject(NotificationService);
-		savePage = spyOn(TestBed.inject(SavedPagesService), 'savePage');
-		signedIn = spyOnProperty(
-			TestBed.inject(UserTokenService),
-			'hasValidRefreshToken',
-		).and.returnValue(true);
+		savePage = vi
+			.spyOn(TestBed.inject(SavedPagesService), 'savePage')
+			.mockReturnValue(undefined as never);
+		signedIn = vi
+			.spyOn(
+				TestBed.inject(UserTokenService),
+				'hasValidRefreshToken',
+				'get',
+			)
+			.mockReturnValue(true);
 		fixture = TestBed.createComponent(ChaptersComponent);
 	});
 
 	it('should close the dialog only after the page is saved', async () => {
-		savePage.and.returnValue(of({}));
+		savePage.mockReturnValue(of({}));
 
 		const result = openDialog().close('nota', true);
 		expect(notifications.modal()).not.toBeNull();
 
 		expect(await result).toBeNull();
-		expect(savePage).toHaveBeenCalledOnceWith({
+		expect(savePage).toHaveBeenCalledTimes(1);
+		expect(savePage).toHaveBeenCalledWith({
 			pageId: 7,
 			chapterId: 'c1',
 			bookId: 'b1',
@@ -53,8 +60,8 @@ describe('ChaptersComponent save page', () => {
 	});
 
 	it('should keep the dialog open with the reason when saving fails', async () => {
-		spyOn(console, 'error');
-		savePage.and.returnValue(
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
+		savePage.mockReturnValue(
 			throwError(() => new HttpErrorResponse({ status: 400 })),
 		);
 
@@ -65,7 +72,7 @@ describe('ChaptersComponent save page', () => {
 	});
 
 	it('should not close another dialog opened while the page was being saved', async () => {
-		savePage.and.returnValue(of({}));
+		savePage.mockReturnValue(of({}));
 
 		const result = openDialog().close('nota', false);
 		notifications.showModal('Outro', 'info', 'Outro');
@@ -75,7 +82,7 @@ describe('ChaptersComponent save page', () => {
 	});
 
 	it('should ask signed-out readers to log in before they write a note', () => {
-		signedIn.and.returnValue(false);
+		signedIn.mockReturnValue(false);
 
 		openDialog();
 

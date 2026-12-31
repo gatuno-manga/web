@@ -7,6 +7,7 @@ import { TestBed } from '@angular/core/testing';
 import { BookList } from '@models/book.models';
 import { LibraryCollection, PublicCollection } from '@models/collection.models';
 import { of } from 'rxjs';
+import type { Mock } from 'vitest';
 import { BookService } from './book.service';
 import { CollectionService } from './collection.service';
 
@@ -19,10 +20,10 @@ const cover = (thumbnailUrl: string, isMain = true) => ({
 describe('CollectionService', () => {
 	let service: CollectionService;
 	let http: HttpTestingController;
-	let getOnlineBooks: jasmine.Spy;
+	let getOnlineBooks: Mock;
 
 	beforeEach(() => {
-		getOnlineBooks = jasmine.createSpy('getOnlineBooks');
+		getOnlineBooks = vi.fn().mockName('getOnlineBooks');
 		TestBed.configureTestingModule({
 			providers: [
 				provideHttpClient(),
@@ -76,7 +77,7 @@ describe('CollectionService', () => {
 			http.expectOne('graphql').flush(answer);
 
 			expect(library[0]).toEqual(
-				jasmine.objectContaining({
+				expect.objectContaining({
 					isFavorites: true,
 					isPublic: false,
 					bookIds: ['a', 'b'],
@@ -85,7 +86,7 @@ describe('CollectionService', () => {
 				}),
 			);
 			expect(library[1]).toEqual(
-				jasmine.objectContaining({
+				expect.objectContaining({
 					id: 'c',
 					isPublic: true,
 					bookIds: ['x', 'y'],
@@ -95,7 +96,7 @@ describe('CollectionService', () => {
 		});
 
 		it('fails when GraphQL refuses the query with a 200', () => {
-			const onError = jasmine.createSpy('error');
+			const onError = vi.fn().mockName('error');
 			service.getLibrary().subscribe({ error: onError });
 			http.expectOne('graphql').flush({ data: null, errors: [{}] });
 
@@ -150,7 +151,7 @@ describe('CollectionService', () => {
 			});
 
 			expect(found()).toEqual(
-				jasmine.objectContaining({ id: 'c', ownerName: undefined }),
+				expect.objectContaining({ id: 'c', ownerName: undefined }),
 			);
 		});
 	});
@@ -158,7 +159,7 @@ describe('CollectionService', () => {
 	describe('getCollectionBooks', () => {
 		it('brings every book, in the order of the collection', () => {
 			const ids = Array.from({ length: 30 }, (_, index) => `${index}`);
-			getOnlineBooks.and.returnValue(
+			getOnlineBooks.mockReturnValue(
 				of({ data: [...ids].reverse().map((id) => ({ id })) }),
 			);
 
@@ -168,7 +169,7 @@ describe('CollectionService', () => {
 			});
 
 			expect(books.map(({ id }) => id)).toEqual(ids);
-			expect(getOnlineBooks.calls.mostRecent().args[0].limit).toBe(30);
+			expect(vi.mocked(getOnlineBooks).mock.lastCall![0].limit).toBe(30);
 		});
 
 		it('does not ask the API for the books of an empty collection', () => {

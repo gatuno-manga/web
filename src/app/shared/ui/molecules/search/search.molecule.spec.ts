@@ -1,26 +1,26 @@
-import {
-	ComponentFixture,
-	fakeAsync,
-	TestBed,
-	tick,
-} from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router } from '@angular/router';
 import { BookService } from '@features/books/services/book.service';
 import { BookList } from '@models/book.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, Subject } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { SearchMoleculeComponent } from './search.molecule';
 
 describe('SearchMoleculeComponent', () => {
 	let component: SearchMoleculeComponent;
 	let fixture: ComponentFixture<SearchMoleculeComponent>;
-	let mockBookService: jasmine.SpyObj<BookService>;
-	let mockRouter: jasmine.SpyObj<Router>;
+	let mockBookService: MockedObject<BookService>;
+	let mockRouter: MockedObject<Router>;
 	let mockRoute: any;
 
 	beforeEach(async () => {
-		mockBookService = jasmine.createSpyObj('BookService', ['getBooks']);
-		mockRouter = jasmine.createSpyObj('Router', ['navigate']);
+		mockBookService = {
+			getBooks: vi.fn().mockName('BookService.getBooks'),
+		} as unknown as MockedObject<BookService>;
+		mockRouter = {
+			navigate: vi.fn().mockName('Router.navigate'),
+		} as unknown as MockedObject<Router>;
 		mockRoute = {
 			snapshot: { queryParams: { type: 'manga' } },
 		};
@@ -55,7 +55,7 @@ describe('SearchMoleculeComponent', () => {
 				'.search-open button',
 			) as HTMLButtonElement;
 			input = host.querySelector('.search-input') as HTMLInputElement;
-			// O Karma roda em viewport de desktop, onde o CSS esconde o botão.
+			// Os testes rodam em uma janela larga, onde o CSS esconde o botão.
 			(host.querySelector('.search-open') as HTMLElement).style.cssText =
 				'display: block; visibility: visible';
 		});
@@ -85,7 +85,7 @@ describe('SearchMoleculeComponent', () => {
 				host.querySelector('.search-close button') as HTMLButtonElement
 			).click();
 
-			expect(component.isSearchExpanded()).toBeFalse();
+			expect(component.isSearchExpanded()).toBe(false);
 		});
 
 		it('should collapse without losing the term when focus leaves', () => {
@@ -98,7 +98,7 @@ describe('SearchMoleculeComponent', () => {
 				}),
 			);
 
-			expect(component.isSearchExpanded()).toBeFalse();
+			expect(component.isSearchExpanded()).toBe(false);
 			expect(component.searchControl.value).toBe('lam');
 		});
 
@@ -111,7 +111,7 @@ describe('SearchMoleculeComponent', () => {
 				}),
 			);
 
-			expect(component.isSearchExpanded()).toBeTrue();
+			expect(component.isSearchExpanded()).toBe(true);
 		});
 	});
 
@@ -162,19 +162,20 @@ describe('SearchMoleculeComponent', () => {
 
 		component.clearSearch();
 
-		expect(component.isSearchExpanded()).toBeFalse();
+		expect(component.isSearchExpanded()).toBe(false);
 		expect(component.searchControl.value).toBe('');
 		expect(component.searchResults().length).toBe(0);
 		expect(component.focusedIndex()).toBe(-1);
 	});
 
-	it('should fetch books on search input', fakeAsync(() => {
-		mockBookService.getBooks.and.returnValue(
+	it('should fetch books on search input', async () => {
+		vi.useFakeTimers();
+		mockBookService.getBooks.mockReturnValue(
 			of({ data: [{ id: '1', title: 'Test Book' } as any] } as any),
 		);
 
 		component.searchControl.setValue('test');
-		tick(300); // debounce time
+		await vi.advanceTimersByTimeAsync(300); // debounce time
 
 		expect(mockBookService.getBooks).toHaveBeenCalledWith({
 			search: 'test',
@@ -182,34 +183,38 @@ describe('SearchMoleculeComponent', () => {
 		});
 		expect(component.searchResults().length).toBe(1);
 		expect(component.searchResults()[0].id).toBe('1');
-	}));
+	});
 
-	it('should ignore a response that arrives after the field was cleared', fakeAsync(() => {
+	it('should ignore a response that arrives after the field was cleared', async () => {
+		vi.useFakeTimers();
 		const response = new Subject<any>();
-		mockBookService.getBooks.and.returnValue(response);
+		mockBookService.getBooks.mockReturnValue(response);
 
 		component.searchControl.setValue('test');
-		tick(300);
-		expect(component.isSearching()).toBeTrue();
+		await vi.advanceTimersByTimeAsync(300);
+		expect(component.isSearching()).toBe(true);
 
 		component.searchControl.setValue('');
 		response.next({ data: [{ id: '1', title: 'Test Book' }] });
 
 		expect(component.searchResults()).toEqual([]);
-		expect(component.isSearching()).toBeFalse();
-	}));
+		expect(component.isSearching()).toBe(false);
+	});
 
-	it('should wait for a pause in typing before searching', fakeAsync(() => {
-		mockBookService.getBooks.and.returnValue(of({ data: [] } as any));
+	it('should wait for a pause in typing before searching', async () => {
+		vi.useFakeTimers();
+		mockBookService.getBooks.mockReturnValue(of({ data: [] } as any));
 
 		component.searchControl.setValue('te');
-		tick(200);
+		await vi.advanceTimersByTimeAsync(200);
 		component.searchControl.setValue('test');
-		tick(300);
+		await vi.advanceTimersByTimeAsync(300);
 
-		expect(mockBookService.getBooks).toHaveBeenCalledOnceWith({
+		expect(mockBookService.getBooks).toHaveBeenCalledTimes(1);
+
+		expect(mockBookService.getBooks).toHaveBeenCalledWith({
 			search: 'test',
 			limit: 5,
 		});
-	}));
+	});
 });

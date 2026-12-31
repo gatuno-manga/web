@@ -29,11 +29,11 @@ describe('AsideComponent', () => {
 	it('toggle/open/close should change isOpen', () => {
 		component.isOpen.set(false);
 		component.toggle();
-		expect(component.isOpen()).toBeTrue();
+		expect(component.isOpen()).toBe(true);
 		component.close();
-		expect(component.isOpen()).toBeFalse();
+		expect(component.isOpen()).toBe(false);
 		component.open();
-		expect(component.isOpen()).toBeTrue();
+		expect(component.isOpen()).toBe(true);
 	});
 
 	it('getDragTransform returns correct values for closed/open and direction', () => {
@@ -50,7 +50,7 @@ describe('AsideComponent', () => {
 		component.isOpen.set(false);
 		const ev = new KeyboardEvent('keydown', { key: 'b', ctrlKey: true });
 		component.handleKeyboardEvent(ev as KeyboardEvent);
-		expect(component.isOpen()).toBeTrue();
+		expect(component.isOpen()).toBe(true);
 	});
 
 	// With a transition, the open panel would trail behind the finger.

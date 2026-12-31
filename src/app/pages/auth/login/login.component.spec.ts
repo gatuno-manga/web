@@ -5,6 +5,7 @@ import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { AuthService } from '@core/services/auth/auth.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { NEVER, of, Subject, throwError } from 'rxjs';
+import type { Mock, MockedObject } from 'vitest';
 import { LoginComponent } from './login.component';
 
 const TOKENS = { accessToken: 'access', csrfToken: 'csrf' };
@@ -20,17 +21,21 @@ describe('LoginComponent', () => {
 	let fixture: ComponentFixture<LoginComponent>;
 	let component: LoginComponent;
 	let host: HTMLElement;
-	let auth: jasmine.SpyObj<AuthService>;
-	let navigate: jasmine.Spy;
+	let auth: MockedObject<AuthService>;
+	let navigate: Mock;
 
 	async function create(returnUrl?: string): Promise<void> {
-		auth = jasmine.createSpyObj<AuthService>('AuthService', [
-			'login',
-			'verifyMfaLogin',
-			'beginPasskeyAuthentication',
-			'verifyPasskeyAuthentication',
-		]);
-		auth.beginPasskeyAuthentication.and.returnValue(NEVER);
+		auth = {
+			login: vi.fn().mockName('AuthService.login'),
+			verifyMfaLogin: vi.fn().mockName('AuthService.verifyMfaLogin'),
+			beginPasskeyAuthentication: vi
+				.fn()
+				.mockName('AuthService.beginPasskeyAuthentication'),
+			verifyPasskeyAuthentication: vi
+				.fn()
+				.mockName('AuthService.verifyPasskeyAuthentication'),
+		} as unknown as MockedObject<AuthService>;
+		auth.beginPasskeyAuthentication.mockReturnValue(NEVER);
 
 		await TestBed.configureTestingModule({
 			imports: [LoginComponent, SharedTestingModule],
@@ -50,9 +55,9 @@ describe('LoginComponent', () => {
 			],
 		}).compileComponents();
 
-		navigate = spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(
-			true,
-		);
+		navigate = vi
+			.spyOn(TestBed.inject(Router), 'navigateByUrl')
+			.mockResolvedValue(true);
 		fixture = TestBed.createComponent(LoginComponent);
 		component = fixture.componentInstance;
 		host = fixture.nativeElement;
@@ -82,7 +87,7 @@ describe('LoginComponent', () => {
 	}
 
 	async function goToMfa(): Promise<void> {
-		auth.login.and.returnValue(ok(CHALLENGE));
+		auth.login.mockReturnValue(ok(CHALLENGE));
 		await goToPassword();
 		await fill('#password', 'Certa123!');
 		await submit();
@@ -98,7 +103,8 @@ describe('LoginComponent', () => {
 
 			expect(component.step()).toBe('password');
 			expect(auth.login).not.toHaveBeenCalled();
-			expect(auth.beginPasskeyAuthentication).toHaveBeenCalledOnceWith(
+			expect(auth.beginPasskeyAuthentication).toHaveBeenCalledTimes(1);
+			expect(auth.beginPasskeyAuthentication).toHaveBeenCalledWith(
 				undefined,
 			);
 			expect(document.activeElement).toBe(field('#password'));
@@ -130,16 +136,19 @@ describe('LoginComponent', () => {
 	describe('password step', () => {
 		it('returns to the page the person came from', async () => {
 			await create('/library?a=1');
-			auth.login.and.returnValue(ok(TOKENS));
+			auth.login.mockReturnValue(ok(TOKENS));
 			await goToPassword();
 			await fill('#password', 'Certa123!');
 			await submit();
 
-			expect(auth.login).toHaveBeenCalledOnceWith({
+			expect(auth.login).toHaveBeenCalledTimes(1);
+
+			expect(auth.login).toHaveBeenCalledWith({
 				email: 'luna@exemplo.com',
 				password: 'Certa123!',
 			});
-			expect(navigate).toHaveBeenCalledOnceWith('/library?a=1');
+			expect(navigate).toHaveBeenCalledTimes(1);
+			expect(navigate).toHaveBeenCalledWith('/library?a=1');
 		});
 
 		it('says the same for an unknown account and a wrong password', async () => {
@@ -148,7 +157,7 @@ describe('LoginComponent', () => {
 			await fill('#password', 'errada123');
 
 			for (const message of ['User not exists', 'Invalid password']) {
-				auth.login.and.returnValue(failure(401, message));
+				auth.login.mockReturnValue(failure(401, message));
 				await submit();
 				expect(alertText()).toBe('E-mail ou senha inválidos');
 			}
@@ -163,18 +172,18 @@ describe('LoginComponent', () => {
 			await goToPassword();
 			await fill('#password', 'Certa123!');
 
-			auth.login.and.returnValue(failure(429));
+			auth.login.mockReturnValue(failure(429));
 			await submit();
 			expect(alertText()).toContain('Muitas tentativas');
 
-			auth.login.and.returnValue(failure(0));
+			auth.login.mockReturnValue(failure(0));
 			await submit();
 			expect(alertText()).toContain('Sem conexão');
 		});
 
 		it('sends one request however often the form is submitted', async () => {
 			await create();
-			auth.login.and.returnValue(NEVER);
+			auth.login.mockReturnValue(NEVER);
 			await goToPassword();
 			await fill('#password', 'Certa123!');
 			await submit();
@@ -186,7 +195,7 @@ describe('LoginComponent', () => {
 		it('goes back with the e-mail, without the password and without the pending sign-in', async () => {
 			await create();
 			const response = new Subject<never>();
-			auth.login.and.returnValue(response);
+			auth.login.mockReturnValue(response);
 			await goToPassword();
 			await fill('#password', 'Certa123!');
 			await submit();
@@ -197,7 +206,7 @@ describe('LoginComponent', () => {
 
 			expect(field('#email').value).toBe('luna@exemplo.com');
 			expect(component.form.getRawValue().password).toBe('');
-			expect(component.isLoading()).toBeFalse();
+			expect(component.isLoading()).toBe(false);
 			expect(navigate).not.toHaveBeenCalled();
 		});
 	});
@@ -214,14 +223,17 @@ describe('LoginComponent', () => {
 		}
 
 		it('sends the code with the challenge received', async () => {
-			auth.verifyMfaLogin.and.returnValue(ok(TOKENS));
+			auth.verifyMfaLogin.mockReturnValue(ok(TOKENS));
 			await typeCode('123456');
 
-			expect(auth.verifyMfaLogin).toHaveBeenCalledOnceWith(
+			expect(auth.verifyMfaLogin).toHaveBeenCalledTimes(1);
+
+			expect(auth.verifyMfaLogin).toHaveBeenCalledWith(
 				'challenge',
 				'123456',
 			);
-			expect(navigate).toHaveBeenCalledOnceWith('/books');
+			expect(navigate).toHaveBeenCalledTimes(1);
+			expect(navigate).toHaveBeenCalledWith('/books');
 		});
 
 		it('does not send an incomplete code', async () => {
@@ -232,7 +244,7 @@ describe('LoginComponent', () => {
 		});
 
 		it('stays on the step when the code is wrong', async () => {
-			auth.verifyMfaLogin.and.returnValue(
+			auth.verifyMfaLogin.mockReturnValue(
 				failure(401, 'Invalid MFA code'),
 			);
 			await typeCode('111111');
@@ -242,7 +254,7 @@ describe('LoginComponent', () => {
 		});
 
 		it('asks for the password again when the challenge expired', async () => {
-			auth.verifyMfaLogin.and.returnValue(
+			auth.verifyMfaLogin.mockReturnValue(
 				failure(401, 'Invalid MFA challenge token'),
 			);
 			await typeCode('111111');
@@ -257,37 +269,41 @@ describe('LoginComponent', () => {
 
 		beforeEach(async () => {
 			await create();
-			auth.beginPasskeyAuthentication.calls.reset();
-			auth.beginPasskeyAuthentication.and.returnValue(of(options));
+			auth.beginPasskeyAuthentication.mockClear();
+			auth.beginPasskeyAuthentication.mockReturnValue(of(options));
 		});
 
 		it('works without an e-mail and explains when the device has none', async () => {
-			spyOn(console, 'error');
-			spyOn(navigator.credentials, 'get').and.rejectWith(
+			vi.spyOn(console, 'error').mockReturnValue(undefined);
+			vi.spyOn(navigator.credentials, 'get').mockRejectedValue(
 				new DOMException('no', 'NotAllowedError'),
 			);
 
 			await component.signInWithPasskey();
 			await fixture.whenStable();
 
-			expect(auth.beginPasskeyAuthentication).toHaveBeenCalledOnceWith(
+			expect(auth.beginPasskeyAuthentication).toHaveBeenCalledTimes(1);
+
+			expect(auth.beginPasskeyAuthentication).toHaveBeenCalledWith(
 				undefined,
 			);
 			expect(alertText()).toContain('Nenhuma chave de acesso');
-			expect(component.isLoading()).toBeFalse();
+			expect(component.isLoading()).toBe(false);
 		});
 
 		it('sends the e-mail when there is a valid one', async () => {
-			spyOn(console, 'error');
+			vi.spyOn(console, 'error').mockReturnValue(undefined);
 			await goToPassword();
-			auth.beginPasskeyAuthentication.and.returnValue(
+			auth.beginPasskeyAuthentication.mockReturnValue(
 				failure(401, 'User not found'),
 			);
 
 			await component.signInWithPasskey();
 			await fixture.whenStable();
 
-			expect(auth.beginPasskeyAuthentication).toHaveBeenCalledOnceWith(
+			expect(auth.beginPasskeyAuthentication).toHaveBeenCalledTimes(1);
+
+			expect(auth.beginPasskeyAuthentication).toHaveBeenCalledWith(
 				'luna@exemplo.com',
 			);
 			expect(alertText()).toBe(
@@ -296,8 +312,8 @@ describe('LoginComponent', () => {
 		});
 
 		it('fails silently while only offered as autofill', async () => {
-			spyOn(console, 'debug');
-			auth.beginPasskeyAuthentication.and.returnValue(failure(429));
+			vi.spyOn(console, 'debug').mockReturnValue(undefined);
+			auth.beginPasskeyAuthentication.mockReturnValue(failure(429));
 
 			await component.signInWithPasskey(true);
 			await fixture.whenStable();

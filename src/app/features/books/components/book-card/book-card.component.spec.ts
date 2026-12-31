@@ -139,7 +139,7 @@ describe('BookCardComponent', () => {
 		const cover = render({ coverVariants }).querySelector('.cover-image');
 
 		expect(cover?.getAttribute('src')).toBe(book.cover);
-		expect(cover?.hasAttribute('srcset')).toBeFalse();
+		expect(cover?.hasAttribute('srcset')).toBe(false);
 	});
 
 	it('changes the size of the cover along with the layout', () => {
@@ -170,10 +170,10 @@ describe('BookCardComponent', () => {
 			TestBed.configureTestingModule({
 				imports: [BookCardComponent, SharedTestingModule],
 			});
-			spyOn(
+			vi.spyOn(
 				TestBed.inject(DownloadService),
 				'isBookDownloaded',
-			).and.resolveTo(true);
+			).mockResolvedValue(true);
 			const fixture = TestBed.createComponent(BookCardComponent);
 			fixture.componentRef.setInput('book', book);
 			for (const [name, value] of Object.entries(inputs)) {
@@ -196,9 +196,9 @@ describe('BookCardComponent', () => {
 		const hidden = (element: HTMLElement) =>
 			element.querySelector('.progress--hidden') !== null;
 
-		expect(hidden(render())).toBeTrue();
+		expect(hidden(render())).toBe(true);
 		TestBed.resetTestingModule();
-		expect(hidden(render({}, { progress: 0 }))).toBeFalse();
+		expect(hidden(render({}, { progress: 0 }))).toBe(false);
 		TestBed.resetTestingModule();
 		const element = render({}, { progress: 0.25 });
 		expect(
@@ -208,10 +208,10 @@ describe('BookCardComponent', () => {
 
 	it('opens the menu of its book on right click', async () => {
 		const element = render();
-		spyOn(
+		vi.spyOn(
 			TestBed.inject(DownloadService),
 			'hasSavedChapters',
-		).and.resolveTo(false);
+		).mockResolvedValue(false);
 		const click = new MouseEvent('contextmenu', {
 			bubbles: true,
 			cancelable: true,
@@ -220,7 +220,7 @@ describe('BookCardComponent', () => {
 		element.querySelector('a')?.dispatchEvent(click);
 		await Promise.resolve();
 
-		expect(click.defaultPrevented).toBeTrue();
-		expect(TestBed.inject(ContextMenuService).state().visible).toBeTrue();
+		expect(click.defaultPrevented).toBe(true);
+		expect(TestBed.inject(ContextMenuService).state().visible).toBe(true);
 	});
 });

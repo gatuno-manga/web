@@ -26,29 +26,29 @@ describe('NetworkStatusService', () => {
 		expect(service.isOffline()).toBe(!navigator.onLine);
 	});
 
-	it('should emit wentOffline$ when offline event is dispatched', (done) => {
-		service.wentOffline$.subscribe(() => {
-			expect(service.isOnline()).toBe(false);
-			expect(service.isOffline()).toBe(true);
-			done();
-		});
+	it('should emit wentOffline$ when offline event is dispatched', () => {
+		const seen: boolean[] = [];
+		service.wentOffline$.subscribe(() => seen.push(service.isOffline()));
 
 		window.dispatchEvent(new Event('offline'));
+
+		expect(seen).toEqual([true]);
+		expect(service.isOnline()).toBe(false);
 	});
 
-	it('should emit wentOnline$ when online event is dispatched after being offline', (done) => {
+	it('should emit wentOnline$ when online event is dispatched after being offline', () => {
 		// Simula estado offline inicial
 		window.dispatchEvent(new Event('offline'));
 		expect(service.isOnline()).toBe(false);
 
-		service.wentOnline$.subscribe(() => {
-			expect(service.isOnline()).toBe(true);
-			expect(service.isOffline()).toBe(false);
-			done();
-		});
+		const seen: boolean[] = [];
+		service.wentOnline$.subscribe(() => seen.push(service.isOnline()));
 
 		// Transição para online
 		window.dispatchEvent(new Event('online'));
+
+		expect(seen).toEqual([true]);
+		expect(service.isOffline()).toBe(false);
 	});
 
 	it('should not emit wentOnline$ if already online', () => {

@@ -4,6 +4,7 @@ import { ChapterService } from '@features/reading/services/chapter.service';
 import { Chapter } from '@models/book.models';
 import { JobQueue, QueueInfo } from '@models/dashboard.models';
 import { of, throwError } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { DashboardService } from './dashboard.service';
 import { QueueJobsService } from './queue-jobs.service';
 
@@ -25,8 +26,8 @@ const chapterQueue: QueueInfo = {
 
 describe('QueueJobsService', () => {
 	let service: QueueJobsService;
-	let books: jasmine.SpyObj<BookService>;
-	let chapters: jasmine.SpyObj<ChapterService>;
+	let books: MockedObject<BookService>;
+	let chapters: MockedObject<ChapterService>;
 
 	const load = () => {
 		let queues: JobQueue[] = [];
@@ -37,16 +38,18 @@ describe('QueueJobsService', () => {
 	};
 
 	beforeEach(() => {
-		books = jasmine.createSpyObj<BookService>('BookService', [
-			'getBooksByIds',
-		]);
-		books.getBooksByIds.and.callFake((ids) =>
+		books = {
+			getBooksByIds: vi.fn().mockName('BookService.getBooksByIds'),
+		} as unknown as MockedObject<BookService>;
+		books.getBooksByIds.mockImplementation((ids) =>
 			of(ids.map((id) => ({ id, title: `Livro ${id}` }) as never)),
 		);
-		chapters = jasmine.createSpyObj<ChapterService>('ChapterService', [
-			'getChaptersBatch',
-		]);
-		chapters.getChaptersBatch.and.returnValue(
+		chapters = {
+			getChaptersBatch: vi
+				.fn()
+				.mockName('ChapterService.getChaptersBatch'),
+		} as unknown as MockedObject<ChapterService>;
+		chapters.getChaptersBatch.mockReturnValue(
 			of([
 				{
 					id: 'c1',
@@ -82,7 +85,8 @@ describe('QueueJobsService', () => {
 				chapter: { index: 27, title: 'Aço frio' },
 			},
 		]);
-		expect(chapters.getChaptersBatch).toHaveBeenCalledOnceWith(['c1']);
+		expect(chapters.getChaptersBatch).toHaveBeenCalledTimes(1);
+		expect(chapters.getChaptersBatch).toHaveBeenCalledWith(['c1']);
 	});
 
 	it('tells the scheduled jobs from the ones in the queue', () => {
@@ -102,7 +106,7 @@ describe('QueueJobsService', () => {
 	});
 
 	it('lists the jobs even when their names fail to load', () => {
-		books.getBooksByIds.and.returnValue(
+		books.getBooksByIds.mockReturnValue(
 			throwError(() => new Error('offline')),
 		);
 

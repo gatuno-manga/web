@@ -50,7 +50,9 @@ describe('BookComponent', () => {
 	});
 
 	it('should set metadata with dynamic canonical URL and never use example.com', () => {
-		const metaSpy = spyOn(metaService, 'setMetaData');
+		const metaSpy = vi
+			.spyOn(metaService, 'setMetaData')
+			.mockReturnValue(undefined);
 		component.book.set({
 			id: 'book-123',
 			title: 'Aventura Gatuna',
@@ -61,7 +63,7 @@ describe('BookComponent', () => {
 		component.setMetaData();
 
 		expect(metaSpy).toHaveBeenCalled();
-		const callArgs = metaSpy.calls.mostRecent().args[0];
+		const callArgs = vi.mocked(metaSpy).mock.lastCall![0];
 		expect(callArgs.title).toBe('Aventura Gatuna');
 		expect(callArgs.description).toBe('Uma jornada felina');
 		expect(callArgs.url).toContain('/books/book-123');
@@ -69,15 +71,15 @@ describe('BookComponent', () => {
 	});
 
 	it('should leave no cover URL behind when the reader leaves before the download is read', async () => {
-		spyOn(TestBed.inject(BookService), 'getBook').and.returnValue(
+		vi.spyOn(TestBed.inject(BookService), 'getBook').mockReturnValue(
 			throwError(() => new Error('sem rede')),
 		);
-		spyOn(TestBed.inject(DownloadService), 'getBook').and.resolveTo({
+		vi.spyOn(TestBed.inject(DownloadService), 'getBook').mockResolvedValue({
 			id: 'book-123',
 			title: 'Aventura',
 			cover: new Blob(),
 		} as any);
-		const created = spyOn(URL, 'createObjectURL').and.callThrough();
+		const created = vi.spyOn(URL, 'createObjectURL');
 
 		(component as any).loadBook('book-123');
 		fixture.destroy();
@@ -88,80 +90,77 @@ describe('BookComponent', () => {
 
 	it('should hold site updates while saving the book, since the reader is told to keep browsing', async () => {
 		const chapters = new Subject<any[]>();
-		spyOn(TestBed.inject(BookService), 'getAllChapters').and.returnValue(
+		vi.spyOn(TestBed.inject(BookService), 'getAllChapters').mockReturnValue(
 			chapters,
 		);
-		const showModal = spyOn(
-			TestBed.inject(ModalNotificationService),
-			'show',
-		);
+		const showModal = vi
+			.spyOn(TestBed.inject(ModalNotificationService), 'show')
+			.mockReturnValue(undefined);
 		const ongoingWork = TestBed.inject(OngoingWorkService);
 		component.book.set({ id: 'book-123', title: 'Aventura' } as any);
 
 		await component.saveOffline();
-		const saved = showModal.calls
-			.mostRecent()
-			.args[2]?.find((button) => button.label === 'Salvar')
+		const saved = vi
+			.mocked(showModal)
+			.mock.lastCall![2]?.find((button) => button.label === 'Salvar')
 			?.callback?.();
-		expect(ongoingWork.isWorking()).toBeTrue();
+		expect(ongoingWork.isWorking()).toBe(true);
 
 		chapters.next([]);
 		await saved;
-		expect(ongoingWork.isWorking()).toBeFalse();
+		expect(ongoingWork.isWorking()).toBe(false);
 	});
 
 	it('should not offer to delete what was deleted while the saved chapters were being checked', async () => {
-		spyOn(TestBed.inject(BookService), 'getAllChapters').and.returnValue(
+		vi.spyOn(TestBed.inject(BookService), 'getAllChapters').mockReturnValue(
 			of([{ id: 'c1' }] as any[]),
 		);
 		const downloads = TestBed.inject(DownloadService);
-		spyOn(downloads, 'isChapterDownloaded').and.resolveTo(true);
-		spyOn(downloads, 'hasSavedChapters').and.resolveTo(false);
-		const showModal = spyOn(
-			TestBed.inject(ModalNotificationService),
-			'show',
-		);
+		vi.spyOn(downloads, 'isChapterDownloaded').mockResolvedValue(true);
+		vi.spyOn(downloads, 'hasSavedChapters').mockResolvedValue(false);
+		const showModal = vi
+			.spyOn(TestBed.inject(ModalNotificationService), 'show')
+			.mockReturnValue(undefined);
 		component.book.set({ id: 'book-123', title: 'Aventura' } as any);
 
 		await component.saveOffline();
-		await showModal.calls
-			.mostRecent()
-			.args[2]?.find((button) => button.label === 'Salvar')
+		await vi
+			.mocked(showModal)
+			.mock.lastCall![2]?.find((button) => button.label === 'Salvar')
 			?.callback?.();
 
-		expect(component.hasSavedChapters()).toBeFalse();
+		expect(component.hasSavedChapters()).toBe(false);
 	});
 
 	it('should not hide the saved chapters of the book opened while another was being deleted', async () => {
 		const downloads = TestBed.inject(DownloadService);
-		spyOn(downloads, 'hasSavedChapters').and.callFake(
+		vi.spyOn(downloads, 'hasSavedChapters').mockImplementation(
 			async (id) => id === 'book-b',
 		);
-		spyOn(downloads, 'deleteBook').and.callFake(async () => {
+		vi.spyOn(downloads, 'deleteBook').mockImplementation(async () => {
 			component.book.set({ id: 'book-b' } as any);
 			await component.checkBookDownloaded();
 		});
-		const showModal = spyOn(
-			TestBed.inject(ModalNotificationService),
-			'show',
-		);
+		const showModal = vi
+			.spyOn(TestBed.inject(ModalNotificationService), 'show')
+			.mockReturnValue(undefined);
 		component.book.set({ id: 'book-a', title: 'Aventura' } as any);
 
 		await component.deleteDownloadedBook();
-		await showModal.calls
-			.mostRecent()
-			.args[2]?.find((button) => button.label === 'Excluir')
+		await vi
+			.mocked(showModal)
+			.mock.lastCall![2]?.find((button) => button.label === 'Excluir')
 			?.callback?.();
 
-		expect(component.hasSavedChapters()).toBeTrue();
+		expect(component.hasSavedChapters()).toBe(true);
 	});
 
 	it('should ignore the answer about a book that is no longer open', async () => {
 		let answer!: (saved: boolean) => void;
-		spyOn(
+		vi.spyOn(
 			TestBed.inject(DownloadService),
 			'hasSavedChapters',
-		).and.returnValue(
+		).mockReturnValue(
 			new Promise((resolve) => {
 				answer = resolve;
 			}),
@@ -173,69 +172,72 @@ describe('BookComponent', () => {
 		answer(true);
 		await check;
 
-		expect(component.hasSavedChapters()).toBeFalse();
+		expect(component.hasSavedChapters()).toBe(false);
 	});
 
 	it('should know that the book is saved when it is opened offline', async () => {
 		const downloads = TestBed.inject(DownloadService);
-		spyOn(TestBed.inject(BookService), 'getBook').and.returnValue(
+		vi.spyOn(TestBed.inject(BookService), 'getBook').mockReturnValue(
 			throwError(() => new Error('sem rede')),
 		);
-		spyOn(downloads, 'getBook').and.resolveTo({
+		vi.spyOn(downloads, 'getBook').mockResolvedValue({
 			id: 'book-123',
 			title: 'Aventura',
 			cover: new Blob(),
 		} as any);
-		spyOn(downloads, 'hasSavedChapters').and.resolveTo(true);
+		vi.spyOn(downloads, 'hasSavedChapters').mockResolvedValue(true);
 
 		(component as any).loadBook('book-123');
 		await new Promise((resolve) => setTimeout(resolve));
 
-		expect(component.hasSavedChapters()).toBeTrue();
+		expect(component.hasSavedChapters()).toBe(true);
 	});
 
 	it('should offer to delete a book with only partial chapters', async () => {
 		const downloads = TestBed.inject(DownloadService);
-		spyOn(downloads, 'isBookDownloaded').and.resolveTo(false);
-		spyOn(downloads, 'hasSavedChapters').and.resolveTo(true);
+		vi.spyOn(downloads, 'isBookDownloaded').mockResolvedValue(false);
+		vi.spyOn(downloads, 'hasSavedChapters').mockResolvedValue(true);
 		component.book.set({ id: 'book-123' } as any);
 
 		await component.checkBookDownloaded();
 
-		expect(component.hasSavedChapters()).toBeTrue();
+		expect(component.hasSavedChapters()).toBe(true);
 	});
 
 	it('should not bring back a book deleted while its chapters are being asked for', async () => {
 		const downloads = TestBed.inject(DownloadService);
 		const db = await (downloads as any).dbPromise;
 		await db.put('books', { id: 'book-123' });
-		spyOn(downloads as any, 'fetchImageBlob').and.resolveTo(new Blob());
-		spyOn(TestBed.inject(BookService), 'getAllChapters').and.returnValue(
+		vi.spyOn(downloads as any, 'fetchImageBlob').mockResolvedValue(
+			new Blob(),
+		);
+		vi.spyOn(TestBed.inject(BookService), 'getAllChapters').mockReturnValue(
 			of([{ id: 'c1' }] as any[]),
 		);
-		spyOn(TestBed.inject(ChapterService), 'getChaptersBatch').and.callFake(
-			() =>
-				from(
-					downloads.deleteBook('book-123').then(() => [
-						{
-							id: 'c1',
-							contentType: 'text',
-							content: 'x',
-						} as any,
-					]),
-				),
+		vi.spyOn(
+			TestBed.inject(ChapterService),
+			'getChaptersBatch',
+		).mockImplementation(() =>
+			from(
+				downloads.deleteBook('book-123').then(() => [
+					{
+						id: 'c1',
+						contentType: 'text',
+						content: 'x',
+					} as any,
+				]),
+			),
 		);
-		const showModal = spyOn(
-			TestBed.inject(ModalNotificationService),
-			'show',
-		);
-		spyOn(console, 'error');
+		const showModal = vi
+			.spyOn(TestBed.inject(ModalNotificationService), 'show')
+			.mockReturnValue(undefined);
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
 		component.book.set({ id: 'book-123', title: 'Aventura' } as any);
 
 		await component.saveOffline();
-		await showModal.calls
-			.mostRecent()
-			.args[2]?.find((button) => button.label === 'Salvar')
+		await vi
+			.mocked(showModal)
+			.mock.lastCall![2]?.find((button) => button.label === 'Salvar')
 			?.callback?.();
 		const book = await downloads.getBook('book-123');
 		await downloads.deleteBook('book-123');
@@ -246,30 +248,32 @@ describe('BookComponent', () => {
 
 	it('should stop without a warning when the book is deleted while being saved', async () => {
 		const chapters = [{ id: 'c1' }, { id: 'c2' }] as any[];
-		spyOn(TestBed.inject(BookService), 'getAllChapters').and.returnValue(
+		vi.spyOn(TestBed.inject(BookService), 'getAllChapters').mockReturnValue(
 			of(chapters),
 		);
-		spyOn(
+		vi.spyOn(
 			TestBed.inject(ChapterService),
 			'getChaptersBatch',
-		).and.returnValue(of(chapters));
+		).mockReturnValue(of(chapters));
 		const downloads = TestBed.inject(DownloadService);
-		spyOn(downloads, 'isChapterDownloaded').and.resolveTo(false);
-		const download = jasmine
-			.createSpy('download')
-			.and.rejectWith(new BookDeletedError());
-		spyOn(downloads, 'startBookDownload').and.resolveTo(download);
-		const warning = spyOn(TestBed.inject(NotificationService), 'warning');
-		const showModal = spyOn(
-			TestBed.inject(ModalNotificationService),
-			'show',
-		);
+		vi.spyOn(downloads, 'isChapterDownloaded').mockResolvedValue(false);
+		const download = vi
+			.fn()
+			.mockName('download')
+			.mockRejectedValue(new BookDeletedError());
+		vi.spyOn(downloads, 'startBookDownload').mockResolvedValue(download);
+		const warning = vi
+			.spyOn(TestBed.inject(NotificationService), 'warning')
+			.mockReturnValue(undefined as never);
+		const showModal = vi
+			.spyOn(TestBed.inject(ModalNotificationService), 'show')
+			.mockReturnValue(undefined);
 		component.book.set({ id: 'book-123', title: 'Aventura' } as any);
 
 		await component.saveOffline();
-		await showModal.calls
-			.mostRecent()
-			.args[2]?.find((button) => button.label === 'Salvar')
+		await vi
+			.mocked(showModal)
+			.mock.lastCall![2]?.find((button) => button.label === 'Salvar')
 			?.callback?.();
 
 		expect(download).toHaveBeenCalledTimes(1);
@@ -278,42 +282,44 @@ describe('BookComponent', () => {
 
 	it('should save the other chapters when one fails, and tell how many are incomplete', async () => {
 		const chapters = [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }] as any[];
-		spyOn(TestBed.inject(BookService), 'getAllChapters').and.returnValue(
+		vi.spyOn(TestBed.inject(BookService), 'getAllChapters').mockReturnValue(
 			of(chapters),
 		);
-		spyOn(
+		vi.spyOn(
 			TestBed.inject(ChapterService),
 			'getChaptersBatch',
-		).and.returnValue(of(chapters));
+		).mockReturnValue(of(chapters));
 		const downloads = TestBed.inject(DownloadService);
-		spyOn(downloads, 'isChapterDownloaded').and.resolveTo(false);
-		const download = jasmine
-			.createSpy('download')
-			.and.returnValues(
-				Promise.reject(new Error('sem rede')),
-				Promise.resolve(false),
-				Promise.resolve(true),
-			);
-		spyOn(downloads, 'startBookDownload').and.resolveTo(download);
-		spyOn(console, 'error');
+		vi.spyOn(downloads, 'isChapterDownloaded').mockResolvedValue(false);
+		const download = vi
+			.fn()
+			.mockName('download')
+			.mockReturnValueOnce(Promise.reject(new Error('sem rede')))
+			.mockReturnValueOnce(Promise.resolve(false))
+			.mockReturnValueOnce(Promise.resolve(true));
+		vi.spyOn(downloads, 'startBookDownload').mockResolvedValue(download);
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
 		const notifications = TestBed.inject(NotificationService);
-		const success = spyOn(notifications, 'success');
-		const warning = spyOn(notifications, 'warning');
-		const showModal = spyOn(
-			TestBed.inject(ModalNotificationService),
-			'show',
-		);
+		const success = vi
+			.spyOn(notifications, 'success')
+			.mockReturnValue(undefined as never);
+		const warning = vi
+			.spyOn(notifications, 'warning')
+			.mockReturnValue(undefined as never);
+		const showModal = vi
+			.spyOn(TestBed.inject(ModalNotificationService), 'show')
+			.mockReturnValue(undefined);
 		component.book.set({ id: 'book-123', title: 'Aventura' } as any);
 
 		await component.saveOffline();
-		await showModal.calls
-			.mostRecent()
-			.args[2]?.find((button) => button.label === 'Salvar')
+		await vi
+			.mocked(showModal)
+			.mock.lastCall![2]?.find((button) => button.label === 'Salvar')
 			?.callback?.();
 
 		expect(download).toHaveBeenCalledTimes(3);
 		expect(success).not.toHaveBeenCalled();
-		expect(warning.calls.mostRecent().args[0]).toContain('2 capítulo(s)');
+		expect(vi.mocked(warning).mock.lastCall![0]).toContain('2 capítulo(s)');
 	});
 });
 
@@ -322,7 +328,13 @@ describe('BookComponent reading state', () => {
 	let fixture: ComponentFixture<BookComponent>;
 	let params: BehaviorSubject<ParamMap>;
 	let bookService: BookService;
-	let progress: Record<string, { chapterId: string; pageIndex: number }>;
+	let progress: Record<
+		string,
+		{
+			chapterId: string;
+			pageIndex: number;
+		}
+	>;
 	const loggedIn = signal(true);
 	const chapters: Record<string, any> = {
 		c1: {
@@ -383,10 +395,10 @@ describe('BookComponent reading state', () => {
 
 		TestBed.inject(SettingsService).resetSettings();
 		bookService = TestBed.inject(BookService);
-		spyOn(bookService, 'getBook').and.callFake((id) =>
+		vi.spyOn(bookService, 'getBook').mockImplementation((id) =>
 			of({ id, title: 'Lâmina Rubra' } as any),
 		);
-		spyOn(bookService, 'getReadStates').and.returnValue(
+		vi.spyOn(bookService, 'getReadStates').mockReturnValue(
 			of([
 				{ languageCode: 'pt-BR', read: true },
 				{ languageCode: 'pt-BR', read: false },
@@ -425,7 +437,7 @@ describe('BookComponent reading state', () => {
 		await open('b2');
 
 		expect(component.lastReadChapterId).toBeNull();
-		expect(component.hasReadPartially()).toBeFalse();
+		expect(component.hasReadPartially()).toBe(false);
 		expect(component.readingLabel()).toBe('Começar a ler');
 		expect(component.readCount()).toBeNull();
 	});
@@ -445,6 +457,7 @@ describe('BookComponent setMetaData publicURL resolution', () => {
 		await TestBed.configureTestingModule({
 			imports: [BookComponent, SharedTestingModule],
 			providers: [
+				provideRouter([{ path: 'books', children: [] }]),
 				{ provide: ENVIRONMENT, useValue: { publicURL } },
 				{ provide: PLATFORM_ID, useValue: platformId },
 			],
@@ -462,7 +475,9 @@ describe('BookComponent setMetaData publicURL resolution', () => {
 			'https://gatuno.app///',
 			'server',
 		);
-		const metaSpy = spyOn(metaService, 'setMetaData');
+		const metaSpy = vi
+			.spyOn(metaService, 'setMetaData')
+			.mockReturnValue(undefined);
 		component.book.set({
 			id: 'book-123',
 			title: 'Aventura Gatuna',
@@ -473,7 +488,7 @@ describe('BookComponent setMetaData publicURL resolution', () => {
 		component.setMetaData();
 
 		expect(metaSpy).toHaveBeenCalledWith(
-			jasmine.objectContaining({
+			expect.objectContaining({
 				url: 'https://gatuno.app/books/book-123',
 			}),
 		);
@@ -481,7 +496,9 @@ describe('BookComponent setMetaData publicURL resolution', () => {
 
 	it('should fall back to window.location.origin in browser when publicURL is empty', async () => {
 		const { component, metaService } = await setup('', 'browser');
-		const metaSpy = spyOn(metaService, 'setMetaData');
+		const metaSpy = vi
+			.spyOn(metaService, 'setMetaData')
+			.mockReturnValue(undefined);
 		component.book.set({
 			id: 'book-123',
 			title: 'Aventura Gatuna',
@@ -492,7 +509,7 @@ describe('BookComponent setMetaData publicURL resolution', () => {
 		component.setMetaData();
 
 		expect(metaSpy).toHaveBeenCalledWith(
-			jasmine.objectContaining({
+			expect.objectContaining({
 				url: `${window.location.origin}/books/book-123`,
 			}),
 		);
@@ -500,7 +517,9 @@ describe('BookComponent setMetaData publicURL resolution', () => {
 
 	it('should fall back to relative /books/:id path in SSR when publicURL is empty', async () => {
 		const { component, metaService } = await setup('   ', 'server');
-		const metaSpy = spyOn(metaService, 'setMetaData');
+		const metaSpy = vi
+			.spyOn(metaService, 'setMetaData')
+			.mockReturnValue(undefined);
 		component.book.set({
 			id: 'book-123',
 			title: 'Aventura Gatuna',
@@ -511,7 +530,7 @@ describe('BookComponent setMetaData publicURL resolution', () => {
 		component.setMetaData();
 
 		expect(metaSpy).toHaveBeenCalledWith(
-			jasmine.objectContaining({
+			expect.objectContaining({
 				url: '/books/book-123',
 			}),
 		);
@@ -534,8 +553,12 @@ describe('BookComponent on the server', () => {
 				},
 			],
 		}).compileComponents();
-		spyOn(TestBed.inject(BookService), 'getBook').and.returnValue(response);
-		const navigate = spyOn(TestBed.inject(Router), 'navigate');
+		vi.spyOn(TestBed.inject(BookService), 'getBook').mockReturnValue(
+			response,
+		);
+		const navigate = vi
+			.spyOn(TestBed.inject(Router), 'navigate')
+			.mockReturnValue(undefined as never);
 
 		const fixture = TestBed.createComponent(BookComponent);
 		fixture.detectChanges();
@@ -569,9 +592,7 @@ describe('BookComponent on the server', () => {
 			TestBed.resetTestingModule();
 			const { responseInit } = await openOnServer(failure(status));
 
-			expect(responseInit.status)
-				.withContext(`API status ${status}`)
-				.toBeUndefined();
+			expect(responseInit.status, `API status ${status}`).toBeUndefined();
 		}
 	});
 });

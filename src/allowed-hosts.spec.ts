@@ -116,9 +116,9 @@ describe('isHostAllowed', () => {
 	const allowedHosts = ['example.com', '*.example.org'];
 
 	it('accepts listed hosts on any port and in any case', () => {
-		expect(isHostAllowed('example.com', allowedHosts)).toBeTrue();
-		expect(isHostAllowed('Example.com:4000', allowedHosts)).toBeTrue();
-		expect(isHostAllowed('a.b.example.org', allowedHosts)).toBeTrue();
+		expect(isHostAllowed('example.com', allowedHosts)).toBe(true);
+		expect(isHostAllowed('Example.com:4000', allowedHosts)).toBe(true);
+		expect(isHostAllowed('a.b.example.org', allowedHosts)).toBe(true);
 	});
 
 	it('rejects hosts that only look like a listed one', () => {
@@ -131,9 +131,7 @@ describe('isHostAllowed', () => {
 			// Allowed by the build in angular.json, but ALLOWED_HOSTS has the last word.
 			'localhost',
 		]) {
-			expect(isHostAllowed(host, allowedHosts))
-				.withContext(host)
-				.toBeFalse();
+			expect(isHostAllowed(host, allowedHosts), host).toBe(false);
 		}
 	});
 });
@@ -146,7 +144,7 @@ describe('isPathTarget', () => {
 			'/auth/login?returnUrl=//x',
 			'/a//b',
 		]) {
-			expect(isPathTarget(target)).withContext(target).toBeTrue();
+			expect(isPathTarget(target), target).toBe(true);
 		}
 	});
 
@@ -158,7 +156,7 @@ describe('isPathTarget', () => {
 			'*',
 			'',
 		]) {
-			expect(isPathTarget(target)).withContext(target).toBeFalse();
+			expect(isPathTarget(target), target).toBe(false);
 		}
 	});
 });

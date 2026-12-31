@@ -34,7 +34,7 @@ describe('BackgroundSyncRegistrationService onSync', () => {
 	});
 
 	it('should ignore other messages, and every message after it stops', () => {
-		const sync = jasmine.createSpy('sync').and.resolveTo();
+		const sync = vi.fn().mockName('sync').mockResolvedValue(undefined);
 		stop = TestBed.inject(BackgroundSyncRegistrationService).onSync(
 			'progress',
 			sync,

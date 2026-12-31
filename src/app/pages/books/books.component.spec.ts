@@ -21,33 +21,43 @@ import { TagsService } from '@features/books/services/tags.service';
 import { BookList } from '@models/book.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, Subject, throwError } from 'rxjs';
+import type { Mock, MockedObject } from 'vitest';
 import { BooksComponent } from './books.component';
 
 describe('BooksComponent', () => {
 	let component: BooksComponent;
 	let fixture: ComponentFixture<BooksComponent>;
-	let bookService: jasmine.SpyObj<BookService>;
-	let sensitiveContentService: jasmine.SpyObj<SensitiveContentService>;
+	let bookService: MockedObject<BookService>;
+	let sensitiveContentService: MockedObject<SensitiveContentService>;
 
 	beforeEach(async () => {
-		const bookServiceSpy = jasmine.createSpyObj('BookService', [
-			'getBooksGraphQL',
-		]);
-		const sensitiveServiceSpy = jasmine.createSpyObj(
-			'SensitiveContentService',
-			['getContentAllow', 'setContentAllow', 'getSensitiveContent'],
-		);
-		sensitiveServiceSpy.getSensitiveContent.and.returnValue(of([]));
+		const bookServiceSpy = {
+			getBooksGraphQL: vi.fn().mockName('BookService.getBooksGraphQL'),
+		};
+		const sensitiveServiceSpy = {
+			getContentAllow: vi
+				.fn()
+				.mockName('SensitiveContentService.getContentAllow'),
+			setContentAllow: vi
+				.fn()
+				.mockName('SensitiveContentService.setContentAllow'),
+			getSensitiveContent: vi
+				.fn()
+				.mockName('SensitiveContentService.getSensitiveContent'),
+		};
+		sensitiveServiceSpy.getSensitiveContent.mockReturnValue(of([]));
 		(sensitiveServiceSpy as any).allowContentSignal = signal([]);
 
-		const tagsServiceSpy = jasmine.createSpyObj('TagsService', ['getTags']);
-		tagsServiceSpy.getTags.and.returnValue(of([]));
+		const tagsServiceSpy = {
+			getTags: vi.fn().mockName('TagsService.getTags'),
+		};
+		tagsServiceSpy.getTags.mockReturnValue(of([]));
 		(tagsServiceSpy as any).excludedTagsSignal = signal([]);
 
-		const networkStatusSpy = jasmine.createSpyObj('NetworkStatusService', [
-			'isOffline',
-		]);
-		networkStatusSpy.isOffline.and.returnValue(false);
+		const networkStatusSpy = {
+			isOffline: vi.fn().mockName('NetworkStatusService.isOffline'),
+		};
+		networkStatusSpy.isOffline.mockReturnValue(false);
 
 		await TestBed.configureTestingModule({
 			imports: [BooksComponent, SharedTestingModule],
@@ -71,15 +81,13 @@ describe('BooksComponent', () => {
 
 		fixture = TestBed.createComponent(BooksComponent);
 		component = fixture.componentInstance;
-		bookService = TestBed.inject(
-			BookService,
-		) as jasmine.SpyObj<BookService>;
+		bookService = TestBed.inject(BookService) as MockedObject<BookService>;
 		sensitiveContentService = TestBed.inject(
 			SensitiveContentService,
-		) as jasmine.SpyObj<SensitiveContentService>;
+		) as MockedObject<SensitiveContentService>;
 
-		sensitiveContentService.getContentAllow.and.returnValue([]);
-		bookService.getBooksGraphQL.and.returnValue(
+		sensitiveContentService.getContentAllow.mockReturnValue([]);
+		bookService.getBooksGraphQL.mockReturnValue(
 			of({
 				data: [],
 				page: 1,
@@ -94,39 +102,42 @@ describe('BooksComponent', () => {
 	});
 
 	it('should use fallback sensitive content when no query params are provided', () => {
-		sensitiveContentService.getContentAllow.and.returnValue(['explicit']);
+		sensitiveContentService.getContentAllow.mockReturnValue(['explicit']);
 
 		fixture.detectChanges(); // Trigger ngOnInit
 
 		expect(bookService.getBooksGraphQL).toHaveBeenCalledWith(
-			jasmine.objectContaining({
+			expect.objectContaining({
 				sensitiveContent: ['safe', 'explicit'],
 			}),
-			jasmine.any(Array),
+			expect.any(Array),
 		);
 	});
 
 	it('should only include "safe" when no sensitive content is allowed', () => {
-		sensitiveContentService.getContentAllow.and.returnValue([]);
+		sensitiveContentService.getContentAllow.mockReturnValue([]);
 
 		fixture.detectChanges(); // Trigger ngOnInit
 
 		expect(bookService.getBooksGraphQL).toHaveBeenCalledWith(
-			jasmine.objectContaining({
+			expect.objectContaining({
 				sensitiveContent: ['safe'],
 			}),
-			jasmine.any(Array),
+			expect.any(Array),
 		);
 	});
 
 	it('should leave no cover URL behind when the reader leaves before the downloads are read', async () => {
 		let finishRead!: (books: any[]) => void;
-		spyOn(TestBed.inject(DownloadService), 'getAllBooks').and.returnValue(
+		vi.spyOn(
+			TestBed.inject(DownloadService),
+			'getAllBooks',
+		).mockReturnValue(
 			new Promise((resolve) => {
 				finishRead = resolve;
 			}),
 		);
-		const created = spyOn(URL, 'createObjectURL').and.callThrough();
+		const created = vi.spyOn(URL, 'createObjectURL');
 		component.viewMode = 'offline';
 		const loading = component.loadOfflineBooks();
 
@@ -153,7 +164,7 @@ describe('BooksComponent', () => {
 		beforeEach(() => {
 			localStorage.removeItem('@gatuno/books-layout');
 			localStorage.removeItem('@gatuno/book-list-settings');
-			bookService.getBooksGraphQL.and.callFake((filter) =>
+			bookService.getBooksGraphQL.mockImplementation((filter) =>
 				page(filter.page ?? 1),
 			);
 		});
@@ -197,14 +208,17 @@ describe('BooksComponent', () => {
 
 		it('switches to the list without asking for the books again', () => {
 			fixture.detectChanges();
-			const requests = bookService.getBooksGraphQL.calls.count();
+			const requests = vi.mocked(bookService.getBooksGraphQL).mock.calls
+				.length;
 
 			element()
 				.querySelector<HTMLButtonElement>('[aria-label="Lista"]')
 				?.click();
 			fixture.detectChanges();
 
-			expect(bookService.getBooksGraphQL.calls.count()).toBe(requests);
+			expect(
+				vi.mocked(bookService.getBooksGraphQL).mock.calls.length,
+			).toBe(requests);
 			expect(element().querySelector('.summary')?.textContent).toBe(
 				'Sinopse 1',
 			);
@@ -260,7 +274,7 @@ describe('BooksComponent', () => {
 			);
 
 		it('says that loading failed and tries again', async () => {
-			bookService.getBooksGraphQL.and.callFake(failure);
+			bookService.getBooksGraphQL.mockImplementation(failure);
 			fixture.detectChanges();
 
 			expect(element().querySelector('[role="alert"]')).not.toBeNull();
@@ -268,7 +282,7 @@ describe('BooksComponent', () => {
 				'Nenhum livro disponível',
 			);
 
-			bookService.getBooksGraphQL.and.callFake(() => page(1));
+			bookService.getBooksGraphQL.mockImplementation(() => page(1));
 			retryButton()?.click();
 			await whenRendered();
 
@@ -279,7 +293,7 @@ describe('BooksComponent', () => {
 		it('keeps the books when a further page fails, and retries that page', async () => {
 			infiniteScroll();
 			fixture.detectChanges();
-			bookService.getBooksGraphQL.and.callFake(failure);
+			bookService.getBooksGraphQL.mockImplementation(failure);
 			component.loadMore();
 			fixture.detectChanges();
 
@@ -287,7 +301,7 @@ describe('BooksComponent', () => {
 			expect(retryButton()).not.toBeNull();
 
 			component.loadMore();
-			bookService.getBooksGraphQL.and.callFake((filter) =>
+			bookService.getBooksGraphQL.mockImplementation((filter) =>
 				page(filter.page ?? 1),
 			);
 			retryButton()?.click();
@@ -305,11 +319,11 @@ describe('BooksComponent', () => {
 			let info: unknown;
 			let navigationTrigger: 'imperative' | 'popstate';
 			let list: HTMLElement;
-			let scrolled: jasmine.Spy;
+			let scrolled: Mock;
 
 			const navigate = async (url: string) => {
 				const router = TestBed.inject(Router);
-				spyOn(router, 'currentNavigation').and.returnValue({
+				vi.spyOn(router, 'currentNavigation').mockReturnValue({
 					extras: { info },
 				} as Navigation);
 				(router.events as Subject<unknown>).next(
@@ -323,7 +337,9 @@ describe('BooksComponent', () => {
 				document.body.append(element());
 				fixture.detectChanges();
 				list = element().querySelector('.list') as HTMLElement;
-				scrolled = spyOn(list, 'scrollIntoView');
+				scrolled = vi
+					.spyOn(list, 'scrollIntoView')
+					.mockReturnValue(undefined);
 				info = undefined;
 				navigationTrigger = 'imperative';
 			});
@@ -345,10 +361,12 @@ describe('BooksComponent', () => {
 
 			it('returns to where the page was when going back', async () => {
 				const scroll = TestBed.inject(ScrollRestorationService);
-				spyOn(scroll, 'get').and.callFake((key) =>
+				vi.spyOn(scroll, 'get').mockImplementation((key) =>
 					key === 'books-list/books?page=1' ? { scrollY: 700 } : null,
 				);
-				const restore = spyOn(scroll, 'restoreAfterRender');
+				const restore = vi
+					.spyOn(scroll, 'restoreAfterRender')
+					.mockReturnValue(undefined);
 
 				navigationTrigger = 'popstate';
 				await navigate('/books?page=1');

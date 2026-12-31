@@ -7,7 +7,11 @@ describe('openEpub', () => {
 		index: number,
 		title = '',
 		part = '',
-	): { title: string; body: HTMLElement; images: Blob[] } => {
+	): {
+		title: string;
+		body: HTMLElement;
+		images: Blob[];
+	} => {
 		const images: Blob[] = [];
 		const section = openEpub(data).readSection(
 			index,

@@ -4,6 +4,7 @@ import { WebsitesService } from '@features/dashboard/services/websites.service';
 import { Website } from '@models/website.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, throwError } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { WebsitesComponent } from './websites.component';
 
 const website: Website = {
@@ -24,7 +25,7 @@ const website: Website = {
 describe('WebsitesComponent', () => {
 	let fixture: ComponentFixture<WebsitesComponent>;
 	let component: WebsitesComponent;
-	let service: jasmine.SpyObj<WebsitesService>;
+	let service: MockedObject<WebsitesService>;
 
 	const text = () => (fixture.nativeElement as HTMLElement).textContent;
 	const click = (label: string) => {
@@ -42,16 +43,16 @@ describe('WebsitesComponent', () => {
 	};
 
 	beforeEach(async () => {
-		service = jasmine.createSpyObj<WebsitesService>('WebsitesService', [
-			'getWebsites',
-			'createWebsite',
-			'updateWebsite',
-			'deleteWebsite',
-			'testScript',
-		]);
-		service.getWebsites.and.returnValue(of([website]));
-		service.createWebsite.and.returnValue(of(website));
-		service.updateWebsite.and.returnValue(of(website));
+		service = {
+			getWebsites: vi.fn().mockName('WebsitesService.getWebsites'),
+			createWebsite: vi.fn().mockName('WebsitesService.createWebsite'),
+			updateWebsite: vi.fn().mockName('WebsitesService.updateWebsite'),
+			deleteWebsite: vi.fn().mockName('WebsitesService.deleteWebsite'),
+			testScript: vi.fn().mockName('WebsitesService.testScript'),
+		} as unknown as MockedObject<WebsitesService>;
+		service.getWebsites.mockReturnValue(of([website]));
+		service.createWebsite.mockReturnValue(of(website));
+		service.updateWebsite.mockReturnValue(of(website));
 
 		await TestBed.configureTestingModule({
 			imports: [WebsitesComponent, SharedTestingModule],
@@ -70,7 +71,8 @@ describe('WebsitesComponent', () => {
 		click('Salvar');
 
 		const { id, ...unchanged } = website;
-		expect(service.updateWebsite).toHaveBeenCalledOnceWith(id, {
+		expect(service.updateWebsite).toHaveBeenCalledTimes(1);
+		expect(service.updateWebsite).toHaveBeenCalledWith(id, {
 			...unchanged,
 			proxyUrl: 'http://proxy:8080',
 		});
@@ -87,9 +89,11 @@ describe('WebsitesComponent', () => {
 
 		click('Salvar');
 
-		expect(service.updateWebsite).toHaveBeenCalledOnceWith(
+		expect(service.updateWebsite).toHaveBeenCalledTimes(1);
+
+		expect(service.updateWebsite).toHaveBeenCalledWith(
 			'w1',
-			jasmine.objectContaining({
+			expect.objectContaining({
 				chapterExtractScript: null,
 				headers: null,
 				selector: '.page img',
@@ -118,7 +122,7 @@ describe('WebsitesComponent', () => {
 	});
 
 	it('keeps the form open with the reason when the API refuses it', () => {
-		service.updateWebsite.and.returnValue(
+		service.updateWebsite.mockReturnValue(
 			throwError(
 				() =>
 					new HttpErrorResponse({
@@ -143,14 +147,15 @@ describe('WebsitesComponent', () => {
 		);
 		expect(labels.length).toBe(10);
 		for (const label of labels) {
-			expect(document.getElementById(label.htmlFor)?.tagName)
-				.withContext(label.textContent ?? '')
-				.toMatch(/^(INPUT|TEXTAREA)$/);
+			expect(
+				document.getElementById(label.htmlFor)?.tagName,
+				label.textContent ?? '',
+			).toMatch(/^(INPUT|TEXTAREA)$/);
 		}
 	});
 
 	it('tests the chapter script as a chapter runs it, before it is saved', () => {
-		service.testScript.and.returnValue(
+		service.testScript.mockReturnValue(
 			of({ isValid: true, result: ['https://cdn.example.com/1.jpg'] }),
 		);
 		click('Editar https://example.com');
@@ -159,7 +164,9 @@ describe('WebsitesComponent', () => {
 
 		click('Testar');
 
-		expect(service.testScript).toHaveBeenCalledOnceWith({
+		expect(service.testScript).toHaveBeenCalledTimes(1);
+
+		expect(service.testScript).toHaveBeenCalledWith({
 			targetUrl: 'https://example.com/chapter/1',
 			script: 'async () => []',
 			context: 'PAGES',
@@ -172,7 +179,7 @@ describe('WebsitesComponent', () => {
 	});
 
 	it('shows why a script test failed', () => {
-		service.testScript.and.returnValue(
+		service.testScript.mockReturnValue(
 			throwError(
 				() =>
 					new HttpErrorResponse({

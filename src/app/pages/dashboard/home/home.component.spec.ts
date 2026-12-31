@@ -11,6 +11,7 @@ import {
 } from '@models/dashboard.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, throwError } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { HomeComponent } from './home.component';
 
 const overview: DashboardOverview = {
@@ -62,9 +63,9 @@ const queue = (name: string, jobs: QueueJob[]): JobQueue => {
 
 describe('HomeComponent', () => {
 	let fixture: ComponentFixture<HomeComponent>;
-	let dashboard: jasmine.SpyObj<DashboardService>;
-	let books: jasmine.SpyObj<BookService>;
-	let queues: jasmine.SpyObj<QueueJobsService>;
+	let dashboard: MockedObject<DashboardService>;
+	let books: MockedObject<BookService>;
+	let queues: MockedObject<QueueJobsService>;
 
 	const root = () => fixture.nativeElement as HTMLElement;
 	const texts = (selector: string) =>
@@ -73,24 +74,26 @@ describe('HomeComponent', () => {
 		);
 
 	beforeEach(() => {
-		dashboard = jasmine.createSpyObj<DashboardService>('DashboardService', [
-			'getOverview',
-			'getProgressBooks',
-		]);
-		dashboard.getOverview.and.returnValue(of(overview));
-		dashboard.getProgressBooks.and.returnValue(
+		dashboard = {
+			getOverview: vi.fn().mockName('DashboardService.getOverview'),
+			getProgressBooks: vi
+				.fn()
+				.mockName('DashboardService.getProgressBooks'),
+		} as unknown as MockedObject<DashboardService>;
+		dashboard.getOverview.mockReturnValue(of(overview));
+		dashboard.getProgressBooks.mockReturnValue(
 			of({
 				books: [{ id: 'b1', title: 'Livro b1' }],
 			} as DashboardProgress),
 		);
-		books = jasmine.createSpyObj<BookService>('BookService', [
-			'getBooksByIds',
-		]);
-		books.getBooksByIds.and.returnValue(of([]));
-		queues = jasmine.createSpyObj<QueueJobsService>('QueueJobsService', [
-			'getQueues',
-		]);
-		queues.getQueues.and.returnValue(of([]));
+		books = {
+			getBooksByIds: vi.fn().mockName('BookService.getBooksByIds'),
+		} as unknown as MockedObject<BookService>;
+		books.getBooksByIds.mockReturnValue(of([]));
+		queues = {
+			getQueues: vi.fn().mockName('QueueJobsService.getQueues'),
+		} as unknown as MockedObject<QueueJobsService>;
+		queues.getQueues.mockReturnValue(of([]));
 
 		TestBed.configureTestingModule({
 			imports: [HomeComponent, SharedTestingModule],
@@ -108,7 +111,7 @@ describe('HomeComponent', () => {
 	};
 
 	it('lists the books being processed even when their covers fail', () => {
-		books.getBooksByIds.and.returnValue(
+		books.getBooksByIds.mockReturnValue(
 			throwError(() => new Error('offline')),
 		);
 
@@ -118,7 +121,7 @@ describe('HomeComponent', () => {
 	});
 
 	it('shows what is running before what waits in any queue', () => {
-		queues.getQueues.and.returnValue(
+		queues.getQueues.mockReturnValue(
 			of([
 				queue('book-update-queue', [
 					job('1', 'waiting'),
@@ -154,13 +157,13 @@ describe('HomeComponent', () => {
 	});
 
 	it('says that a part failed, shows the rest and tries again', () => {
-		dashboard.getOverview.and.returnValue(
+		dashboard.getOverview.mockReturnValue(
 			throwError(() => new Error('offline')),
 		);
 		render();
 		expect(texts('.book-title')).toEqual(['Livro b1']);
 
-		dashboard.getOverview.and.returnValue(of(overview));
+		dashboard.getOverview.mockReturnValue(of(overview));
 		root().querySelector<HTMLElement>('app-load-error button')?.click();
 		fixture.detectChanges();
 

@@ -4,12 +4,13 @@ import { SensitiveContentService } from '@features/books/services/sensitive-cont
 import { TagsService } from '@features/books/services/tags.service';
 import { BookBasic, BookDetail, TypeBook } from '@models/book.models';
 import { of } from 'rxjs';
+import type { Mock } from 'vitest';
 import { BookEditModalComponent } from './book-edit-modal.component';
 
 describe('BookEditModalComponent', () => {
 	let component: BookEditModalComponent;
 	let fixture: ComponentFixture<BookEditModalComponent>;
-	let close: jasmine.Spy;
+	let close: Mock;
 	const book = {
 		id: 'b1',
 		title: 'Lâmina Rubra',
@@ -45,7 +46,7 @@ describe('BookEditModalComponent', () => {
 			],
 		}).compileComponents();
 
-		close = jasmine.createSpy('close').and.resolveTo();
+		close = vi.fn().mockName('close').mockResolvedValue(undefined);
 		fixture = TestBed.createComponent(BookEditModalComponent);
 		component = fixture.componentInstance;
 		fixture.componentRef.setInput('book', book);
@@ -61,7 +62,9 @@ describe('BookEditModalComponent', () => {
 
 		await component.onSave();
 
-		expect(close).toHaveBeenCalledOnceWith({
+		expect(close).toHaveBeenCalledTimes(1);
+
+		expect(close).toHaveBeenCalledWith({
 			id: 'b1',
 			data: {
 				description: 'Depois',
@@ -78,7 +81,9 @@ describe('BookEditModalComponent', () => {
 
 		await component.onSave();
 
-		expect(close).toHaveBeenCalledOnceWith({
+		expect(close).toHaveBeenCalledTimes(1);
+
+		expect(close).toHaveBeenCalledWith({
 			id: 'b1',
 			data: { publication: 2022 },
 		});

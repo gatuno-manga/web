@@ -16,9 +16,10 @@ import { withUploadProgress } from './with-upload-progress';
 
 describe('UploadProgressBackend', () => {
 	const backend = () => ({
-		handle: jasmine
-			.createSpy('handle')
-			.and.callFake((_: HttpRequest<unknown>) =>
+		handle: vi
+			.fn()
+			.mockName('handle')
+			.mockImplementation((_: HttpRequest<unknown>) =>
 				of(
 					{ type: 1, loaded: 1, total: 4 },
 					new HttpResponse({ body: 'ok' }),
@@ -57,7 +58,7 @@ describe('UploadProgressBackend', () => {
 				body = value;
 			});
 
-		const [sent] = xhrBackend.handle.calls.mostRecent().args;
+		const [sent] = vi.mocked(xhrBackend.handle).mock.lastCall!;
 		expect(sent.urlWithParams).toContain('ngsw-bypass');
 		expect(progress).toEqual([0.25]);
 		expect(body).toBe('ok');
@@ -68,7 +69,7 @@ describe('UploadProgressBackend', () => {
 		http.patch('/image', 'x').subscribe();
 
 		expect(xhrBackend.handle).not.toHaveBeenCalled();
-		const [sent] = fetchBackend.handle.calls.mostRecent().args;
+		const [sent] = vi.mocked(fetchBackend.handle).mock.lastCall!;
 		expect(sent.urlWithParams).toBe('/image');
 	});
 });

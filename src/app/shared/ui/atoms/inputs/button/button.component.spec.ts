@@ -21,7 +21,7 @@ describe('ButtonComponent', () => {
 	});
 
 	it('keeps taking clicks when only soft disabled', () => {
-		const click = jasmine.createSpy('click');
+		const click = vi.fn().mockName('click');
 		fixture.nativeElement.addEventListener('click', click);
 		fixture.componentRef.setInput('softDisabled', true);
 		fixture.detectChanges();

@@ -13,14 +13,14 @@ class FailingComponent {
 
 describe('GlobalErrorHandler', () => {
 	it('should be the error handler of the app', () => {
-		expect(appConfig.providers).toContain({
+		expect(appConfig.providers).toContainEqual({
 			provide: ErrorHandler,
 			useClass: GlobalErrorHandler,
 		});
 	});
 
 	it('should log an exception of a component with the page where it happened', () => {
-		const log = spyOn(console, 'error');
+		const log = vi.spyOn(console, 'error').mockReturnValue(undefined);
 		TestBed.configureTestingModule({
 			providers: [
 				{ provide: ErrorHandler, useClass: GlobalErrorHandler },
@@ -31,14 +31,16 @@ describe('GlobalErrorHandler', () => {
 
 		fixture.nativeElement.querySelector('button').click();
 
-		expect(log).toHaveBeenCalledOnceWith(
+		expect(log).toHaveBeenCalledTimes(1);
+
+		expect(log).toHaveBeenCalledWith(
 			`Erro não tratado em ${location.pathname}:`,
 			fixture.componentInstance.error,
 		);
 	});
 
 	it('should receive the errors that happen outside of Angular', async () => {
-		const log = spyOn(console, 'error');
+		const log = vi.spyOn(console, 'error').mockReturnValue(undefined);
 		TestBed.configureTestingModule({
 			providers: appConfig.providers,
 			rethrowApplicationErrors: false,
@@ -46,13 +48,14 @@ describe('GlobalErrorHandler', () => {
 		TestBed.inject(ErrorHandler);
 		const error = new Error('outside');
 
-		await jasmine.spyOnGlobalErrorsAsync(async () => {
-			window.dispatchEvent(new ErrorEvent('error', { error }));
-		});
+		window.dispatchEvent(new ErrorEvent('error', { error }));
 
-		expect(log).toHaveBeenCalledOnceWith(
-			`Erro não tratado em ${location.pathname}:`,
-			error,
+		// Vitest logs these errors too.
+		const own = log.mock.calls.filter(
+			([first]) => typeof first === 'string',
 		);
+		expect(own).toEqual([
+			[`Erro não tratado em ${location.pathname}:`, error],
+		]);
 	});
 });

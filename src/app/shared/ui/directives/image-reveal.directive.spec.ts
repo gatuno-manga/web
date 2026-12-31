@@ -33,17 +33,17 @@ describe('ImageRevealDirective', () => {
 	it('does not hide an image that arrives at once', async () => {
 		await render(PIXEL);
 
-		expect(image()).not.toHaveClass('image-reveal--pending');
+		expect(image().classList.contains('image-reveal--pending')).toBe(false);
 	});
 
 	it('hides an image that takes long, until it arrives', async () => {
 		await render(NEVER);
-		expect(image()).toHaveClass('image-reveal--pending');
+		expect(image().classList.contains('image-reveal--pending')).toBe(true);
 
 		image().dispatchEvent(new Event('load'));
 		fixture.detectChanges();
 
-		expect(image()).not.toHaveClass('image-reveal--pending');
+		expect(image().classList.contains('image-reveal--pending')).toBe(false);
 	});
 
 	it('keeps the placeholder when the image fails', async () => {
@@ -52,6 +52,6 @@ describe('ImageRevealDirective', () => {
 		image().dispatchEvent(new Event('error'));
 		fixture.detectChanges();
 
-		expect(fixture.componentInstance.reveal().pending()).toBeTrue();
+		expect(fixture.componentInstance.reveal().pending()).toBe(true);
 	});
 });

@@ -12,6 +12,7 @@ import { NotificationService } from '@core/services/notification/notification.se
 import { NetworkStatusService } from '@core/services/realtime/network-status.service';
 import { WINDOW } from '@core/tokens/window.token';
 import { filter, firstValueFrom, Subject } from 'rxjs';
+import type { Mock } from 'vitest';
 import { FullscreenService } from './fullscreen.service';
 import { OngoingWorkService } from './ongoing-work.service';
 import { UpdateService } from './update.service';
@@ -31,11 +32,11 @@ describe('UpdateService', () => {
 	const isFullscreen = signal(false);
 	let versionUpdates: Subject<VersionEvent>;
 	let unrecoverable: Subject<UnrecoverableStateEvent>;
-	let checkForUpdate: jasmine.Spy;
-	let assign: jasmine.Spy;
-	let replace: jasmine.Spy;
+	let checkForUpdate: Mock;
+	let assign: Mock;
+	let replace: Mock;
 	let router: Router;
-	let visibility: jasmine.Spy;
+	let visibility: Mock;
 
 	const setup = (isEnabled = true) => {
 		TestBed.configureTestingModule({
@@ -72,14 +73,15 @@ describe('UpdateService', () => {
 		isFullscreen.set(false);
 		versionUpdates = new Subject();
 		unrecoverable = new Subject();
-		checkForUpdate = jasmine
-			.createSpy('checkForUpdate')
-			.and.resolveTo(false);
-		assign = jasmine.createSpy('location.assign');
-		replace = jasmine.createSpy('location.replace');
-		visibility = spyOnProperty(document, 'visibilityState').and.returnValue(
-			'visible',
-		);
+		checkForUpdate = vi
+			.fn()
+			.mockName('checkForUpdate')
+			.mockResolvedValue(false);
+		assign = vi.fn().mockName('location.assign');
+		replace = vi.fn().mockName('location.replace');
+		visibility = vi
+			.spyOn(document, 'visibilityState', 'get')
+			.mockReturnValue('visible');
 	});
 
 	describe('changing pages', () => {
@@ -94,8 +96,10 @@ describe('UpdateService', () => {
 
 			const opened = await router.navigateByUrl('/books?page=2');
 
-			expect(assign).toHaveBeenCalledOnceWith('/books?page=2');
-			expect(opened).toBeFalse();
+			expect(assign).toHaveBeenCalledTimes(1);
+
+			expect(assign).toHaveBeenCalledWith('/books?page=2');
+			expect(opened).toBe(false);
 			expect(router.url).toBe('/home');
 		});
 
@@ -117,14 +121,18 @@ describe('UpdateService', () => {
 			});
 			await router.navigateByUrl('/books');
 
-			expect(assign).toHaveBeenCalledOnceWith('/books');
+			expect(assign).toHaveBeenCalledTimes(1);
+
+			expect(assign).toHaveBeenCalledWith('/books');
 		});
 
 		it('should not add to the history when the page asked to be replaced', async () => {
 			versionUpdates.next(VERSION_READY);
 			await router.navigateByUrl('/books', { replaceUrl: true });
 
-			expect(replace).toHaveBeenCalledOnceWith('/books');
+			expect(replace).toHaveBeenCalledTimes(1);
+
+			expect(replace).toHaveBeenCalledWith('/books');
 			expect(assign).not.toHaveBeenCalled();
 		});
 
@@ -162,7 +170,8 @@ describe('UpdateService', () => {
 			download.next();
 			await tracked;
 			await router.navigateByUrl('/home');
-			expect(assign).toHaveBeenCalledOnceWith('/home');
+			expect(assign).toHaveBeenCalledTimes(1);
+			expect(assign).toHaveBeenCalledWith('/home');
 		});
 
 		it('should not take the reader out of fullscreen', async () => {
@@ -180,7 +189,8 @@ describe('UpdateService', () => {
 			expect(assign).not.toHaveBeenCalled();
 
 			await router.navigateByUrl('/books');
-			expect(assign).toHaveBeenCalledOnceWith('/books');
+			expect(assign).toHaveBeenCalledTimes(1);
+			expect(assign).toHaveBeenCalledWith('/books');
 		});
 
 		it('should not reload while someone is typing', async () => {
@@ -193,7 +203,8 @@ describe('UpdateService', () => {
 			expect(assign).not.toHaveBeenCalled();
 
 			await router.navigateByUrl('/home');
-			expect(assign).toHaveBeenCalledOnceWith('/home');
+			expect(assign).toHaveBeenCalledTimes(1);
+			expect(assign).toHaveBeenCalledWith('/home');
 		});
 
 		it('should not erase the notice that explains why the page changed', async () => {
@@ -207,7 +218,8 @@ describe('UpdateService', () => {
 
 			notice.dismiss();
 			await router.navigateByUrl('/home');
-			expect(assign).toHaveBeenCalledOnceWith('/home');
+			expect(assign).toHaveBeenCalledTimes(1);
+			expect(assign).toHaveBeenCalledWith('/home');
 		});
 
 		it('should keep navigating inside the app while offline', async () => {
@@ -229,14 +241,14 @@ describe('UpdateService', () => {
 
 	describe('looking for a new version', () => {
 		beforeEach(() => {
-			jasmine.clock().install().mockDate();
+			vi.useFakeTimers();
 		});
 		afterEach(() => {
-			jasmine.clock().uninstall();
+			vi.useRealTimers();
 		});
 
 		const changeVisibility = (state: DocumentVisibilityState) => {
-			visibility.and.returnValue(state);
+			visibility.mockReturnValue(state);
 			document.dispatchEvent(new Event('visibilitychange'));
 		};
 
@@ -255,28 +267,28 @@ describe('UpdateService', () => {
 			changeVisibility('visible');
 			expect(checkForUpdate).toHaveBeenCalledTimes(1);
 
-			jasmine.clock().tick(MINUTE + 1);
+			vi.advanceTimersByTime(MINUTE + 1);
 			changeVisibility('visible');
 			expect(checkForUpdate).toHaveBeenCalledTimes(2);
 		});
 
 		it('should check every hour, but only in the tab being used', () => {
 			setup();
-			jasmine.clock().tick(60 * MINUTE);
+			vi.advanceTimersByTime(60 * MINUTE);
 			expect(checkForUpdate).toHaveBeenCalledTimes(1);
 
-			visibility.and.returnValue('hidden');
-			jasmine.clock().tick(60 * MINUTE);
+			visibility.mockReturnValue('hidden');
+			vi.advanceTimersByTime(60 * MINUTE);
 			expect(checkForUpdate).toHaveBeenCalledTimes(1);
 		});
 
 		it('should keep checking after a failed check', async () => {
-			spyOn(console, 'warn');
-			checkForUpdate.and.rejectWith(new Error('sem rede'));
+			vi.spyOn(console, 'warn').mockReturnValue(undefined);
+			checkForUpdate.mockRejectedValue(new Error('sem rede'));
 			setup();
 			changeVisibility('visible');
 			await Promise.resolve();
-			jasmine.clock().tick(60 * MINUTE);
+			vi.advanceTimersByTime(60 * MINUTE);
 
 			expect(checkForUpdate).toHaveBeenCalledTimes(2);
 		});

@@ -101,7 +101,7 @@ describe('UserService', () => {
 		httpMock.expectOne('/users/me').flush({ data: mockProfile });
 
 		expect(allowed).toEqual([true, true]);
-		expect(navigate()).toBeTrue();
+		expect(navigate()).toBe(true);
 	});
 
 	it('does not repeat a request that ended before the startup effect', () => {
@@ -142,7 +142,7 @@ describe('UserService', () => {
 
 			signIn('2');
 			expect(service.profileSignal()).toBeNull();
-			expect(service.hasPermission('profile:manage')).toBeFalse();
+			expect(service.hasPermission('profile:manage')).toBe(false);
 
 			TestBed.tick();
 			httpMock.expectOne('/users/me').flush({ data: other });
@@ -282,16 +282,16 @@ describe('UserService', () => {
 				permissions: [],
 			});
 
-			expect(service.hasPermission(Role.ADMIN)).toBeTrue();
-			expect(service.hasPermission('internal:books:edit')).toBeTrue();
+			expect(service.hasPermission(Role.ADMIN)).toBe(true);
+			expect(service.hasPermission('internal:books:edit')).toBe(true);
 		});
 
 		it('grants other roles only their own permissions', () => {
 			load(mockProfile);
 
-			expect(service.hasPermission('profile:manage')).toBeTrue();
-			expect(service.hasPermission(Role.ADMIN)).toBeFalse();
-			expect(service.hasPermission('internal:books:edit')).toBeFalse();
+			expect(service.hasPermission('profile:manage')).toBe(true);
+			expect(service.hasPermission(Role.ADMIN)).toBe(false);
+			expect(service.hasPermission('internal:books:edit')).toBe(false);
 		});
 
 		it('keeps the permissions and images after an update that omits them', () => {
@@ -305,7 +305,7 @@ describe('UserService', () => {
 
 			expect(service.profileSignal()?.name).toBe('New');
 			expect(service.profileSignal()?.profileImageUrl).toBe('avatar-url');
-			expect(service.hasPermission('profile:manage')).toBeTrue();
+			expect(service.hasPermission('profile:manage')).toBe(true);
 		});
 
 		it('keeps the permissions after an upload that empties them', () => {
@@ -315,11 +315,11 @@ describe('UserService', () => {
 
 			service.uploadAvatar(file).subscribe();
 			httpMock.expectOne('/users/me/avatar').flush({ data });
-			expect(service.hasPermission('profile:manage')).toBeTrue();
+			expect(service.hasPermission('profile:manage')).toBe(true);
 
 			service.uploadBanner(file).subscribe();
 			httpMock.expectOne('/users/me/banner').flush({ data });
-			expect(service.hasPermission('profile:manage')).toBeTrue();
+			expect(service.hasPermission('profile:manage')).toBe(true);
 		});
 	});
 
@@ -363,7 +363,7 @@ describe('UserService', () => {
 
 			const req = httpMock.expectOne('/users/me/avatar');
 			expect(req.request.method).toBe('PATCH');
-			expect(req.request.body instanceof FormData).toBeTrue();
+			expect(req.request.body instanceof FormData).toBe(true);
 			req.flush({ data: updatedProfile });
 		});
 	});
@@ -388,7 +388,7 @@ describe('UserService', () => {
 				.flush({ data: { ...mockProfile, name: 'New' } });
 
 			expect(service.profileSignal()?.name).toBe('New');
-			expect(service.hasPermission('profile:manage')).toBeTrue();
+			expect(service.hasPermission('profile:manage')).toBe(true);
 		});
 
 		it('does not reuse a profile request older than the update', () => {
@@ -464,7 +464,7 @@ describe('UserService', () => {
 			signIn('1');
 			TestBed.tick();
 			httpMock.expectOne('/users/me').flush({ data: mockProfile });
-			expect(service.hasPermission('profile:manage')).toBeTrue();
+			expect(service.hasPermission('profile:manage')).toBe(true);
 		});
 	});
 });

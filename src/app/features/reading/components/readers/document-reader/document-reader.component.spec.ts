@@ -1,11 +1,6 @@
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { Component, input } from '@angular/core';
-import {
-	ComponentFixture,
-	fakeAsync,
-	TestBed,
-	tick,
-} from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DocumentReaderComponent } from './document-reader.component';
 
 @Component({ template: '' })
@@ -57,7 +52,9 @@ describe('DocumentReaderComponent', () => {
 	});
 
 	it('should not emit page change on init before pdf loads, and should emit onPdfLoaded', () => {
-		const spy = spyOn(component.pageChange, 'emit');
+		const spy = vi
+			.spyOn(component.pageChange, 'emit')
+			.mockReturnValue(undefined);
 		fixture.componentRef.setInput('src', 'http://example.com/test.pdf');
 		component.ngOnInit();
 
@@ -78,7 +75,8 @@ describe('DocumentReaderComponent', () => {
 		expect(component.getCurrentPage()).toBe(5);
 	});
 
-	it('should leave no observer behind, even when closed before they start', fakeAsync(() => {
+	it('should leave no observer behind, even when closed before they start', async () => {
+		vi.useFakeTimers();
 		const active = new Set<unknown>();
 		class FakeObserver {
 			observe = () => active.add(this);
@@ -88,10 +86,10 @@ describe('DocumentReaderComponent', () => {
 		window.IntersectionObserver = FakeObserver as never;
 		const open = () => {
 			const reader = TestBed.createComponent(DocumentReaderComponent);
-			spyOn<any>(
-				reader.componentInstance,
+			vi.spyOn(
+				reader.componentInstance as any,
 				'loadPdfComponent',
-			).and.resolveTo();
+			).mockResolvedValue(undefined);
 			reader.detectChanges();
 			reader.componentInstance.pdfPageComponent.set(EmptyPage);
 			reader.componentInstance.onPdfLoaded({ numPages: 2 } as any);
@@ -101,26 +99,29 @@ describe('DocumentReaderComponent', () => {
 
 		const early = open();
 		early.destroy();
-		tick(1000);
+		await vi.advanceTimersByTimeAsync(1000);
 		expect(active.size).toBe(0);
 
 		const late = open();
-		tick(1000);
+		await vi.advanceTimersByTimeAsync(1000);
 		expect(active.size).toBe(1);
 		late.destroy();
 		expect(active.size).toBe(0);
 		window.IntersectionObserver = original;
-	}));
+	});
 
-	it('should not look for the pages to draw after it closes', fakeAsync(() => {
+	it('should not look for the pages to draw after it closes', async () => {
+		vi.useFakeTimers();
 		fixture.detectChanges();
-		const update = spyOn<any>(component, 'updateVisiblePages');
+		const update = vi
+			.spyOn(component as any, 'updateVisiblePages')
+			.mockReturnValue(undefined);
 		component.onScroll();
 		fixture.destroy();
-		update.calls.reset();
-		tick(1000);
+		update.mockClear();
+		await vi.advanceTimersByTimeAsync(1000);
 		expect(update).not.toHaveBeenCalled();
-	}));
+	});
 
 	describe('pages of different sizes', () => {
 		// Two portrait pages, wide ones, and a last one taller than the first.
@@ -136,7 +137,9 @@ describe('DocumentReaderComponent', () => {
 		beforeEach(async () => {
 			fixture.nativeElement.style.width = '600px';
 			fixture.componentRef.setInput('src', '/test.pdf');
-			spyOn<any>(component, 'loadPdfComponent').and.resolveTo();
+			vi.spyOn(component as any, 'loadPdfComponent').mockResolvedValue(
+				undefined,
+			);
 			fixture.detectChanges();
 			component.pdfPageComponent.set(EmptyPage);
 			component.onPdfLoaded({
@@ -155,7 +158,7 @@ describe('DocumentReaderComponent', () => {
 		afterEach(() => window.scrollTo(0, 0));
 
 		it('should reserve the height of each page before it is drawn', () => {
-			expect(component.isPageVisible(19)).toBeFalse();
+			expect(component.isPageVisible(19)).toBe(false);
 			expect(page(1).offsetHeight).toBe(800);
 			expect(page(5).offsetHeight).toBe(200);
 			expect(page(19).offsetHeight).toBe(1600);
@@ -171,15 +174,15 @@ describe('DocumentReaderComponent', () => {
 		it('should draw the pages on the screen, whatever the size of the others', () => {
 			page(17).scrollIntoView();
 			(component as any).updateVisiblePages();
-			expect(component.isPageVisible(17)).toBeTrue();
-			expect(component.isPageVisible(19)).toBeTrue();
-			expect(component.isPageVisible(5)).toBeFalse();
+			expect(component.isPageVisible(17)).toBe(true);
+			expect(component.isPageVisible(19)).toBe(true);
+			expect(component.isPageVisible(5)).toBe(false);
 
 			page(4).scrollIntoView();
 			(component as any).updateVisiblePages();
-			expect(component.isPageVisible(4)).toBeTrue();
-			expect(component.isPageVisible(1)).toBeTrue();
-			expect(component.isPageVisible(19)).toBeFalse();
+			expect(component.isPageVisible(4)).toBe(true);
+			expect(component.isPageVisible(1)).toBe(true);
+			expect(component.isPageVisible(19)).toBe(false);
 		});
 	});
 
@@ -196,7 +199,9 @@ describe('DocumentReaderComponent', () => {
 			document.body.style.paddingBottom = '100vh';
 			fixture.componentRef.setInput('src', '/test.pdf');
 			fixture.componentRef.setInput('initialPage', initialPage);
-			spyOn<any>(component, 'loadPdfComponent').and.resolveTo();
+			vi.spyOn(component as any, 'loadPdfComponent').mockResolvedValue(
+				undefined,
+			);
 			reported = [];
 			component.pageChange.subscribe((e) => reported.push(e.pageIndex));
 			fixture.autoDetectChanges();
@@ -231,8 +236,12 @@ describe('DocumentReaderComponent', () => {
 		// Safari has no scroll anchoring; with it, the move must not count twice.
 		for (const anchoring of ['none', 'auto']) {
 			describe(`with overflow-anchor: ${anchoring}`, () => {
+				// The reader starts after the page is prepared, as it does on the site.
 				beforeEach(() => {
+					fixture.destroy();
 					document.documentElement.style.overflowAnchor = anchoring;
+					fixture = TestBed.createComponent(DocumentReaderComponent);
+					component = fixture.componentInstance;
 				});
 
 				it('should stay on the restored page and report no other', async () => {
@@ -281,7 +290,7 @@ describe('DocumentReaderComponent', () => {
 					const { bottom } = page(5).getBoundingClientRect();
 					expect(Math.abs(bottom - middle)).toBeLessThan(2);
 					expect(component.getCurrentPage()).toBe(6);
-					expect(reported.every((index) => index === 5)).toBeTrue();
+					expect(reported.every((index) => index === 5)).toBe(true);
 				});
 			});
 		}
@@ -298,7 +307,7 @@ describe('DocumentReaderComponent', () => {
 				await wait(400);
 				expect(page(9).offsetHeight).toBeCloseTo(5.2 * zoom, -1);
 				expect(component.getCurrentPage()).toBe(10);
-				expect(reported.every((index) => index === 9)).toBeTrue();
+				expect(reported.every((index) => index === 9)).toBe(true);
 			});
 		}
 
@@ -311,12 +320,12 @@ describe('DocumentReaderComponent', () => {
 			await wait(400);
 			expect(page(9).offsetHeight).toBe(240);
 			expect(component.getCurrentPage()).toBe(10);
-			expect(reported.every((index) => index === 9)).toBeTrue();
+			expect(reported.every((index) => index === 9)).toBe(true);
 		});
 
 		it('should show the first page without waiting for the sizes', async () => {
 			await open(1);
-			expect(component.isPageVisible(1)).toBeTrue();
+			expect(component.isPageVisible(1)).toBe(true);
 			expect(page(0).offsetHeight).toBe(520);
 			sendSizes();
 			await wait(200);

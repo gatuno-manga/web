@@ -21,12 +21,12 @@ describe('SensitiveContentService react to userIdSignal', () => {
 			hasValidAccessTokenSignal: signal(false).asReadonly(),
 		};
 
-		const cookieSpy = jasmine.createSpyObj('CookieService', [
-			'get',
-			'set',
-			'delete',
-		]);
-		cookieSpy.get.and.returnValue(null);
+		const cookieSpy = {
+			get: vi.fn().mockName('CookieService.get'),
+			set: vi.fn().mockName('CookieService.set'),
+			delete: vi.fn().mockName('CookieService.delete'),
+		};
+		cookieSpy.get.mockReturnValue(null);
 
 		TestBed.configureTestingModule({
 			providers: [
@@ -41,7 +41,7 @@ describe('SensitiveContentService react to userIdSignal', () => {
 	});
 
 	it('trocar userIdSignal chama invalidateCache', () => {
-		spyOn(sensitiveContentService, 'invalidateCache').and.callThrough();
+		vi.spyOn(sensitiveContentService, 'invalidateCache');
 
 		userIdSignal.set('user-123');
 		TestBed.flushEffects();
@@ -78,9 +78,9 @@ describe('SensitiveContentService on the server', () => {
 	});
 
 	it('should allow nothing when the cookie was tampered with', () => {
-		const log = spyOn(console, 'error');
+		const log = vi.spyOn(console, 'error').mockReturnValue(undefined);
 		for (const cookie of ['5', 'null', '{"a":1}', '[1]', 'not json']) {
-			expect(allowedBy(cookie)).withContext(cookie).toEqual([]);
+			expect(allowedBy(cookie), cookie).toEqual([]);
 		}
 		// Anyone could fill the log of the server.
 		expect(log).not.toHaveBeenCalled();

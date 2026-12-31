@@ -15,16 +15,16 @@ describe('FilterComponent', () => {
 		{ id: 't3', name: 'Mistério' },
 	];
 	const tagsService = {
-		getTags: jasmine.createSpy('getTags'),
+		getTags: vi.fn().mockName('getTags'),
 		excludedTagsSignal: signal<string[]>([]),
-		setExcludedTags: jasmine.createSpy('setExcludedTags'),
+		setExcludedTags: vi.fn().mockName('setExcludedTags'),
 	};
 	const contentService = {
-		getContentAllow: jasmine.createSpy('getContentAllow'),
-		setContentAllow: jasmine.createSpy('setContentAllow'),
-		getSensitiveContent: jasmine.createSpy('getSensitiveContent'),
+		getContentAllow: vi.fn().mockName('getContentAllow'),
+		setContentAllow: vi.fn().mockName('setContentAllow'),
+		getSensitiveContent: vi.fn().mockName('getSensitiveContent'),
 	};
-	const downloadService = { getAllBooks: jasmine.createSpy('getAllBooks') };
+	const downloadService = { getAllBooks: vi.fn().mockName('getAllBooks') };
 
 	const chips = () =>
 		Array.from(element.querySelectorAll<HTMLButtonElement>('.chip'));
@@ -40,12 +40,12 @@ describe('FilterComponent', () => {
 	};
 
 	beforeEach(() => {
-		tagsService.getTags.and.returnValue(of(tags));
+		tagsService.getTags.mockReturnValue(of(tags));
 		tagsService.excludedTagsSignal.set(['t2']);
-		tagsService.setExcludedTags.calls.reset();
-		contentService.getContentAllow.and.returnValue(['Gore']);
-		contentService.setContentAllow.calls.reset();
-		contentService.getSensitiveContent.and.returnValue(
+		tagsService.setExcludedTags.mockClear();
+		contentService.getContentAllow.mockReturnValue(['Gore']);
+		contentService.setContentAllow.mockClear();
+		contentService.getSensitiveContent.mockReturnValue(
 			of([
 				{ id: 'c1', name: 'Gore' },
 				{ id: 'c2', name: 'Nudez' },
@@ -100,19 +100,19 @@ describe('FilterComponent', () => {
 		await fixture.whenStable();
 
 		expect(
-			contentService.setContentAllow.calls.mostRecent().args[0],
+			vi.mocked(contentService.setContentAllow).mock.lastCall![0],
 		).toEqual(['Gore', 'Nudez']);
-		expect(tagsService.getTags.calls.mostRecent().args[0]).toEqual({
+		expect(vi.mocked(tagsService.getTags).mock.lastCall![0]).toEqual({
 			sensitiveContent: ['safe', 'Gore', 'Nudez'],
 		});
 	});
 
 	it('uses the categories of the downloaded books when the API fails', async () => {
-		spyOn(console, 'error');
-		contentService.getSensitiveContent.and.returnValue(
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
+		contentService.getSensitiveContent.mockReturnValue(
 			throwError(() => new Error('offline')),
 		);
-		downloadService.getAllBooks.and.resolveTo([
+		downloadService.getAllBooks.mockResolvedValue([
 			{ sensitiveContent: [{ id: 'c1', name: 'Gore' }] },
 		]);
 		await create();

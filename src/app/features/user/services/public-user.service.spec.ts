@@ -4,17 +4,19 @@ import { BookService } from '@features/books/services/book.service';
 import { BookBasic } from '@models/book.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, throwError } from 'rxjs';
+import type { Mock } from 'vitest';
 import { PublicUserBundle, PublicUserService } from './public-user.service';
 
 describe('PublicUserService', () => {
 	let service: PublicUserService;
 	let http: HttpTestingController;
-	let getBooksByIds: jasmine.Spy<BookService['getBooksByIds']>;
+	let getBooksByIds: Mock;
 
 	beforeEach(() => {
-		getBooksByIds = jasmine
-			.createSpy('getBooksByIds')
-			.and.callFake((ids: string[]) =>
+		getBooksByIds = vi
+			.fn()
+			.mockName('getBooksByIds')
+			.mockImplementation((ids: string[]) =>
 				of(
 					ids.map(
 						(id) => ({ id, cover: `/${id}.webp` }) as BookBasic,
@@ -64,7 +66,7 @@ describe('PublicUserService', () => {
 			collection('b', ['2', '6']),
 		]);
 
-		expect(getBooksByIds.calls.allArgs()).toEqual([
+		expect(vi.mocked(getBooksByIds).mock.calls).toEqual([
 			[['1', '2', '3', '4', '6']],
 		]);
 		expect(bundle?.collections).toEqual([
@@ -86,12 +88,14 @@ describe('PublicUserService', () => {
 	it('prefers the cover that the owner chose', () => {
 		const bundle = load([collection('a', ['1', '2'], '/chosen.webp')]);
 
-		expect(getBooksByIds).toHaveBeenCalledOnceWith([]);
+		expect(getBooksByIds).toHaveBeenCalledTimes(1);
+
+		expect(getBooksByIds).toHaveBeenCalledWith([]);
 		expect(bundle?.collections[0].covers).toEqual(['/chosen.webp']);
 	});
 
 	it('counts the books that the visitor may not see, without their covers', () => {
-		getBooksByIds.and.returnValue(
+		getBooksByIds.mockReturnValue(
 			of([{ id: '2', cover: '/2.webp' } as BookBasic]),
 		);
 
@@ -102,7 +106,7 @@ describe('PublicUserService', () => {
 	});
 
 	it('still shows the profile when the covers cannot be loaded', () => {
-		getBooksByIds.and.returnValue(throwError(() => new Error('offline')));
+		getBooksByIds.mockReturnValue(throwError(() => new Error('offline')));
 
 		const bundle = load([collection('a', ['1'])]);
 

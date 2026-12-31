@@ -55,12 +55,12 @@ describe('TextReaderComponent', () => {
 		fixture.detectChanges();
 
 		expect(component.textStyle()).toEqual(
-			jasmine.objectContaining({
-				'font-size': jasmine.any(String),
-				'font-family': jasmine.any(String),
-				'line-height': jasmine.any(String),
-				'letter-spacing': jasmine.any(String),
-				'text-align': jasmine.any(String),
+			expect.objectContaining({
+				'font-size': expect.any(String),
+				'font-family': expect.any(String),
+				'line-height': expect.any(String),
+				'letter-spacing': expect.any(String),
+				'text-align': expect.any(String),
 			}),
 		);
 	});
@@ -83,7 +83,7 @@ describe('TextReaderComponent', () => {
 		);
 
 		expect(style).toEqual(
-			jasmine.objectContaining({
+			expect.objectContaining({
 				'font-size': '22px',
 				'font-family': 'Georgia, serif',
 				'line-height': '2',
@@ -103,7 +103,7 @@ describe('TextReaderComponent', () => {
 			.fontFamily;
 
 	it('does not swap the font of a chapter already being read', async () => {
-		spyOn(document.fonts, 'load').and.returnValue(new Promise(() => {}));
+		vi.spyOn(document.fonts, 'load').mockReturnValue(new Promise(() => {}));
 		settingsService.updateSettings({ fontFamily: "'Literata', serif" });
 
 		fixture.detectChanges();
@@ -117,7 +117,7 @@ describe('TextReaderComponent', () => {
 	});
 
 	it('uses the chosen font when it arrives in time', async () => {
-		spyOn(document.fonts, 'load').and.resolveTo([]);
+		vi.spyOn(document.fonts, 'load').mockResolvedValue([]);
 		settingsService.updateSettings({ fontFamily: "'Literata', serif" });
 
 		fixture.detectChanges();
@@ -162,7 +162,7 @@ describe('TextReaderComponent', () => {
 			lineHeight: 1,
 		});
 		// Between two paragraphs there is no line to snap to.
-		spyOn(document, 'caretPositionFromPoint').and.returnValue(null);
+		vi.spyOn(document, 'caretPositionFromPoint').mockReturnValue(null);
 		fixture.componentRef.setInput('format', 'plain');
 		fixture.componentRef.setInput('content', 'linha de texto\n'.repeat(80));
 		fixture.detectChanges();

@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { CollectionService } from '@features/books/services/collection.service';
 import { Collection, LibraryCollection } from '@models/collection.models';
 import { of, Subject, throwError } from 'rxjs';
+import type { Mock, MockedObject } from 'vitest';
 import { AddToCollectionModalComponent } from './add-to-collection-modal.component';
 
 const collection = (
@@ -19,8 +20,8 @@ const collection = (
 describe('AddToCollectionModalComponent', () => {
 	let component: AddToCollectionModalComponent;
 	let fixture: ComponentFixture<AddToCollectionModalComponent>;
-	let service: jasmine.SpyObj<CollectionService>;
-	let close: jasmine.Spy;
+	let service: MockedObject<CollectionService>;
+	let close: Mock;
 
 	const element = () => fixture.nativeElement as HTMLElement;
 	const rows = () =>
@@ -38,12 +39,16 @@ describe('AddToCollectionModalComponent', () => {
 	};
 
 	beforeEach(async () => {
-		service = jasmine.createSpyObj('CollectionService', [
-			'getLibrary',
-			'createCollection',
-			'addBookToCollection',
-		]);
-		service.getLibrary.and.returnValue(
+		service = {
+			getLibrary: vi.fn().mockName('CollectionService.getLibrary'),
+			createCollection: vi
+				.fn()
+				.mockName('CollectionService.createCollection'),
+			addBookToCollection: vi
+				.fn()
+				.mockName('CollectionService.addBookToCollection'),
+		} as unknown as MockedObject<CollectionService>;
+		service.getLibrary.mockReturnValue(
 			of([
 				collection('favorites', { isFavorites: true }),
 				collection('Para ler', { bookIds: ['x'] }),
@@ -55,7 +60,7 @@ describe('AddToCollectionModalComponent', () => {
 			providers: [{ provide: CollectionService, useValue: service }],
 		}).compileComponents();
 
-		close = jasmine.createSpy('close');
+		close = vi.fn().mockName('close');
 		fixture = TestBed.createComponent(AddToCollectionModalComponent);
 		component = fixture.componentInstance;
 		fixture.componentRef.setInput('bookId', 'book');
@@ -76,21 +81,21 @@ describe('AddToCollectionModalComponent', () => {
 
 	it('does not send again a book that is there or on its way', () => {
 		const answer = new Subject<void>();
-		service.addBookToCollection.and.returnValue(answer);
+		service.addBookToCollection.mockReturnValue(answer);
 
 		click(rows()[1]);
 		expect(service.addBookToCollection).not.toHaveBeenCalled();
 
 		click(rows()[0]);
 		click(rows()[0]);
-		expect(service.addBookToCollection).toHaveBeenCalledOnceWith(
-			'Para ler',
-			{ bookId: 'book' },
-		);
+		expect(service.addBookToCollection).toHaveBeenCalledTimes(1);
+		expect(service.addBookToCollection).toHaveBeenCalledWith('Para ler', {
+			bookId: 'book',
+		});
 	});
 
 	it('stays open after adding, so the book can go to more than one collection', () => {
-		service.addBookToCollection.and.returnValue(of(undefined));
+		service.addBookToCollection.mockReturnValue(of(undefined));
 
 		click(rows()[0]);
 
@@ -99,7 +104,7 @@ describe('AddToCollectionModalComponent', () => {
 	});
 
 	it('says when the book was not added, and lets the user try again', () => {
-		service.addBookToCollection.and.returnValue(
+		service.addBookToCollection.mockReturnValue(
 			throwError(() => new Error('offline')),
 		);
 
@@ -108,14 +113,14 @@ describe('AddToCollectionModalComponent', () => {
 		expect(element().querySelector('[role=alert]')?.textContent).toContain(
 			'Para ler',
 		);
-		expect(rows()[0].hasAttribute('aria-disabled')).toBeFalse();
+		expect(rows()[0].hasAttribute('aria-disabled')).toBe(false);
 	});
 
 	it('puts the book in the collection it creates', () => {
-		service.createCollection.and.returnValue(
+		service.createCollection.mockReturnValue(
 			of({ id: 'new', title: 'Vinganças' } as Collection),
 		);
-		service.addBookToCollection.and.returnValue(of(undefined));
+		service.addBookToCollection.mockReturnValue(of(undefined));
 
 		component.startCreating();
 		fixture.detectChanges();
@@ -123,7 +128,9 @@ describe('AddToCollectionModalComponent', () => {
 		component.createCollection();
 		fixture.detectChanges();
 
-		expect(service.addBookToCollection).toHaveBeenCalledOnceWith('new', {
+		expect(service.addBookToCollection).toHaveBeenCalledTimes(1);
+
+		expect(service.addBookToCollection).toHaveBeenCalledWith('new', {
 			bookId: 'book',
 		});
 		expect(text(rows()[0])).toBe('Vinganças 1 livro Já está aqui');
@@ -142,7 +149,7 @@ describe('AddToCollectionModalComponent', () => {
 		fixture.detectChanges();
 
 		pressEscape();
-		expect(component.isCreating()).toBeFalse();
+		expect(component.isCreating()).toBe(false);
 		expect(close).not.toHaveBeenCalled();
 
 		pressEscape();

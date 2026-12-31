@@ -2,7 +2,7 @@ import {
 	HttpClientTestingModule,
 	HttpTestingController,
 } from '@angular/common/http/testing';
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { BackgroundSyncRegistrationService } from '@core/services/realtime/background-sync-registration.service';
 import { MqttService } from '@core/services/realtime/mqtt.service';
@@ -10,6 +10,7 @@ import { NetworkStatusService } from '@core/services/realtime/network-status.ser
 import { ENVIRONMENT } from '@core/tokens/environment.token';
 import { WINDOW } from '@core/tokens/window.token';
 import { BehaviorSubject, EMPTY, Subject } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import {
 	ReadingProgress,
 	ReadingProgressService,
@@ -19,11 +20,11 @@ import { ReadingProgressSyncService } from './reading-progress-sync.service';
 describe('ReadingProgressSyncService', () => {
 	let service: ReadingProgressSyncService;
 	let httpMock: HttpTestingController;
-	let _userTokenServiceSpy: jasmine.SpyObj<UserTokenService>;
-	let localProgressServiceSpy: jasmine.SpyObj<ReadingProgressService>;
-	let _networkStatusServiceSpy: jasmine.SpyObj<NetworkStatusService>;
-	let backgroundSyncServiceSpy: jasmine.SpyObj<BackgroundSyncRegistrationService>;
-	let mqttServiceSpy: jasmine.SpyObj<MqttService>;
+	let _userTokenServiceSpy: MockedObject<UserTokenService>;
+	let localProgressServiceSpy: MockedObject<ReadingProgressService>;
+	let _networkStatusServiceSpy: MockedObject<NetworkStatusService>;
+	let backgroundSyncServiceSpy: MockedObject<BackgroundSyncRegistrationService>;
+	let mqttServiceSpy: MockedObject<MqttService>;
 
 	const mockEnv = {
 		apiURL: 'http://localhost:3000',
@@ -37,77 +38,90 @@ describe('ReadingProgressSyncService', () => {
 	};
 
 	beforeEach(() => {
-		const userTokenSpy = jasmine.createSpyObj('UserTokenService', [], {
+		const userTokenSpy = {
 			accessToken: 'mock-token',
 			csrfToken: 'mock-csrf',
 			hasValidAccessToken: true,
 			hasValidRefreshToken: false,
 			userIdSignal: () => 'u1',
-		});
-		const localProgressSpy = jasmine.createSpyObj(
-			'ReadingProgressService',
-			[
-				'saveProgress',
-				'getProgress',
-				'storeServerProgress',
-				'markRefused',
-				'isGuestUser',
-				'getKnownStamp',
-				'prepareSend',
-				'setOpening',
-				'canSendOnLeaving',
-				'dropProgress',
-				'enqueueSync',
-				'getUnsentProgress',
-				'getCurrentUserId',
-				'enqueuePendingReadMark',
-				'getPendingReadMarks',
-				'removePendingReadMarks',
-			],
-		);
-		localProgressSpy.canSendOnLeaving.and.returnValue(true);
-		localProgressSpy.prepareSend.and.resolveTo({
+		};
+		const localProgressSpy = {
+			saveProgress: vi
+				.fn()
+				.mockName('ReadingProgressService.saveProgress'),
+			getProgress: vi.fn().mockName('ReadingProgressService.getProgress'),
+			storeServerProgress: vi
+				.fn()
+				.mockName('ReadingProgressService.storeServerProgress'),
+			markRefused: vi.fn().mockName('ReadingProgressService.markRefused'),
+			isGuestUser: vi.fn().mockName('ReadingProgressService.isGuestUser'),
+			getKnownStamp: vi
+				.fn()
+				.mockName('ReadingProgressService.getKnownStamp'),
+			prepareSend: vi.fn().mockName('ReadingProgressService.prepareSend'),
+			setOpening: vi.fn().mockName('ReadingProgressService.setOpening'),
+			canSendOnLeaving: vi
+				.fn()
+				.mockName('ReadingProgressService.canSendOnLeaving'),
+			dropProgress: vi
+				.fn()
+				.mockName('ReadingProgressService.dropProgress'),
+			enqueueSync: vi.fn().mockName('ReadingProgressService.enqueueSync'),
+			getUnsentProgress: vi
+				.fn()
+				.mockName('ReadingProgressService.getUnsentProgress'),
+			getCurrentUserId: vi
+				.fn()
+				.mockName('ReadingProgressService.getCurrentUserId'),
+			enqueuePendingReadMark: vi
+				.fn()
+				.mockName('ReadingProgressService.enqueuePendingReadMark'),
+			getPendingReadMarks: vi
+				.fn()
+				.mockName('ReadingProgressService.getPendingReadMarks'),
+			removePendingReadMarks: vi
+				.fn()
+				.mockName('ReadingProgressService.removePendingReadMarks'),
+		};
+		localProgressSpy.canSendOnLeaving.mockReturnValue(true);
+		localProgressSpy.prepareSend.mockResolvedValue({
 			unansweredPages: [],
 			isPositionKnown: true,
 		});
-		localProgressSpy.getUnsentProgress.and.resolveTo([]);
-		localProgressSpy.enqueuePendingReadMark.and.returnValue(
-			Promise.resolve(),
-		);
-		localProgressSpy.getPendingReadMarks.and.returnValue(
-			Promise.resolve([]),
-		);
-		localProgressSpy.removePendingReadMarks.and.returnValue(
-			Promise.resolve(),
-		);
-		const networkStatusSpy = jasmine.createSpyObj(
-			'NetworkStatusService',
-			['isOffline'],
-			{
-				wentOffline$: new Subject<void>(),
-				wentOnline$: new Subject<void>(),
-			},
-		);
-		networkStatusSpy.isOffline.and.returnValue(false);
-		const backgroundSyncSpy = jasmine.createSpyObj(
-			'BackgroundSyncRegistrationService',
-			['register', 'onSync'],
-		);
-		backgroundSyncSpy.register.and.returnValue(Promise.resolve());
+		localProgressSpy.getUnsentProgress.mockResolvedValue([]);
+		localProgressSpy.enqueuePendingReadMark.mockResolvedValue(undefined);
+		localProgressSpy.getPendingReadMarks.mockResolvedValue([]);
+		localProgressSpy.removePendingReadMarks.mockResolvedValue(undefined);
+		const networkStatusSpy = {
+			isOffline: vi.fn().mockName('NetworkStatusService.isOffline'),
+			wentOffline$: new Subject<void>(),
+			wentOnline$: new Subject<void>(),
+		};
+		networkStatusSpy.isOffline.mockReturnValue(false);
+		const backgroundSyncSpy = {
+			register: vi
+				.fn()
+				.mockName('BackgroundSyncRegistrationService.register'),
+			onSync: vi
+				.fn()
+				.mockName('BackgroundSyncRegistrationService.onSync'),
+		};
+		backgroundSyncSpy.register.mockResolvedValue(undefined);
 
 		const connectedSubject = new BehaviorSubject<boolean>(false);
-		const mqttSpy = jasmine.createSpyObj(
-			'MqttService',
-			['connect', 'disconnect', 'isConnected'],
-			{
-				progressSynced$: EMPTY,
-				progressDeleted$: EMPTY,
-				bookProgressDeleted$: EMPTY,
-				connected$: connectedSubject.asObservable(),
-			},
+		const mqttSpy = {
+			connect: vi.fn().mockName('MqttService.connect'),
+			disconnect: vi.fn().mockName('MqttService.disconnect'),
+			isConnected: vi.fn().mockName('MqttService.isConnected'),
+			progressSynced$: EMPTY,
+			progressDeleted$: EMPTY,
+			bookProgressDeleted$: EMPTY,
+			connected$: connectedSubject.asObservable(),
+		};
+		mqttSpy.connect.mockImplementation(() => connectedSubject.next(true));
+		mqttSpy.disconnect.mockImplementation(() =>
+			connectedSubject.next(false),
 		);
-		mqttSpy.connect.and.callFake(() => connectedSubject.next(true));
-		mqttSpy.disconnect.and.callFake(() => connectedSubject.next(false));
 
 		TestBed.configureTestingModule({
 			imports: [HttpClientTestingModule],
@@ -130,20 +144,20 @@ describe('ReadingProgressSyncService', () => {
 		httpMock = TestBed.inject(HttpTestingController);
 		_userTokenServiceSpy = TestBed.inject(
 			UserTokenService,
-		) as jasmine.SpyObj<UserTokenService>;
+		) as MockedObject<UserTokenService>;
 		localProgressServiceSpy = TestBed.inject(
 			ReadingProgressService,
-		) as jasmine.SpyObj<ReadingProgressService>;
-		localProgressServiceSpy.getCurrentUserId.and.returnValue('u1');
+		) as MockedObject<ReadingProgressService>;
+		localProgressServiceSpy.getCurrentUserId.mockReturnValue('u1');
 		_networkStatusServiceSpy = TestBed.inject(
 			NetworkStatusService,
-		) as jasmine.SpyObj<NetworkStatusService>;
+		) as MockedObject<NetworkStatusService>;
 		backgroundSyncServiceSpy = TestBed.inject(
 			BackgroundSyncRegistrationService,
-		) as jasmine.SpyObj<BackgroundSyncRegistrationService>;
+		) as MockedObject<BackgroundSyncRegistrationService>;
 		mqttServiceSpy = TestBed.inject(
 			MqttService,
-		) as jasmine.SpyObj<MqttService>;
+		) as MockedObject<MqttService>;
 	});
 
 	it('should be created', () => {
@@ -162,7 +176,7 @@ describe('ReadingProgressSyncService', () => {
 
 	it('should send in the same task when the page is leaving, with a request that outlives it', () => {
 		const lastVersion = new Date('2026-01-01');
-		localProgressServiceSpy.getKnownStamp.and.returnValue(lastVersion);
+		localProgressServiceSpy.getKnownStamp.mockReturnValue(lastVersion);
 		const progressData = {
 			chapterId: 'c1',
 			bookId: 'b1',
@@ -174,12 +188,13 @@ describe('ReadingProgressSyncService', () => {
 
 		const req = httpMock.expectOne('users/me/reading-progress');
 		expect(req.request.method).toBe('POST');
-		expect(req.request.keepalive).toBeTrue();
+		expect(req.request.keepalive).toBe(true);
 		expect(req.request.body.baseUpdatedAt).toBe(lastVersion);
 		req.flush({ data: progressData });
 	});
 
-	it('should register background sync when HTTP fails', fakeAsync(() => {
+	it('should register background sync when HTTP fails', async () => {
+		vi.useFakeTimers();
 		const progressData = {
 			chapterId: 'c2',
 			bookId: 'b1',
@@ -191,7 +206,7 @@ describe('ReadingProgressSyncService', () => {
 
 		const req = httpMock.expectOne('users/me/reading-progress');
 		req.error(new ProgressEvent('Network error'));
-		tick();
+		await vi.advanceTimersByTimeAsync(0);
 
 		expect(localProgressServiceSpy.enqueueSync).toHaveBeenCalledWith({
 			...progressData,
@@ -203,32 +218,33 @@ describe('ReadingProgressSyncService', () => {
 		expect(backgroundSyncServiceSpy.register).toHaveBeenCalledWith(
 			'sync-reading-progress',
 		);
-	}));
+	});
 
-	it('should not queue the token of another account with a page of the one that read it', fakeAsync(() => {
+	it('should not queue the token of another account with a page of the one that read it', async () => {
+		vi.useFakeTimers();
 		service.saveProgress(
 			{ chapterId: 'c1', bookId: 'b1', pageIndex: 1 },
 			true,
 		);
-		const spyOnProperty = (name: 'accessToken' | 'userIdSignal') =>
-			Object.getOwnPropertyDescriptor(_userTokenServiceSpy, name)
-				?.get as jasmine.Spy;
-		spyOnProperty('accessToken').and.returnValue('token-u2');
-		spyOnProperty('userIdSignal').and.returnValue(() => 'u2');
+		Object.assign(_userTokenServiceSpy, {
+			accessToken: 'token-u2',
+			userIdSignal: () => 'u2',
+		});
 
 		httpMock
 			.expectOne('users/me/reading-progress')
 			.error(new ProgressEvent('Network error'));
-		tick();
+		await vi.advanceTimersByTimeAsync(0);
 
-		const [item] =
-			localProgressServiceSpy.enqueueSync.calls.mostRecent().args;
+		const [item] = vi.mocked(localProgressServiceSpy.enqueueSync).mock
+			.lastCall!;
 		expect(item.userId).toBe('u1');
 		expect(item.accessToken).toBeUndefined();
 		expect(item.csrfToken).toBeUndefined();
-	}));
+	});
 
-	it('should not queue a page the server refuses', fakeAsync(() => {
+	it('should not queue a page the server refuses', async () => {
+		vi.useFakeTimers();
 		service.saveProgress(
 			{ chapterId: 'c1', bookId: 'b1', pageIndex: 1 },
 			true,
@@ -236,15 +252,16 @@ describe('ReadingProgressSyncService', () => {
 		httpMock
 			.expectOne('users/me/reading-progress')
 			.flush(null, { status: 400, statusText: 'Bad Request' });
-		tick();
+		await vi.advanceTimersByTimeAsync(0);
 
 		expect(localProgressServiceSpy.enqueueSync).not.toHaveBeenCalled();
 		expect(service.syncStatus().pendingChanges).toBe(0);
-	}));
+	});
 
-	it('should log when Background Sync cannot be registered', fakeAsync(() => {
-		const log = spyOn(console, 'error');
-		backgroundSyncServiceSpy.register.and.rejectWith(
+	it('should log when Background Sync cannot be registered', async () => {
+		vi.useFakeTimers();
+		const log = vi.spyOn(console, 'error').mockReturnValue(undefined);
+		backgroundSyncServiceSpy.register.mockRejectedValue(
 			new Error('Permission denied'),
 		);
 		service.saveProgress(
@@ -254,14 +271,15 @@ describe('ReadingProgressSyncService', () => {
 		httpMock
 			.expectOne('users/me/reading-progress')
 			.error(new ProgressEvent('Network error'));
-		tick();
+		await vi.advanceTimersByTimeAsync(0);
 
-		expect(JSON.stringify(log.calls.allArgs())).toContain(
+		expect(JSON.stringify(vi.mocked(log).mock.calls)).toContain(
 			'Permission denied',
 		);
-	}));
+	});
 
-	it('should not queue a page that failed after a newer one was sent', fakeAsync(() => {
+	it('should not queue a page that failed after a newer one was sent', async () => {
+		vi.useFakeTimers();
 		const save = (pageIndex: number) =>
 			service.saveProgress(
 				{
@@ -276,12 +294,12 @@ describe('ReadingProgressSyncService', () => {
 		save(2);
 		const [older, newer] = httpMock.match('users/me/reading-progress');
 		newer.flush({ data: { updatedAt: new Date() } });
-		tick();
+		await vi.advanceTimersByTimeAsync(0);
 		older.error(new ProgressEvent('Network error'));
-		tick();
+		await vi.advanceTimersByTimeAsync(0);
 
 		expect(localProgressServiceSpy.enqueueSync).not.toHaveBeenCalled();
-	}));
+	});
 
 	it('should return local progress in getProgress', async () => {
 		const mockLocalProgress = {
@@ -292,8 +310,8 @@ describe('ReadingProgressSyncService', () => {
 			pageIndex: 5,
 			updatedAt: new Date(),
 		};
-		localProgressServiceSpy.getProgress.and.returnValue(
-			Promise.resolve(mockLocalProgress),
+		localProgressServiceSpy.getProgress.mockResolvedValue(
+			mockLocalProgress,
 		);
 
 		const getProgressPromise = service.getProgress('c1');
@@ -305,34 +323,36 @@ describe('ReadingProgressSyncService', () => {
 		expect(result).toEqual(mockLocalProgress);
 	});
 
-	it('should open at the local page when the server takes too long, because nothing is stored meanwhile', fakeAsync(() => {
+	it('should open at the local page when the server takes too long, because nothing is stored meanwhile', async () => {
+		vi.useFakeTimers();
 		const local = { pageIndex: 5 } as ReadingProgress;
-		localProgressServiceSpy.getProgress.and.resolveTo(local);
+		localProgressServiceSpy.getProgress.mockResolvedValue(local);
 		let opened: ReadingProgress | undefined;
 		service.getProgress('c1').then((progress) => {
 			opened = progress;
 		});
-		tick();
+		await vi.advanceTimersByTimeAsync(0);
 		const stalled = httpMock.expectOne(
 			'users/me/reading-progress/chapter/c1',
 		);
 
-		tick(4_999);
+		await vi.advanceTimersByTimeAsync(4999);
 		expect(opened).toBeUndefined();
-		tick(1);
+		await vi.advanceTimersByTimeAsync(1);
 		expect(opened).toBe(local);
 
 		// A resposta atrasada ainda vale para a próxima abertura.
 		const remote = { chapterId: 'c1', pageIndex: 9 };
 		stalled.flush({ data: remote });
-		tick();
-		const [stored] =
-			localProgressServiceSpy.storeServerProgress.calls.mostRecent().args;
-		expect(stored).toEqual(jasmine.objectContaining(remote));
-	}));
+		await vi.advanceTimersByTimeAsync(0);
+		const [stored] = vi.mocked(localProgressServiceSpy.storeServerProgress)
+			.mock.lastCall!;
+		expect(stored).toEqual(expect.objectContaining(remote));
+	});
 
 	describe('chapter read marking and offline flush', () => {
-		it('should POST chapters/:id/read when online and authenticated', fakeAsync(() => {
+		it('should POST chapters/:id/read when online and authenticated', async () => {
+			vi.useFakeTimers();
 			let resolved = false;
 			service.markChapterRead('ch-1').then(() => {
 				resolved = true;
@@ -341,16 +361,16 @@ describe('ReadingProgressSyncService', () => {
 			const req = httpMock.expectOne('chapters/ch-1/read');
 			expect(req.request.method).toBe('POST');
 			req.flush({});
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 
-			expect(resolved).toBeTrue();
+			expect(resolved).toBe(true);
 			expect(
 				localProgressServiceSpy.enqueuePendingReadMark,
 			).not.toHaveBeenCalled();
-		}));
+		});
 
 		it('should enqueue read mark when offline without making HTTP call', async () => {
-			_networkStatusServiceSpy.isOffline.and.returnValue(true);
+			_networkStatusServiceSpy.isOffline.mockReturnValue(true);
 
 			await service.markChapterRead('ch-offline');
 
@@ -360,14 +380,15 @@ describe('ReadingProgressSyncService', () => {
 			).toHaveBeenCalledWith('ch-offline', 'u1');
 		});
 
-		it('should enqueue read mark on 5xx or status 0 errors', fakeAsync(() => {
+		it('should enqueue read mark on 5xx or status 0 errors', async () => {
+			vi.useFakeTimers();
 			service.markChapterRead('ch-500');
 			const req500 = httpMock.expectOne('chapters/ch-500/read');
 			req500.flush('Server Error', {
 				status: 503,
 				statusText: 'Service Unavailable',
 			});
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 			expect(
 				localProgressServiceSpy.enqueuePendingReadMark,
 			).toHaveBeenCalledWith('ch-500', 'u1');
@@ -375,32 +396,34 @@ describe('ReadingProgressSyncService', () => {
 			service.markChapterRead('ch-0');
 			const req0 = httpMock.expectOne('chapters/ch-0/read');
 			req0.error(new ProgressEvent('Network error'));
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 			expect(
 				localProgressServiceSpy.enqueuePendingReadMark,
 			).toHaveBeenCalledWith('ch-0', 'u1');
-		}));
+		});
 
-		it('should log and drop 4xx errors without enqueueing', fakeAsync(() => {
-			spyOn(console, 'warn');
+		it('should log and drop 4xx errors without enqueueing', async () => {
+			vi.useFakeTimers();
+			vi.spyOn(console, 'warn').mockReturnValue(undefined);
 			service.markChapterRead('ch-404');
 			const req = httpMock.expectOne('chapters/ch-404/read');
 			req.flush('Not Found', { status: 404, statusText: 'Not Found' });
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 
 			expect(
 				localProgressServiceSpy.enqueuePendingReadMark,
 			).not.toHaveBeenCalled();
-		}));
+		});
 
-		it('should enqueue retryable 4xx errors (401, 429) in markChapterRead', fakeAsync(() => {
+		it('should enqueue retryable 4xx errors (401, 429) in markChapterRead', async () => {
+			vi.useFakeTimers();
 			service.markChapterRead('ch-401');
 			const req401 = httpMock.expectOne('chapters/ch-401/read');
 			req401.flush('Unauthorized', {
 				status: 401,
 				statusText: 'Unauthorized',
 			});
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 			expect(
 				localProgressServiceSpy.enqueuePendingReadMark,
 			).toHaveBeenCalledWith('ch-401', 'u1');
@@ -411,38 +434,37 @@ describe('ReadingProgressSyncService', () => {
 				status: 429,
 				statusText: 'Too Many Requests',
 			});
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 			expect(
 				localProgressServiceSpy.enqueuePendingReadMark,
 			).toHaveBeenCalledWith('ch-429', 'u1');
-		}));
+		});
 
-		it('should flush pending read marks via batch endpoint and remove succeeded or not-found items', fakeAsync(() => {
-			localProgressServiceSpy.getPendingReadMarks.and.returnValue(
-				Promise.resolve([
-					{
-						id: 'u1_ch-ok',
-						userId: 'u1',
-						chapterId: 'ch-ok',
-						createdAt: 1,
-					},
-					{
-						id: 'u1_ch-missing',
-						userId: 'u1',
-						chapterId: 'ch-missing',
-						createdAt: 2,
-					},
-					{
-						id: 'u1_ch-retry',
-						userId: 'u1',
-						chapterId: 'ch-retry',
-						createdAt: 3,
-					},
-				]),
-			);
+		it('should flush pending read marks via batch endpoint and remove succeeded or not-found items', async () => {
+			vi.useFakeTimers();
+			localProgressServiceSpy.getPendingReadMarks.mockResolvedValue([
+				{
+					id: 'u1_ch-ok',
+					userId: 'u1',
+					chapterId: 'ch-ok',
+					createdAt: 1,
+				},
+				{
+					id: 'u1_ch-missing',
+					userId: 'u1',
+					chapterId: 'ch-missing',
+					createdAt: 2,
+				},
+				{
+					id: 'u1_ch-retry',
+					userId: 'u1',
+					chapterId: 'ch-retry',
+					createdAt: 3,
+				},
+			]);
 
 			service.flushPendingReadMarks();
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 
 			const req = httpMock.expectOne('chapters/batch/read');
 			expect(req.request.method).toBe('POST');
@@ -464,38 +486,38 @@ describe('ReadingProgressSyncService', () => {
 					error: 'Transient failure',
 				},
 			]);
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 
 			expect(
 				localProgressServiceSpy.removePendingReadMarks,
 			).toHaveBeenCalledWith(['ch-ok', 'ch-missing'], 'u1');
-		}));
+		});
 
-		it('should flush pending read marks when wentOnline$ emits', fakeAsync(() => {
-			localProgressServiceSpy.getPendingReadMarks.and.returnValue(
-				Promise.resolve([
-					{
-						id: 'u1_ch-reconn',
-						userId: 'u1',
-						chapterId: 'ch-reconn',
-						createdAt: 1,
-					},
-				]),
-			);
+		it('should flush pending read marks when wentOnline$ emits', async () => {
+			vi.useFakeTimers();
+			localProgressServiceSpy.getPendingReadMarks.mockResolvedValue([
+				{
+					id: 'u1_ch-reconn',
+					userId: 'u1',
+					chapterId: 'ch-reconn',
+					createdAt: 1,
+				},
+			]);
 
 			(_networkStatusServiceSpy.wentOnline$ as Subject<void>).next();
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 
 			const req = httpMock.expectOne('chapters/batch/read');
 			req.flush([{ chapterId: 'ch-reconn', success: true }]);
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 
 			expect(
 				localProgressServiceSpy.removePendingReadMarks,
 			).toHaveBeenCalledWith(['ch-reconn'], 'u1');
-		}));
+		});
 
-		it('should flush pending read marks on reconnect even when access token expired offline if refresh token exists', fakeAsync(() => {
+		it('should flush pending read marks on reconnect even when access token expired offline if refresh token exists', async () => {
+			vi.useFakeTimers();
 			Object.defineProperty(_userTokenServiceSpy, 'hasValidAccessToken', {
 				get: () => false,
 				configurable: true,
@@ -509,19 +531,17 @@ describe('ReadingProgressSyncService', () => {
 				},
 			);
 
-			localProgressServiceSpy.getPendingReadMarks.and.returnValue(
-				Promise.resolve([
-					{
-						id: 'u1_ch-expired',
-						userId: 'u1',
-						chapterId: 'ch-expired',
-						createdAt: 1,
-					},
-				]),
-			);
+			localProgressServiceSpy.getPendingReadMarks.mockResolvedValue([
+				{
+					id: 'u1_ch-expired',
+					userId: 'u1',
+					chapterId: 'ch-expired',
+					createdAt: 1,
+				},
+			]);
 
 			(_networkStatusServiceSpy.wentOnline$ as Subject<void>).next();
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 
 			expect(
 				localProgressServiceSpy.getPendingReadMarks,
@@ -529,11 +549,11 @@ describe('ReadingProgressSyncService', () => {
 			const req = httpMock.expectOne('chapters/batch/read');
 			expect(req.request.body).toEqual(['ch-expired']);
 			req.flush([{ chapterId: 'ch-expired', success: true }]);
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 
 			expect(
 				localProgressServiceSpy.removePendingReadMarks,
 			).toHaveBeenCalledWith(['ch-expired'], 'u1');
-		}));
+		});
 	});
 });

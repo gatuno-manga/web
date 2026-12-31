@@ -6,7 +6,7 @@ describe('isUuid', () => {
 		'0190A6F2-7C1B-7D3E-8F00-1234567890AB',
 	]) {
 		it(`accepts ${id}, whatever its version`, () => {
-			expect(isUuid(id)).toBeTrue();
+			expect(isUuid(id)).toBe(true);
 		});
 	}
 
@@ -20,7 +20,7 @@ describe('isUuid', () => {
 		'550e8400-e29b-41d4-a716-44665544000g',
 	]) {
 		it(`refuses ${JSON.stringify(value)}, which could change the path of a request`, () => {
-			expect(isUuid(value)).toBeFalse();
+			expect(isUuid(value)).toBe(false);
 		});
 	}
 });
