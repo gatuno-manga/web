@@ -63,12 +63,6 @@ body {
 	-webkit-tap-highlight-color: transparent;
 }
 
-@include mixins.mobile {
-	html {
-		font-size: 12px;
-	}
-}
-
 .placeholder {
 	@include mixins.skeleton-gradient-animation;
 	background-color: rgba(var(--shadow-base), 0.25);
