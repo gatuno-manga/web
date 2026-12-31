@@ -16,6 +16,7 @@ describe('HeaderComponent', () => {
 	const mockUserTokenService = {
 		hasValidAccessTokenSignal: signal(true),
 		isAdminSignal: signal(true),
+		userIdSignal: signal<string | null>(null),
 	};
 	const mockUserService = {
 		profileSignal: signal<{
