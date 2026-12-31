@@ -1,0 +1,117 @@
+:host {
+	display: block;
+}
+
+.card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.frame {
+	position: relative;
+	isolation: isolate;
+
+	&::before {
+		content: '';
+		position: absolute;
+		inset: -1px;
+		z-index: -1;
+		border-radius: 9px;
+		background-color: color-mix(in srgb, var(--primary-color) 40%, transparent);
+		box-shadow: 0 6px 26px color-mix(in srgb, var(--primary-color) 50%, transparent);
+		opacity: 0;
+		transition: opacity var(--motion-cover) var(--motion-ease);
+	}
+}
+
+.page {
+	aspect-ratio: 180 / 283;
+	border-radius: 8px;
+	overflow: hidden;
+	background-color: var(--secondary-color);
+
+	img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		transition: opacity var(--motion-feedback) var(--motion-ease);
+	}
+}
+
+.texts {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-family: var(--font-ui);
+	font-weight: 500;
+	line-height: 1.3;
+	color: var(--app-text-color);
+}
+
+.title,
+.position,
+.comment {
+	font: inherit;
+	font-size: 12px;
+}
+
+.title,
+.comment {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}
+
+.title {
+	font-size: 13px;
+}
+
+.position {
+	color: var(--app-text-color-secondary);
+}
+
+.link {
+	font: inherit;
+
+	&::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: 8px;
+	}
+
+	&:focus-visible {
+		outline: none;
+
+		&::after {
+			outline: 2px solid var(--primary-color);
+			outline-offset: 3px;
+		}
+	}
+}
+
+@media (hover: hover) {
+	.linked:hover .frame::before {
+		opacity: 1;
+	}
+}
+
+.card:has(.link:focus-visible) .frame::before {
+	opacity: 1;
+}
+
+.linked:active .page img {
+	opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.frame::before,
+	.page img {
+		transition: none;
+	}
+}
