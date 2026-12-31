@@ -59,7 +59,11 @@ describe('AsideComponent', () => {
 		fixture.detectChanges();
 		const content = fixture.nativeElement.querySelector('.aside-content');
 		const touch = (type: string, clientX: number) => {
-			const point = new Touch({ identifier: 1, target: document.body, clientX });
+			const point = new Touch({
+				identifier: 1,
+				target: document.body,
+				clientX,
+			});
 			document.dispatchEvent(
 				new TouchEvent(type, {
 					touches: type === 'touchend' ? [] : [point],
