@@ -50,6 +50,25 @@
 	}
 }
 
+.opening.section {
+	gap: 22px;
+	margin-bottom: 22px;
+
+	h1 {
+		font-size: 32px;
+		line-height: 1.4;
+	}
+
+	.part {
+		font-family: var(--font-ui);
+		font-size: 12px;
+		font-weight: 700;
+		line-height: normal;
+		letter-spacing: 0.12em;
+		text-transform: uppercase;
+	}
+}
+
 .mode {
 	// Over the lines that the ruler dims.
 	position: relative;

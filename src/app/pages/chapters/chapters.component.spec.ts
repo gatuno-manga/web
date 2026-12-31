@@ -12,6 +12,7 @@ import { ChapterService } from '@features/reading/services/chapter.service';
 import { ReadingProgressService } from '@features/reading/services/reading-progress.service';
 import { UnifiedReadingProgressService } from '@features/reading/services/unified-reading-progress.service';
 import { SettingsService } from '@features/user/services/settings.service';
+import { createEpub } from '@testing/epub';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, ReplaySubject } from 'rxjs';
 
@@ -782,6 +783,34 @@ describe('ChaptersComponent', () => {
 			expect(text('.where')).toContain('3 min restantes');
 		});
 
+		it('should credit who translated the chapter, linking to the groups that have a site', async () => {
+			await open({
+				scanGroups: [
+					{
+						id: 'g1',
+						name: 'Alfa Scan',
+						url: 'https://alfa.example/',
+					},
+					{ id: 'g2', name: 'Beta Scan', url: null },
+				],
+			});
+
+			expect(text('.credits')?.trim()).toBe(
+				'Tradução: Alfa Scan, Beta Scan',
+			);
+			const links =
+				host().querySelectorAll<HTMLAnchorElement>('.credits a');
+			expect(Array.from(links, (link) => link.href)).toEqual([
+				'https://alfa.example/',
+			]);
+		});
+
+		it('should show no credits for a chapter without them', async () => {
+			await open({ scanGroups: [] });
+
+			expect(host().querySelector('.credits')).toBeNull();
+		});
+
 		it('should change chapters with the arrow keys, but not while typing', async () => {
 			await open();
 			const next = spyOn(component, 'nextPage').and.resolveTo();
@@ -919,6 +948,93 @@ describe('ChaptersComponent', () => {
 			expect(component.pdfZoom()).toBe(150);
 			component.changeZoom(-500);
 			expect(component.pdfZoom()).toBe(50);
+		});
+
+		describe('of an EPUB', () => {
+			const documentPath = URL.createObjectURL(new Blob([createEpub()]));
+			const openBook = async () => {
+				await open({
+					contentType: 'document',
+					documentFormat: 'epub',
+					documentPath,
+				});
+				for (
+					let i = 0;
+					i < 100 && !host().querySelector('article');
+					i++
+				) {
+					await new Promise((resolve) => setTimeout(resolve, 20));
+					fixture.detectChanges();
+				}
+			};
+			const goToLastSection = () => {
+				component.epubReader()?.scrollToPage(5);
+				fixture.detectChanges();
+			};
+
+			afterAll(() => URL.revokeObjectURL(documentPath));
+
+			it('should show the table of contents instead of the chapters', async () => {
+				await openBook();
+				expect(text('.bar app-epub-toc')).toContain(
+					'3. Sal e ferrugem',
+				);
+				expect(text('.open-list')).toContain('Prólogo');
+
+				component.listOpen.set(true);
+				fixture.detectChanges();
+				expect(
+					host().querySelector('app-aside app-epub-toc'),
+				).toBeTruthy();
+				expect(host().querySelector('app-chapter-list')).toBeNull();
+			});
+
+			it('should go through its sections before leaving the chapter', async () => {
+				await openBook();
+				const leave = spyOn<any>(
+					component,
+					'handleChapterTransition',
+				).and.resolveTo();
+
+				await component.nextPage();
+				await component.nextPage();
+				fixture.detectChanges();
+				expect(text('article h1')).toBe('3. Sal e ferrugem');
+				expect(leave).not.toHaveBeenCalled();
+
+				await component.nextPage();
+				expect(leave).toHaveBeenCalledOnceWith('next');
+			});
+
+			it('should leave the end of the chapter for the last section', async () => {
+				await openBook();
+				expect(host().querySelector('.chapter-end')).toBeNull();
+
+				goToLastSection();
+				expect(text('.chapter-end')).toContain('Próximo capítulo');
+			});
+
+			it('should save the place in the whole book', async () => {
+				const save = spyOn(
+					TestBed.inject(UnifiedReadingProgressService),
+					'saveProgress',
+				);
+				await openBook();
+				goToLastSection();
+
+				expect(save.calls.mostRecent().args[2]).toBe(5);
+				expect(text('.where')).toContain('83%');
+				expect(text('.where')).toContain('neste trecho');
+			});
+
+			it('should read like a text, with its themes and settings', async () => {
+				settings().updateSettings({ readingTheme: 'sepia' });
+				await openBook();
+				expect(
+					host().querySelector('[data-reading-theme="sepia"]'),
+				).toBeTruthy();
+				expect(component.getContentType()).toBe('text');
+			});
 		});
 	});
 });

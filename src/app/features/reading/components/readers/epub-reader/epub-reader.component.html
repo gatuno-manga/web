@@ -1,0 +1,38 @@
+@if (epub()) {
+	<app-text-reader
+		#text
+		tabindex="-1"
+		format="html"
+		[content]="content().html"
+		[title]="content().title"
+		[part]="currentEntry()?.part ?? ''"
+		[languageCode]="language()"
+		(progressChange)="onSectionProgress($event)"
+		(dyslexiaModeOff)="dyslexiaModeOff.emit()"
+	>
+		@if (!isLastSection()) {
+			<button
+				type="button"
+				class="next"
+				(click)="next()"
+				(dblclick)="$event.stopPropagation()"
+			>
+				<span>
+					Próximo trecho{{ nextTitle() ? ': ' + nextTitle() : '' }}
+				</span>
+				<app-icons name="arrow-right" size="20" />
+			</button>
+		}
+	</app-text-reader>
+} @else if (loadError()) {
+	<div class="state" role="alert">
+		<app-icons name="file" size="64" />
+		<h2>Não foi possível abrir o EPUB</h2>
+		<a [href]="src()" download="document.epub">Baixar arquivo</a>
+	</div>
+} @else {
+	<div class="state" role="status">
+		<app-icons name="file" size="64" />
+		<p>Carregando EPUB...</p>
+	</div>
+}

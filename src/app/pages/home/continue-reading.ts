@@ -1,4 +1,5 @@
 import type { ReadingProgress } from '@features/reading/services/reading-progress.service';
+import { countReadChapters } from '@features/reading/utils/read-count';
 import { BookSummary, Chapter, ChapterReadState } from '@models/book.models';
 import { HeroProgress, ReaderHero, ShelfCard } from './home.models';
 
@@ -72,18 +73,16 @@ function readChapters(
 	readStates: ChapterReadState[],
 	languageCode: string | undefined,
 ): HeroProgress | null {
-	const known = readStates.filter(
-		(state) => state.languageCode === languageCode && state.read !== null,
-	);
-	if (known.length === 0) return null;
+	const count = countReadChapters(readStates, languageCode);
+	if (!count) return null;
 
-	const read = known.filter((state) => state.read).length;
+	const { read, total } = count;
 	return {
 		label:
-			known.length === 1
+			total === 1
 				? `${read} de 1 capítulo lido`
-				: `${read} de ${known.length} capítulos lidos`,
-		ratio: read / known.length,
+				: `${read} de ${total} capítulos lidos`,
+		ratio: read / total,
 	};
 }
 

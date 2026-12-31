@@ -40,7 +40,7 @@ export class IconButtonComponent {
 	color = input<string>('currentColor');
 
 	/** Variante visual do botão */
-	variant = input<'ghost' | 'overlay'>('ghost');
+	variant = input<'ghost' | 'overlay' | 'outline'>('ghost');
 
 	/** Formato do botão */
 	shape = input<'circle' | 'square'>('circle');

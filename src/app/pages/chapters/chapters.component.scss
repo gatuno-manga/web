@@ -173,6 +173,17 @@ $bottom-bar-mobile: 108px;
 	}
 }
 
+.section-title {
+	min-width: 0;
+	max-width: 240px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.toc {
+	display: none;
+}
+
 .open-settings {
 	margin-left: auto;
 }
@@ -303,6 +314,20 @@ $bottom-bar-mobile: 108px;
 	}
 }
 
+.credits {
+	margin-top: 6px;
+	font-family: var(--font-body);
+	font-size: 14px;
+	line-height: 21px;
+	color: var(--app-text-color-secondary);
+	overflow-wrap: anywhere;
+
+	a {
+		color: inherit;
+		text-decoration: underline;
+	}
+}
+
 .read-mark {
 	display: flex;
 	align-items: center;
@@ -403,6 +428,27 @@ $bottom-bar-mobile: 108px;
 	.chapter-title {
 		margin-top: 4px;
 		white-space: normal;
+	}
+
+	.epub {
+		.bar {
+			max-height: calc(100dvh - 24px);
+		}
+
+		.titles {
+			flex: none;
+		}
+
+		.chapter-nav {
+			display: none;
+		}
+
+		.toc {
+			display: flex;
+			flex: 0 1 auto;
+			width: 100%;
+			margin-top: 4px;
+		}
 	}
 
 	.open-settings {

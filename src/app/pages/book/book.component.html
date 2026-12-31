@@ -1,442 +1,305 @@
-@defer (when !isLoading()) {
-	@if (book(); as b) {
-		<div class="aurora-scene" aria-hidden="true">
-			<div class="aurora-orb aurora-orb--warm"></div>
-			<div class="aurora-orb aurora-orb--cold"></div>
-			<div class="aurora-orb aurora-orb--accent"></div>
-			<div class="aurora-mesh"></div>
-		</div>
-		<div
-			class="background-container"
-			[style.background-color]="b.dominantColor || b.coverMetadata?.dominantColor"
-		>
-			@if (b.blurHash || b.coverMetadata?.blurHash) {
-				<div 
-					class="book-background blur-placeholder"
+<div class="page">
+	@defer (when !isLoading()) {
+		@if (book(); as b) {
+			<div class="backdrop" aria-hidden="true">
+				<div
+					class="backdrop-image"
 					[style.background-color]="b.dominantColor || b.coverMetadata?.dominantColor"
 				>
-					<app-blurhash
-						[hash]="b.blurHash || b.coverMetadata?.blurHash || ''"
-						[width]="b.coverMetadata?.width || 32"
-						[height]="b.coverMetadata?.height || 32"
-					/>
-					<div class="gradient"></div>
+					@if (b.blurHash || b.coverMetadata?.blurHash; as hash) {
+						<app-blurhash [hash]="hash" [width]="2" [height]="3" />
+					}
 				</div>
-			} @else {
-				<div class="book-background placeholder-background"></div>
-			}
-		</div>
-		<div class="book">
-			<div class="back-navigation">
+			</div>
+			<div class="content">
 				<app-icon-button
+					class="back"
 					name="arrow-left"
-					variant="overlay"
+					size="20px"
+					variant="outline"
+					shape="square"
 					(click)="goBack()"
 					aria-label="Voltar para a listagem"
 					appTooltip="Voltar para a listagem"
 				/>
-			</div>
-			<div class="glass-panel">
-				<div class="glass-panel-bg"></div>
-				<div class="book-header">
-				<div class="book-cover" [style.--book-aspect-ratio]="(b.coverMetadata?.width && b.coverMetadata?.height) ? (b.coverMetadata!.width + ' / ' + b.coverMetadata!.height) : '2 / 3'">
-					<div class="cover-placeholder">
-						<app-icons name="image" />
-					</div>
-					@if (b.cover) {
-						@if (b.blurHash || b.coverMetadata?.blurHash) {
-							<div
-								class="blur-placeholder"
-								[class.fade-out]="isImageLoaded()"
-							>
-								<app-blurhash
-									[hash]="b.blurHash || b.coverMetadata?.blurHash || ''"
-									[width]="b.coverMetadata?.width || 32"
-									[height]="b.coverMetadata?.height || 32"
-								/>
-							</div>
-						}
-						<img
-							[src]="b.cover"
-							alt="Capa do livro {{ b.title }}"
-							[class.loaded]="isImageLoaded()"
-							(load)="onImageLoad()"
-							fetchpriority="high"
-							appImageFallback
-						/>
-						@if (b.originalLanguageCode) {
+				<div class="book">
+					<div
+						class="book-cover"
+						[style.background-color]="b.dominantColor || b.coverMetadata?.dominantColor"
+						[style.aspect-ratio]="(b.coverMetadata?.width && b.coverMetadata?.height) ? (b.coverMetadata!.width + ' / ' + b.coverMetadata!.height) : null"
+					>
+						<div class="cover-placeholder">
+							<app-icons name="image" size="48" />
+						</div>
+						@if (b.cover) {
+							@if (b.blurHash || b.coverMetadata?.blurHash; as hash) {
+								<div class="cover-blur" [class.fade-out]="isImageLoaded()">
+									<app-blurhash
+										[hash]="hash"
+										[width]="b.coverMetadata?.width || 32"
+										[height]="b.coverMetadata?.height || 32"
+									/>
+								</div>
+							}
 							<img
-								[src]="b.originalLanguageCode | flag"
-								class="book-origin-flag"
-								alt="Bandeira de origem"
-								title="Origem do livro"
+								class="cover-image"
+								[src]="b.cover"
+								alt="Capa do livro {{ b.title }}"
+								[class.loaded]="isImageLoaded()"
+								(load)="onImageLoad()"
+								fetchpriority="high"
+								appImageFallback
 							/>
+							@if (b.originalLanguageCode) {
+								<img
+									[src]="b.originalLanguageCode | flag"
+									class="book-origin-flag"
+									alt="Bandeira de origem"
+									title="Origem do livro"
+								/>
+							}
 						}
-					}
-				</div>
-					<div class="book-info">
-						<div class="top">
-							<h1
-								[class.long-title]="b.title.length > 90"
-								[class.very-long-title]="b.title.length > 140"
-							>
-								<span>{{ b.title }}</span>
+					</div>
+
+					<div class="heading">
+						<h1 class="title" [class.title--long]="hasLongTitle()">{{ b.title }}</h1>
+						<div class="byline">
+							@if (authorNames(); as authors) {
+								<span class="authors">{{ authors }}</span>
+							}
+							<span class="facts">
+								@for (fact of facts(); track fact) {
+									<span class="fact">{{ fact }}</span>
+								}
 								@if (b.autoUpdate) {
 									<app-icons
 										name="refresh-ccw"
 										class="auto-update-icon"
+										role="img"
+										aria-label="Atualização Automática"
 										appTooltip="Atualização Automática: Este livro recebe novos capítulos automaticamente"
 									/>
 								}
-							</h1>
-							<h6>
-								{{ authorNames() }}
-							</h6>
+							</span>
 						</div>
-						<div class="bottom">
-							<div class="caps">
-								{{ b.totalChapters }} Capítulos
-							</div>
-							<div class="release">
-								Lançamento {{ b.publication }}
-							</div>
-							<div class="actions" [class.single-action]="!isLoggedIn()">
-								<app-button
-									class="reading-btn"
-									(click)="continueReading()"
-									variant="primary"
-									rounded="small"
-								>
-									{{
-										lastReadChapterId
-											? "Continue lendo"
-											: "Começar a ler"
-									}}
-								</app-button>
-								<div class="small-actions-group">
-								@if (isLoggedIn()) {
-									<app-button
-										*appHasPermission="
-											'interactions:manage'
-										"
-										class="btn-actions"
-										[variant]="
-											isFavorited()
-												? 'primary'
-												: 'outline'
-										"
-										radio="square"
-										rounded="small"
-										padding="none"
-										[aria-label]="
-											isFavorited()
-												? 'Remover dos favoritos'
-												: 'Adicionar aos favoritos'
-										"
-										[appTooltip]="
-											isFavorited()
-												? 'Remover dos favoritos'
-												: 'Adicionar aos favoritos'
-										"
-										(click)="toggleFavorite()"
+					</div>
+
+					<div class="actions">
+						<app-button
+							class="reading-btn"
+							appearance="atom"
+							(click)="continueReading()"
+						>{{ readingLabel() }}</app-button>
+						@if (isLoggedIn()) {
+							<app-icon-button
+								*appHasPermission="'interactions:manage'"
+								name="bookmark"
+								size="20px"
+								variant="outline"
+								shape="square"
+								[color]="isFavorited() ? 'var(--primary-color)' : 'currentColor'"
+								[aria-pressed]="isFavorited()"
+								[aria-label]="isFavorited() ? 'Remover dos favoritos' : 'Adicionar aos favoritos'"
+								[appTooltip]="isFavorited() ? 'Remover dos favoritos' : 'Adicionar aos favoritos'"
+								(click)="toggleFavorite()"
+							/>
+							<app-icon-button
+								*appHasPermission="'interactions:manage'"
+								name="eye"
+								size="20px"
+								variant="outline"
+								shape="square"
+								[color]="isSubscribed() ? 'var(--primary-color)' : 'currentColor'"
+								[aria-pressed]="isSubscribed()"
+								[aria-label]="isSubscribed() ? 'Cancelar inscrição' : 'Inscrever-se para atualizações'"
+								[appTooltip]="isSubscribed() ? 'Cancelar inscrição' : 'Inscrever-se para atualizações'"
+								(click)="toggleSubscribe()"
+							/>
+						}
+						@if (userService.hasPermission('internal:books:edit')) {
+							<app-icon-button
+								[name]="b.autoUpdate ? 'refresh-ccw' : 'refresh-cw-off'"
+								size="20px"
+								variant="outline"
+								shape="square"
+								[color]="b.autoUpdate ? 'var(--primary-color)' : 'currentColor'"
+								[aria-pressed]="b.autoUpdate"
+								[aria-label]="b.autoUpdate ? 'Desativar atualizações automáticas' : 'Ativar atualizações automáticas'"
+								[appTooltip]="b.autoUpdate ? 'Desativar atualizações automáticas' : 'Ativar atualizações automáticas'"
+								(click)="toggleAutoUpdate()"
+							/>
+						}
+						<div class="options-wrapper">
+							<app-icon-button
+								name="more"
+								size="20px"
+								variant="outline"
+								shape="square"
+								aria-label="Mais opções"
+								appTooltip="Mais opções"
+								[aria-expanded]="showOptionsDropdown()"
+								(click)="toggleOptionsDropdown(); $event.stopPropagation()"
+							/>
+							@if (showOptionsDropdown()) {
+								<div class="options-dropdown">
+									@if (isLoggedIn() && userService.hasPermission('collections:manage')) {
+										<button type="button" (click)="openAddToCollectionModal()">
+											<app-icons name="bookmark" size="16" />
+											<span>Adicionar à Coleção</span>
+										</button>
+									}
+									<button
+										*appHasPermission="'sync:all'"
+										type="button"
+										(click)="saveOffline()"
 									>
-										<app-icons name="bookmark" />
-									</app-button>
-									<app-button
-										*appHasPermission="
-											'interactions:manage'
-										"
-										class="btn-actions"
-										[variant]="
-											isSubscribed()
-												? 'primary'
-												: 'outline'
-										"
-										radio="square"
-										rounded="small"
-										padding="none"
-										[aria-label]="
-											isSubscribed()
-												? 'Cancelar inscrição'
-												: 'Inscrever-se para atualizações'
-										"
-										[appTooltip]="
-											isSubscribed()
-												? 'Cancelar inscrição'
-												: 'Inscrever-se para atualizações'
-										"
-										(click)="toggleSubscribe()"
+										<app-icons name="smartphone" size="16" />
+										<span>Salvar no app</span>
+									</button>
+									<button
+										*appHasPermission="'books:download'"
+										type="button"
+										(click)="downloadFiles()"
 									>
-										<app-icons name="eye" />
-									</app-button>
-								}
-								@if (
-									userService.hasPermission(
-										"internal:books:edit"
-									)
-								) {
-									<app-button
-										class="btn-actions"
-										[variant]="
-											b.autoUpdate ? 'primary' : 'outline'
-										"
-										radio="square"
-										rounded="small"
-										padding="none"
-										[aria-label]="
-											b.autoUpdate
-												? 'Desativar atualizações automáticas'
-												: 'Ativar atualizações automáticas'
-										"
-										[appTooltip]="
-											b.autoUpdate
-												? 'Desativar atualizações automáticas'
-												: 'Ativar atualizações automáticas'
-										"
-										(click)="toggleAutoUpdate()"
-									>
-										<app-icons
-											[name]="
-												b.autoUpdate
-													? 'refresh-ccw'
-													: 'refresh-cw-off'
-											"
-										/>
-									</app-button>
-								}
-								<div class="options-wrapper btn-actions">
-									<app-button
-										radio="square"
-										rounded="small"
-										padding="none"
-										class="options-btn"
-										aria-label="Mais opções"
-										appTooltip="Mais opções"
-										(click)="
-											toggleOptionsDropdown();
-											$event.stopPropagation()
-										"
-									>
-										<app-icons name="more" />
-									</app-button>
-									@if (showOptionsDropdown()) {
-										<div class="options-dropdown">
-											@if (
-												isLoggedIn() &&
-												userService.hasPermission(
-													"collections:manage"
-												)
-											) {
-												<button
-													type="button"
-													(click)="
-														openAddToCollectionModal()
-													"
-												>
-													<app-icons
-														name="bookmark"
-													/>
-													<span
-														>Adicionar à
-														Coleção</span
-													>
-												</button>
-											}
-											<button
-												*appHasPermission="'sync:all'"
-												type="button"
-												(click)="saveOffline()"
-											>
-												<app-icons name="smartphone" />
-												<span>Salvar no app</span>
-											</button>
-											@if (
-												isBookDownloaded() &&
-												userService.hasPermission(
-													"sync:all"
-												)
-											) {
-												<button
-													type="button"
-													(click)="
-														deleteDownloadedBook()
-													"
-													class="danger"
-												>
-													<app-icons name="trash" />
-													<span
-														>Excluir download</span
-													>
-												</button>
-											}
-											<button
-												*appHasPermission="
-													'books:download'
-												"
-												type="button"
-												(click)="downloadFiles()"
-											>
-												<app-icons name="download" />
-												<span>Baixar arquivos</span>
-											</button>
-											<button
-												type="button"
-												(click)="shareBook()"
-											>
-												<app-icons name="share" />
-												<span>Compartilhar</span>
-											</button>
-										</div>
+										<app-icons name="download" size="16" />
+										<span>Baixar arquivos</span>
+									</button>
+									<button type="button" (click)="shareBook()">
+										<app-icons name="share" size="16" />
+										<span>Compartilhar</span>
+									</button>
+									@if (isBookDownloaded() && userService.hasPermission('sync:all')) {
+										<div class="separator"></div>
+										<button
+											type="button"
+											class="danger"
+											(click)="deleteDownloadedBook()"
+										>
+											<app-icons name="trash" size="16" />
+											<span>Excluir download</span>
+										</button>
 									}
 								</div>
-								@if (
-									userService.hasPermission(
-										"internal:books:edit"
-									)
-								) {
-									<div class="options-wrapper btn-actions">
-										<app-button
-											radio="square"
-											rounded="small"
-											padding="none"
-											class="options-btn"
-											aria-label="Ferramentas de Administrador"
-											appTooltip="Ferramentas de Administrador"
-											(click)="
-												toggleAdminDropdown();
-												$event.stopPropagation()
-											"
-										>
-											<app-icons name="settings" />
-										</app-button>
-										@if (showAdminDropdown()) {
-											<div class="options-dropdown">
-												<button
-													type="button"
-													(click)="
-														openBookEditModal()
-													"
-												>
-													<app-icons name="edit" />
-													<span>Editar Livro</span>
-												</button>
-												<button
-													type="button"
-													(click)="
-														forceCheckUpdates()
-													"
-												>
-													<app-icons
-														name="refresh-ccw-dot"
-													/>
-													<span
-														>Forçar
-														atualização</span
-													>
-												</button>
-												<button
-													type="button"
-													(click)="fixBook()"
-												>
-													<app-icons name="settings" />
-													<span>Corrigir Livro</span>
-												</button>
-												<button
-													type="button"
-													(click)="resetBook()"
-												>
-													<app-icons name="alert-triangle" />
-													<span>Resetar Livro</span>
-												</button>
-											</div>
-										}
+							}
+						</div>
+						@if (userService.hasPermission('internal:books:edit')) {
+							<div class="options-wrapper">
+								<app-icon-button
+									name="settings"
+									size="20px"
+									variant="outline"
+									shape="square"
+									aria-label="Ferramentas de Administrador"
+									appTooltip="Ferramentas de Administrador"
+									[aria-expanded]="showAdminDropdown()"
+									(click)="toggleAdminDropdown(); $event.stopPropagation()"
+								/>
+								@if (showAdminDropdown()) {
+									<div class="options-dropdown">
+										<button type="button" (click)="openBookEditModal()">
+											<app-icons name="edit" size="16" />
+											<span>Editar Livro</span>
+										</button>
+										<button type="button" (click)="forceCheckUpdates()">
+											<app-icons name="refresh-ccw" size="16" />
+											<span>Forçar atualização</span>
+										</button>
+										<button type="button" (click)="fixBook()">
+											<app-icons name="settings" size="16" />
+											<span>Corrigir Livro</span>
+										</button>
+										<div class="separator"></div>
+										<button type="button" class="danger" (click)="resetBook()">
+											<app-icons name="alert-triangle" size="16" />
+											<span>Resetar Livro</span>
+										</button>
 									</div>
 								}
-								</div>
 							</div>
+						}
+					</div>
+
+					@if (readCount(); as count) {
+						<div class="progress">
+							<div class="track" aria-hidden="true">
+								<span [style.width.%]="(count.read / count.total) * 100"></span>
+							</div>
+							<p class="progress-label">
+								{{ count.read }} de {{ count.total }}
+								<span class="progress-unit">{{ count.total === 1 ? 'capítulo' : 'capítulos' }}</span>
+								{{ count.total === 1 ? 'lido' : 'lidos' }}
+							</p>
 						</div>
-					</div>
+					}
+
+					@if (b.description) {
+						<markdown [data]="b.description" class="book-description" />
+					}
+
+					@if (b.sensitiveContent?.length || b.tags?.length) {
+						<div class="tags">
+							@for (content of b.sensitiveContent || []; track content.id) {
+								<a
+									class="tag tag--sensitive"
+									routerLink="/books"
+									[queryParams]="{ sensitiveContent: content.id }"
+								>{{ content.name }}</a>
+							}
+							@for (tag of b.tags || []; track tag.id) {
+								<a
+									class="tag"
+									routerLink="/books"
+									[queryParams]="{ tags: tag.id }"
+								>{{ tag.name }}</a>
+							}
+						</div>
+					}
 				</div>
+				<app-info-book
+					[id]="b.id"
+					[bookBasic]="b"
+					[hasReadPartially]="hasReadPartially()"
+					(updated)="refreshBook()"
+				/>
 			</div>
-			<div class="book-info-plus">
+		}
+	} @placeholder {
+		<div class="content skeleton" aria-hidden="true">
+			<div class="back placeholder"></div>
+			<div class="book">
+				<div class="book-cover placeholder"></div>
+				<div class="heading">
+					<div class="placeholder skeleton-title"></div>
+					<div class="placeholder skeleton-byline"></div>
+				</div>
+				<div class="actions">
+					<div class="placeholder reading-btn"></div>
+					@for (i of [0, 1, 2]; track i) {
+						<div class="placeholder skeleton-action"></div>
+					}
+				</div>
+				<div class="progress">
+					<div class="placeholder track"></div>
+				</div>
+				<div class="book-description">
+					@for (i of [0, 1, 2]; track i) {
+						<div class="placeholder skeleton-line"></div>
+					}
+				</div>
 				<div class="tags">
-					@for (content of b.sensitiveContent || []; track content) {
-						<span
-							class="sensitive"
-							(click)="filterBySensitive(content.id)"
-							>{{ content.name }}</span
-						>
+					@for (width of [70, 90, 64, 110, 80]; track width) {
+						<div class="placeholder skeleton-tag" [style.width.px]="width"></div>
 					}
-					@for (tag of b.tags || []; track tag.id) {
-						<span class="tag" (click)="filterByTag(tag.id)">{{
-							tag.name
-						}}</span>
-					}
-				</div>
-				<markdown
-					[data]="b.description"
-					class="book-description"
-				></markdown>
-			</div>
-		</div>
-		<app-info-book
-			[id]="b.id"
-			[bookBasic]="b"
-			[hasReadPartially]="hasReadPartially()"
-			(updated)="refreshBook()"
-		/>
-	}
-} @placeholder {
-	<div class="aurora-scene" aria-hidden="true">
-		<div class="aurora-orb aurora-orb--warm"></div>
-		<div class="aurora-orb aurora-orb--cold"></div>
-		<div class="aurora-orb aurora-orb--accent"></div>
-		<div class="aurora-mesh"></div>
-	</div>
-	<div class="background-container">
-		<div class="book-background placeholder-background"></div>
-	</div>
-	<div class="book">
-		<div class="glass-panel">
-			<div class="glass-panel-bg"></div>
-			<div class="book-header">
-				<div
-					class="book-cover placeholder"
-					[style.background-color]="book()?.dominantColor"
-					[style.--book-aspect-ratio]="'2 / 3'"
-				>
-					@if (book()?.blurHash) {
-						<app-blurhash
-							[hash]="$safeNavigationMigration(book()?.blurHash)"
-							[width]="32"
-							[height]="32"
-						/>
-					}
-				</div>
-				<div class="book-info">
-					<div class="top">
-						<h1 class="placeholder"></h1>
-						<h6 class="placeholder"></h6>
-					</div>
-					<div class="bottom">
-						<div class="caps placeholder"></div>
-						<div class="release placeholder"></div>
-					</div>
 				</div>
 			</div>
-		</div>
-		<div class="book-info-plus">
-			<div class="tags">
-				@for (i of [0, 1, 2, 3, 4]; track $index) {
-					<span class="placeholder"></span>
+			<div class="skeleton-chapters">
+				@for (i of [0, 1, 2, 3, 4, 5, 6, 7]; track i) {
+					<div>
+						<div class="placeholder"></div>
+						<div class="placeholder"></div>
+					</div>
 				}
 			</div>
-			<p class="book-description placeholder"></p>
 		</div>
-	</div>
-	<div class="chapters">
-		@for (i of [0, 1, 2, 3]; track $index) {
-			<div class="placeholder"></div>
-		}
-	</div>
-}
+	}
+</div>
