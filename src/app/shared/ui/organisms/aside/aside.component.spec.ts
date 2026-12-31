@@ -52,4 +52,33 @@ describe('AsideComponent', () => {
 		component.handleKeyboardEvent(ev as KeyboardEvent);
 		expect(component.isOpen()).toBeTrue();
 	});
+
+	// With a transition, the open panel would trail behind the finger.
+	it('should follow the finger without a transition while it is dragged', () => {
+		component.open();
+		fixture.detectChanges();
+		const content = fixture.nativeElement.querySelector('.aside-content');
+		const touch = (type: string, clientX: number) => {
+			const point = new Touch({
+				identifier: 1,
+				target: document.body,
+				clientX,
+			});
+			document.dispatchEvent(
+				new TouchEvent(type, {
+					touches: type === 'touchend' ? [] : [point],
+					changedTouches: [point],
+				}),
+			);
+			fixture.detectChanges();
+		};
+
+		touch('touchstart', 100);
+		touch('touchmove', 140);
+		expect(content.style.transform).toBe('translateX(40px)');
+		expect(getComputedStyle(content).transitionProperty).toBe('none');
+
+		touch('touchend', 140);
+		expect(getComputedStyle(content).transitionProperty).not.toBe('none');
+	});
 });

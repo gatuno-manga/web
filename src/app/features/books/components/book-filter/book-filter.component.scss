@@ -85,36 +85,6 @@
 	box-shadow: 0 4px 6px var(--shadow-color);
 }
 
-@keyframes expand-enter {
-	from {
-		opacity: 0;
-		transform: translateY(-20px);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0);
-	}
-}
-
-@keyframes expand-leave {
-	from {
-		opacity: 1;
-		transform: translateY(0);
-	}
-	to {
-		opacity: 0;
-		transform: translateY(-20px);
-	}
-}
-
-.expand-enter {
-	animation: expand-enter 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-.expand-leave {
-	animation: expand-leave 300ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
 .filters-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));

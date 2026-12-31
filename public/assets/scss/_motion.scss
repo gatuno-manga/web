@@ -32,6 +32,16 @@
 	}
 }
 
+// Hover, selection and press of what can be clicked.
+@mixin feedback {
+	transition: var(--motion-feedback) var(--motion-ease);
+	transition-property: background-color, border-color, color, opacity, filter;
+
+	&:active:not(:disabled, .disabled, [aria-disabled='true']) {
+		opacity: 0.8;
+	}
+}
+
 // Classes for `animate.enter` and `animate.leave`. They are global because
 // Angular renames the keyframes declared in the styles of a component.
 @mixin motion-classes {
@@ -108,11 +118,24 @@
 		animation: motion-slide-out var(--motion-drawer-out) var(--motion-ease) both;
 	}
 
+	@keyframes motion-hold {
+		to {
+			visibility: visible;
+		}
+	}
+
+	// For the content of a drawer that slides by itself, which would otherwise
+	// be gone before the drawer is.
+	.drawer-content-leave {
+		animation: motion-hold var(--motion-drawer-out);
+	}
+
 	// Kept while it leaves, it must not take a second click.
 	.backdrop-leave,
 	.menu-leave,
 	.dialog-leave,
-	.drawer-leave {
+	.drawer-leave,
+	.drawer-content-leave {
 		pointer-events: none;
 	}
 
@@ -138,6 +161,7 @@
 		.dialog-leave,
 		.drawer-enter,
 		.drawer-leave,
+		.drawer-content-leave,
 		.toast-enter,
 		.toast-leave {
 			animation: none;
