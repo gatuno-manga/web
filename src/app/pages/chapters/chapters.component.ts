@@ -189,7 +189,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	private currentLoadRequestId = 0;
 	private readonly READER_WAIT_LIMIT_MS = 20_000;
 
-	private pageObjectUrls: string[] = [];
+	private objectUrls: string[] = [];
 	private destroyRef = inject(DestroyRef);
 	private maxReadPageIndex = 0;
 	private hasMarkedCurrentChapterRead = false;
@@ -424,9 +424,22 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	ngOnDestroy() {
 		this.cleanupDragListeners();
 		this.headerStateService.setHidden(false);
-		for (const url of this.pageObjectUrls) {
+		// Drops a load still under way, which would report a failure.
+		this.currentLoadRequestId++;
+		this.revokeObjectUrls();
+	}
+
+	private createObjectUrl(blob: Blob): string {
+		const url = URL.createObjectURL(blob);
+		this.objectUrls.push(url);
+		return url;
+	}
+
+	private revokeObjectUrls() {
+		for (const url of this.objectUrls) {
 			URL.revokeObjectURL(url);
 		}
+		this.objectUrls = [];
 	}
 
 	private setupWebSocket(chapterId: string, bookId: string) {
@@ -476,6 +489,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		this.barsVisible.set(true);
 		this.pdfZoom.set(100);
 		this.chapter.set(null);
+		this.revokeObjectUrls();
 		try {
 			const chapter = await this.resolveChapterData(id, forceOnline);
 			if (this.currentLoadRequestId !== requestId) return;
@@ -677,20 +691,15 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			const offlineChapter = await this.downloadService.getChapter(id);
 			if (!offlineChapter) return null;
 
-			for (const url of this.pageObjectUrls) {
-				URL.revokeObjectURL(url);
-			}
-			this.pageObjectUrls = [];
-
-			const pages = offlineChapter.pages.map((blob, index) => {
-				const url = URL.createObjectURL(blob);
-				this.pageObjectUrls.push(url);
-				return { index: index.toString(), path: url };
-			});
-
 			const offlineBook = await this.downloadService.getBook(
 				offlineChapter.bookId,
 			);
+			if (this.destroyRef.destroyed) return null;
+
+			const pages = offlineChapter.pages.map((blob, index) => ({
+				index: index.toString(),
+				path: this.createObjectUrl(blob),
+			}));
 
 			return {
 				id: offlineChapter.id,
@@ -707,7 +716,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 				content: offlineChapter.content,
 				contentFormat: offlineChapter.contentFormat,
 				documentPath: offlineChapter.document
-					? URL.createObjectURL(offlineChapter.document)
+					? this.createObjectUrl(offlineChapter.document)
 					: undefined,
 				documentFormat: offlineChapter.documentFormat,
 			};

@@ -697,6 +697,89 @@ describe('ChaptersComponent', () => {
 		});
 	});
 
+	describe('object URLs of an offline chapter', () => {
+		let live: Set<string>;
+
+		beforeEach(() => {
+			live = new Set();
+			const create = URL.createObjectURL.bind(URL);
+			spyOn(URL, 'createObjectURL').and.callFake((blob) => {
+				const url = create(blob);
+				live.add(url);
+				return url;
+			});
+			spyOn(URL, 'revokeObjectURL').and.callFake((url) => {
+				live.delete(url);
+			});
+			spyOn<any>(component, 'restoreReadingProgress').and.resolveTo();
+			const downloads = TestBed.inject(DownloadService);
+			spyOn(downloads, 'isChapterDownloaded').and.callFake(
+				async (id) => id !== 'online',
+			);
+			spyOn(downloads, 'getBook').and.resolveTo(undefined);
+			spyOn(downloads, 'getChapter').and.callFake(
+				async (id) =>
+					({
+						id,
+						bookId: 'b1',
+						index: 1,
+						title: id,
+						contentType: 'document',
+						pages: [new Blob(['page'])],
+						document: new Blob(['pdf']),
+					}) as any,
+			);
+			spyOn(TestBed.inject(ChapterService), 'getChapter').and.returnValue(
+				of({ id: 'online', index: 2, pages: [] } as any),
+			);
+		});
+
+		it('should be freed when another chapter opens, downloaded or not', async () => {
+			await component.loadChapter('first');
+			const first = [...live];
+			expect(first).toContain(component.chapter()?.documentPath ?? '');
+			expect(first.length).toBe(2);
+
+			await component.loadChapter('second');
+			expect(live.size).toBe(2);
+			expect(first.some((url) => live.has(url))).toBeFalse();
+
+			await component.loadChapter('online');
+			expect(live.size).toBe(0);
+		});
+
+		it('should be freed when the reader closes, even while the chapter loads', async () => {
+			await component.loadChapter('first');
+			const loading = component.loadChapter('second');
+			fixture.destroy();
+			await loading;
+			expect(live.size).toBe(0);
+		});
+
+		it('should keep the URLs of the open chapter when an older load ends late', async () => {
+			const downloads = TestBed.inject(DownloadService);
+			const getChapter = downloads.getChapter as jasmine.Spy;
+			const chapter = await downloads.getChapter('slow');
+			let finish: (value: unknown) => void = () => {};
+			getChapter.and.returnValues(
+				new Promise((resolve) => {
+					finish = resolve;
+				}),
+				Promise.resolve({ ...chapter, id: 'second' }),
+			);
+
+			const slow = component.loadChapter('slow');
+			await component.loadChapter('second');
+			finish(chapter);
+			await slow;
+
+			const shown = component.chapter();
+			expect(shown?.id).toBe('second');
+			expect(live).toContain(shown?.documentPath ?? '');
+			expect(live).toContain(shown?.pages[0].path ?? '');
+		});
+	});
+
 	describe('reader screen', () => {
 		const settle = async () => {
 			await fixture.whenStable();
