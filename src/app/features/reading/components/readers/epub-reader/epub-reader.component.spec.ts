@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { SettingsService } from '@features/user/services/settings.service';
 import { createEpub } from '@testing/epub';
 import { TextProgressEvent } from '../text-reader/text-reader.component';
 import { EpubReaderComponent } from './epub-reader.component';
@@ -144,5 +145,64 @@ describe('EpubReaderComponent', () => {
 		expect(element.querySelector('[role="alert"] a')).not.toBeNull();
 		expect(component.isLastSection()).toBeTrue();
 		expect(component.next()).toBeFalse();
+	});
+
+	describe('paragraph being read', () => {
+		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+		const paragraphs = () =>
+			element.querySelectorAll<HTMLElement>('.html-content p');
+		/** Part of the paragraph above the middle of the screen. */
+		const readPart = () => {
+			const { top, height } = paragraphs()[60].getBoundingClientRect();
+			return (window.innerHeight / 2 - top) / height;
+		};
+		const longText = Array.from(
+			{ length: 100 },
+			(_, i) => `<p>${'palavra '.repeat(i < 50 ? 1 : 80)}</p>`,
+		).join('');
+
+		beforeEach(async () => {
+			TestBed.inject(SettingsService).resetSettings();
+			element.style.width = '800px';
+			document.body.style.paddingBottom = '100vh';
+			await open(
+				createEpub('navigation', {
+					'text/letter.xhtml': `<html xmlns="http://www.w3.org/1999/xhtml"><body>${longText}</body></html>`,
+				}),
+			);
+			fixture.autoDetectChanges();
+			component.next();
+			await wait(600);
+			const { top, height } = paragraphs()[60].getBoundingClientRect();
+			window.scrollBy(0, top + height / 2 - window.innerHeight / 2);
+			await wait(200);
+			expect(readPart()).toBeCloseTo(0.5, 1);
+		});
+
+		afterEach(() => {
+			TestBed.inject(SettingsService).resetSettings();
+			document.body.style.paddingBottom = '';
+			window.scrollTo(0, 0);
+		});
+
+		it('stays in place when the text settings or the width change', async () => {
+			TestBed.inject(SettingsService).updateSettings({
+				fontSize: 30,
+				lineHeight: 2.4,
+			});
+			await wait(300);
+			expect(readPart()).toBeCloseTo(0.5, 1);
+
+			element.style.width = '300px';
+			await wait(300);
+			expect(readPart()).toBeCloseTo(0.5, 1);
+		});
+
+		it('is forgotten when another section opens, which starts at the top', async () => {
+			component.next();
+			await wait(300);
+			expect(heading()).toBe('3. Sal e ferrugem');
+			expect(window.scrollY).toBe(0);
+		});
 	});
 });

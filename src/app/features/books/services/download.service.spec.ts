@@ -8,7 +8,7 @@ import { TestBed } from '@angular/core/testing';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { BookBasic, Chapter } from '@models/book.models';
 import { DownloadProgress, OfflineChapter } from '@models/offline.models';
-import { firstValueFrom, switchMap } from 'rxjs';
+import { firstValueFrom, of, switchMap, throwError } from 'rxjs';
 import { BookDeletedError, DownloadService } from './download.service';
 
 describe('DownloadService', () => {
@@ -682,6 +682,29 @@ describe('DownloadService', () => {
 				).toBeRejected();
 				expect(await stored()).toBeUndefined();
 			}
+		});
+
+		it('should save an EPUB whole or not at all, because it is one file', async () => {
+			const epub = remote({
+				contentType: 'document',
+				documentFormat: 'epub',
+				documentPath: 'https://files.example.com/book.epub',
+				pages: [],
+			});
+			const file = new Blob(['epub']);
+			spyOn(TestBed.inject(HttpClient), 'get').and.returnValues(
+				throwError(() => new Error('sem rede')),
+				of(file) as any,
+			);
+
+			await expectAsync(download(service, book, epub)).toBeRejected();
+			expect(await service.getChapter('spec-ch-dl')).toBeUndefined();
+
+			expect(await download(service, book, epub)).toBeTrue();
+			const saved = await service.getChapter('spec-ch-dl');
+			expect(saved?.status).toBe('completed');
+			expect(saved?.documentFormat).toBe('epub');
+			expect(saved?.document?.size).toBe(file.size);
 		});
 
 		it('should keep chapters saved by older versions, which have no status', async () => {

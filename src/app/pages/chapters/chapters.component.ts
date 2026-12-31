@@ -1057,7 +1057,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		const value = Math.min(max, Math.max(min, target));
 		if (this.isTextReader()) {
 			this.readingProgress.set(value);
-			this.textReader?.scrollToPercentage(value);
+			(this.textReader ?? this.epubReader())?.scrollToPercentage(value);
 		} else {
 			this.seekToPage(value - 1);
 		}

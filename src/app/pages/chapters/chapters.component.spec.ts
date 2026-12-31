@@ -872,6 +872,47 @@ describe('ChaptersComponent', () => {
 			expect(live.size).toBe(0);
 		});
 
+		it('should open a downloaded EPUB and free its file and pictures', async () => {
+			(
+				TestBed.inject(DownloadService).getChapter as jasmine.Spy
+			).and.callFake(async (id: string) => ({
+				id,
+				bookId: 'b1',
+				index: 1,
+				title: id,
+				contentType: 'document',
+				documentFormat: 'epub',
+				pages: [],
+				document: new Blob([createEpub()]),
+			}));
+			const article = (): Element | null =>
+				fixture.nativeElement.querySelector('article');
+			const open = async (id: string) => {
+				await component.loadChapter(id);
+				for (let i = 0; i < 100 && !article(); i++) {
+					await new Promise((resolve) => setTimeout(resolve, 20));
+					fixture.detectChanges();
+				}
+				component.epubReader()?.scrollToPage(5);
+				fixture.detectChanges();
+			};
+
+			await open('first');
+			expect(article()?.textContent).toContain('O barco rangia.');
+			const first = [...live];
+			expect(first).toContain(component.chapter()?.documentPath ?? '');
+			expect(first.length).toBeGreaterThan(1);
+
+			const next = component.loadChapter('second');
+			fixture.detectChanges();
+			await next;
+			expect(first.some((url) => live.has(url))).toBeFalse();
+
+			await open('second');
+			fixture.destroy();
+			expect(live.size).toBe(0);
+		});
+
 		it('should be freed when the reader closes, even while the chapter loads', async () => {
 			await component.loadChapter('first');
 			const loading = component.loadChapter('second');
@@ -1614,6 +1655,21 @@ describe('ChaptersComponent', () => {
 
 				goToLastSection();
 				expect(text('.chapter-end')).toContain('Próximo capítulo');
+			});
+
+			it('should move through the whole book with the keys of the slider', async () => {
+				await openBook();
+				host()
+					.querySelector('[role="slider"]')
+					?.dispatchEvent(
+						new KeyboardEvent('keydown', {
+							key: 'End',
+							bubbles: true,
+							cancelable: true,
+						}),
+					);
+				fixture.detectChanges();
+				expect(text('article h1')).toBe('3. Sal e ferrugem');
 			});
 
 			it('should save the place in the whole book', async () => {
