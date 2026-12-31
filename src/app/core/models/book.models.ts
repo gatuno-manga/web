@@ -1,5 +1,10 @@
 import { PageRequest } from './miscellaneous.models';
 
+export interface CoverVariant {
+	width: number;
+	url: string;
+}
+
 export interface BookList {
 	id: string;
 	title: string;
@@ -14,6 +19,8 @@ export interface BookList {
 	originalLanguageCode?: string | null;
 
 	coverMetadata?: ImageMetadata;
+	/** Other sizes of the cover, for places that show it small. */
+	coverVariants?: CoverVariant[];
 	sensitiveContent?: SensitiveContentResponse[];
 }
 
