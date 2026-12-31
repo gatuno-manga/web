@@ -53,7 +53,7 @@
 		heading="Eventos recentes"
 		[description]="events().length ? undefined : 'Os eventos aparecem aqui enquanto a página está aberta.'"
 	>
-		<ul>
+		<ul [class.events]="events().length">
 			@for (event of events(); track event) {
 				<li animate.enter="menu-enter">
 					<app-work-row [state]="event.state" [bookId]="event.bookId" [bookTitle]="event.bookTitle">

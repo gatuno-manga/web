@@ -46,7 +46,7 @@
 	</app-settings-section>
 
 	<app-settings-section heading="Fila de processamento" [description]="work()?.summary ?? 'Carregando…'">
-		<ul>
+		<ul class="work">
 			@for (job of work()?.jobs; track job.id) {
 				<li animate.enter="menu-enter">
 					<app-work-row [state]="job.state" [bookId]="job.bookId" [bookTitle]="job.bookTitle">
@@ -70,7 +70,7 @@
 	</app-settings-section>
 
 	<app-settings-section heading="Status do scraping">
-		<div class="columns">
+		<div class="columns scraping">
 			@for (item of scraping(); track item.label) {
 				<div class="status">
 					<h3>{{ item.label }} · {{ item.total | number }}</h3>

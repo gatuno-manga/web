@@ -86,7 +86,7 @@ export class SensitiveContentComponent {
 	private readonly nameField = viewChild<TextInputComponent>('nameField');
 
 	constructor() {
-		effect(() => this.nameField()?.inputRef()?.nativeElement.focus());
+		effect(() => this.focusName());
 		if (isPlatformBrowser(inject(PLATFORM_ID))) this.load();
 	}
 
@@ -104,6 +104,10 @@ export class SensitiveContentComponent {
 	}
 
 	startCreate(): void {
+		if (this.editing() === 'new') {
+			this.focusName();
+			return;
+		}
 		this.openForm('new', { name: '', position: '' });
 	}
 
@@ -191,6 +195,10 @@ export class SensitiveContentComponent {
 			},
 			closeButton: false,
 		});
+	}
+
+	private focusName(): void {
+		this.nameField()?.inputRef()?.nativeElement.focus();
 	}
 
 	private openForm(

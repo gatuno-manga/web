@@ -168,12 +168,10 @@ export class HomeComponent {
 		this.loadFailed.set(false);
 		const error = () => this.loadFailed.set(true);
 
-		this.dashboardService
-			.getOverview()
-			.subscribe({
-				next: (overview) => this.overview.set(overview),
-				error,
-			});
+		this.dashboardService.getOverview().subscribe({
+			next: (overview) => this.overview.set(overview),
+			error,
+		});
 		this.queueJobsService
 			.getQueues()
 			.subscribe({ next: (queues) => this.queues.set(queues), error });

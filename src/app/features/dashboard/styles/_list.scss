@@ -1,5 +1,16 @@
 @use 'mixins';
 
+// The rows bring their own space, so they sit closer to the heading than other content.
+@mixin work-list {
+	margin: -12px 0 0;
+	padding: 0;
+	list-style: none;
+
+	&:empty {
+		margin-top: -16px;
+	}
+}
+
 // Rows of the panel, with a line under each one.
 @mixin row {
 	display: flex;

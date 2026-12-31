@@ -3,11 +3,7 @@ import {
 	HttpTestingController,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import {
-	DashboardOverview,
-	DashboardProgress,
-	QueueStats,
-} from '@models/dashboard.models';
+import { DashboardOverview, DashboardProgress } from '@models/dashboard.models';
 import { DashboardService } from './dashboard.service';
 
 describe('DashboardService', () => {
@@ -58,16 +54,17 @@ describe('DashboardService', () => {
 		req.flush(mockProgress);
 	});
 
-	it('getQueueStats should call books/dashboard/queue-stats', () => {
-		const mockStats: QueueStats = { waiting: 1 } as any;
+	it('getQueueStats reads the list that the API sends and the object that it documents', () => {
+		const queues = [{ name: 'book-update-queue' }];
 
-		service.getQueueStats().subscribe((stats) => {
-			expect(stats).toEqual(mockStats);
-		});
-
-		const req = httpMock.expectOne('books/dashboard/queue-stats');
-		expect(req.request.method).toBe('GET');
-		req.flush(mockStats);
+		for (const response of [queues, { queues }]) {
+			let stats: unknown;
+			service.getQueueStats().subscribe((value) => {
+				stats = value;
+			});
+			httpMock.expectOne('books/dashboard/queue-stats').flush(response);
+			expect(stats).toEqual(queues);
+		}
 	});
 
 	it('forceUpdateAll should call books/check-all-updates', () => {

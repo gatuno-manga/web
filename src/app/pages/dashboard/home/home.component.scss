@@ -2,10 +2,8 @@
 @use '../../../features/user/styles/settings';
 @use 'mixins';
 
-ul {
-	margin: 0;
-	padding: 0;
-	list-style: none;
+.work {
+	@include list.work-list;
 }
 
 dl,
@@ -22,6 +20,9 @@ dd {
 }
 
 .books {
+	margin: 12px 0 0;
+	padding: 0;
+	list-style: none;
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr));
 	gap: 12px;
@@ -103,6 +104,10 @@ dd {
 	}
 }
 
+.scraping {
+	margin-top: 12px;
+}
+
 .status h3 {
 	margin-bottom: 12px;
 	@include settings.label;
@@ -177,7 +182,6 @@ dd,
 	font-size: 14px;
 	font-weight: 600;
 	line-height: 20px;
-	font-variant-numeric: tabular-nums;
 	text-align: right;
 }
 

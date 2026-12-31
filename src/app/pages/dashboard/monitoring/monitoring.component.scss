@@ -6,9 +6,12 @@
 }
 
 ul {
-	margin: 0;
-	padding: 0;
-	list-style: none;
+	@include list.work-list;
+
+	// This heading has no description when there are events.
+	&.events {
+		margin-top: 0;
+	}
 }
 
 .update-all {

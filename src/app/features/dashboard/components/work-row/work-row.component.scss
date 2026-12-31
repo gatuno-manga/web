@@ -52,6 +52,7 @@ a.title {
 }
 
 .detail {
+	margin-top: 2px;
 	@include settings.description;
 
 	&:empty {

@@ -23,7 +23,7 @@
 			appearance="atom"
 			[variant]="editing() ? 'outline' : 'primary'"
 			[tone]="editing() ? 'neutral' : 'primary'"
-			[disabled]="!categories() || editing() === 'new'"
+			[disabled]="!categories()"
 			(click)="startCreate()"
 		>
 			Nova categoria
@@ -39,7 +39,7 @@
 				id="category-name"
 				appearance="outlined"
 				label="Nome"
-				formControlName="name"
+				[formControl]="form.controls.name"
 				[errors]="form.controls.name.errors"
 				[touched]="form.controls.name.touched"
 			/>
@@ -50,7 +50,7 @@
 					id="category-position"
 					appearance="outlined"
 					[label]="'Posição (1 a ' + categories()?.length + ')'"
-					formControlName="position"
+					[formControl]="form.controls.position"
 				/>
 			}
 		</div>
