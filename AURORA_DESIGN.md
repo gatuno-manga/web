@@ -363,6 +363,20 @@ Todo arquivo SCSS que usar animações **deve** incluir:
 
 ---
 
+## Componentes no Figma
+
+O desenho dos componentes fica no arquivo [Gatuno no Figma](https://www.figma.com/design/QlUrvomONqwfefHCwTg0Hh/Gatuno), compartilhado com o app. Todo componente se chama `<Platform>/<Tier>/<Group>/<Name>`, por exemplo `Web/Organism/Shell web/Header`:
+
+- **`Core`** — usado pela web e pelo app
+- **`Web`** — só da web
+- **`App`** — só do app
+
+> **Regra:** As páginas da web usam só componentes `Core` e `Web`. Uma mudança visual em um componente `Core` afeta também o app Flutter e passa primeiro pelo Figma.
+
+O esquema completo, o componente Angular de cada um e as lacunas estão em [`docs/guidelines/figma-componentes.md`](./docs/guidelines/figma-componentes.md).
+
+---
+
 ## Implementado até agora
 
 | Área | Status | Arquivo |
