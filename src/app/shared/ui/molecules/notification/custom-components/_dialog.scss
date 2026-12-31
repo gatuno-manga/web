@@ -102,6 +102,9 @@
 // A checkbox that is a whole row, 48px high, and not just its box.
 @mixin checkbox-row {
 	display: grid;
+	flex-shrink: 0;
+	align-items: center;
+	min-height: 48px;
 	padding-inline: 15px;
 	border-radius: 8px;
 	accent-color: var(--primary-color);

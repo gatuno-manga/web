@@ -81,7 +81,7 @@ export class BookRelationshipService {
 			sequence: 'Sequência',
 			'spin-off': 'Spin-off',
 			doujinshi: 'Doujinshi',
-			'same-franchise': 'Mesma Franquia',
+			'same-franchise': 'Mesma franquia',
 			related: 'Relacionado',
 			adaptation: 'Adaptação',
 			crossover: 'Crossover',

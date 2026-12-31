@@ -3,7 +3,11 @@
 :host {
 	position: fixed;
 	inset: 0;
-	z-index: 10000;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	padding: 0;
+	border: none;
 	background-color: rgb(from var(--black) r g b / 0.88);
 }
 
@@ -34,7 +38,7 @@ figure {
 img {
 	display: block;
 	max-width: 100%;
-	max-height: min(816px, 100dvh - 208px);
+	max-height: min(816px, 100dvh - 144px);
 	border-radius: 8px;
 	object-fit: contain;
 	opacity: 0;

@@ -14,6 +14,7 @@
     @if (leftIconInput()) {
       <app-icons
         [name]="leftIconInput()!"
+        [size]="appearance() === 'outlined' ? '16px' : '24px'"
         (click)="onLeftIconClick($event)"
         [ngClass]="{ clickable: !!leftIconClick() }"
         />
