@@ -1,203 +1,185 @@
-import { CommonModule, isPlatformBrowser } from '@angular/common';
+import { isPlatformBrowser } from '@angular/common';
 import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
 	inject,
-	OnDestroy,
-	OnInit,
 	PLATFORM_ID,
 	signal,
 } from '@angular/core';
-import { RouterModule } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NotificationService } from '@core/services/notification/notification.service';
 import { MqttService } from '@core/services/realtime/mqtt.service';
+import { LoadErrorComponent } from '@features/dashboard/components/load-error/load-error.component';
+import { NumberCardComponent } from '@features/dashboard/components/number-card/number-card.component';
+import { WorkRowComponent } from '@features/dashboard/components/work-row/work-row.component';
 import { DashboardService } from '@features/dashboard/services/dashboard.service';
+import { QueueJobsService } from '@features/dashboard/services/queue-jobs.service';
+import { SettingsPageComponent } from '@features/user/components/settings-page/settings-page.component';
+import { SettingsSectionComponent } from '@features/user/components/settings-section/settings-section.component';
 import {
-	UpdateCompletedEvent,
-	UpdateFailedEvent,
-	UpdateStartedEvent,
-} from '@models/book-events.model';
-import {
+	JobQueue,
 	QueueCounts,
-	QueueStats,
 	RecentQueueEvent,
+	WorkState,
 } from '@models/dashboard.models';
+import { ChapterIndexPipe } from '@shared/utils/pipes/chapter-index.pipe';
 import { QueueLabelPipe } from '@shared/utils/pipes/queue-label-pipe';
 import { TimeAgoPipe } from '@shared/utils/pipes/time-ago-pipe';
-import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
-import { interval, Subscription } from 'rxjs';
+import {
+	catchError,
+	exhaustMap,
+	finalize,
+	map,
+	merge,
+	of,
+	Subject,
+	timer,
+} from 'rxjs';
 
-const EMPTY_COUNTS: QueueCounts = {
-	waiting: 0,
-	active: 0,
-	completed: 0,
-	failed: 0,
-	delayed: 0,
-};
-const EMPTY_QUEUE_STATS: QueueStats = { queues: [] };
+const REFRESH_INTERVAL = 10_000;
+const MAX_EVENTS = 20;
+
+const NUMBERS: { label: string; count: keyof QueueCounts }[] = [
+	{ label: 'Em execução', count: 'active' },
+	{ label: 'Na fila', count: 'waiting' },
+	{ label: 'Agendados', count: 'delayed' },
+	{ label: 'Concluídos', count: 'completed' },
+	{ label: 'Falharam', count: 'failed' },
+];
 
 @Component({
 	selector: 'app-monitoring',
-	standalone: true,
 	imports: [
-		CommonModule,
-		IconsComponent,
-		RouterModule,
 		ButtonComponent,
+		ChapterIndexPipe,
+		LoadErrorComponent,
+		NumberCardComponent,
 		QueueLabelPipe,
+		SettingsPageComponent,
+		SettingsSectionComponent,
 		TimeAgoPipe,
+		WorkRowComponent,
 	],
 	templateUrl: './monitoring.component.html',
 	styleUrl: './monitoring.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class MonitoringComponent implements OnInit, OnDestroy {
-	private dashboardService = inject(DashboardService);
-	private wsService = inject(MqttService);
-	private platformId = inject(PLATFORM_ID);
+export class MonitoringComponent {
+	private readonly dashboardService = inject(DashboardService);
+	private readonly queueJobsService = inject(QueueJobsService);
+	private readonly notificationService = inject(NotificationService);
+	private readonly mqttService = inject(MqttService);
 
-	queueStats = signal<QueueStats>(EMPTY_QUEUE_STATS);
-	recentEvents = signal<RecentQueueEvent[]>([]);
-	isLoading = signal(true);
+	/** Undefined until they load. */
+	readonly queues = signal<JobQueue[] | undefined>(undefined);
+	readonly loadFailed = signal(false);
+	readonly updatingAll = signal(false);
+	readonly events = signal<RecentQueueEvent[]>([]);
+	readonly now = signal(Date.now());
 
-	/** Soma de contagens de todas as filas */
-	aggregateCounts = computed<QueueCounts>(() =>
-		this.queueStats().queues.reduce(
-			(acc, q) => ({
-				waiting: acc.waiting + (q.counts.waiting ?? 0),
-				active: acc.active + (q.counts.active ?? 0),
-				completed: acc.completed + (q.counts.completed ?? 0),
-				failed: acc.failed + (q.counts.failed ?? 0),
-				delayed: acc.delayed + (q.counts.delayed ?? 0),
-			}),
-			{ ...EMPTY_COUNTS },
-		),
+	readonly numbers = computed(() =>
+		NUMBERS.map(({ label, count }) => ({
+			label,
+			value: this.queues()?.reduce(
+				(sum, { counts }) => sum + counts[count],
+				0,
+			),
+		})),
 	);
 
-	private wsSubscriptions: Subscription[] = [];
-	private pollSubscription?: Subscription;
+	private readonly refresh$ = new Subject<void>();
 
-	ngOnInit() {
-		if (isPlatformBrowser(this.platformId)) {
-			this.loadQueueStats();
-			this.setupWebSocket();
-			this.startPolling();
-		}
+	constructor() {
+		if (!isPlatformBrowser(inject(PLATFORM_ID))) return;
+
+		merge(timer(0, REFRESH_INTERVAL), this.refresh$)
+			.pipe(
+				// Many events can arrive together: one request at a time is enough.
+				exhaustMap(() =>
+					this.queueJobsService
+						.getQueues()
+						.pipe(catchError(() => of(null))),
+				),
+				takeUntilDestroyed(),
+			)
+			.subscribe((queues) => {
+				this.now.set(Date.now());
+				this.loadFailed.set(!queues);
+				if (queues) this.queues.set(queues);
+			});
+
+		if (!this.mqttService.isConnected()) this.mqttService.connect();
+		merge(
+			this.eventsOf(this.mqttService.bookUpdateStarted$, 'active'),
+			this.eventsOf(this.mqttService.bookUpdateCompleted$, 'completed'),
+			this.eventsOf(this.mqttService.bookUpdateFailed$, 'failed'),
+		)
+			.pipe(takeUntilDestroyed())
+			.subscribe((event) => {
+				this.now.set(Date.now());
+				this.events.update((events) =>
+					[event, ...events].slice(0, MAX_EVENTS),
+				);
+				this.refresh();
+			});
 	}
 
-	ngOnDestroy() {
-		for (const sub of this.wsSubscriptions) {
-			sub.unsubscribe();
-		}
-		this.pollSubscription?.unsubscribe();
+	refresh(): void {
+		this.refresh$.next();
 	}
 
-	loadQueueStats() {
-		this.dashboardService.getQueueStats().subscribe({
-			next: (data) => {
-				this.queueStats.set(data);
-				this.isLoading.set(false);
-			},
-			error: (error) => {
-				console.error('Erro ao carregar estatísticas:', error);
-				this.isLoading.set(false);
-			},
-		});
+	updateAll(): void {
+		if (this.updatingAll()) return;
+
+		this.updatingAll.set(true);
+		this.dashboardService
+			.forceUpdateAll()
+			.pipe(finalize(() => this.updatingAll.set(false)))
+			.subscribe({
+				next: () => {
+					this.notificationService.success(
+						'Os livros entraram na fila de atualização.',
+					);
+					this.refresh();
+				},
+				error: () =>
+					this.notificationService.error(
+						'Não foi possível atualizar os livros. Tente de novo.',
+					),
+			});
 	}
 
-	setupWebSocket() {
-		if (
-			!this.wsService.connectionState() ||
-			String(this.wsService.connectionState()) !== 'connected'
-		) {
-			this.wsService.connect();
-		}
+	summary({ active, waiting, delayed }: QueueCounts): string {
+		const parts = [
+			active && `${active} em execução`,
+			waiting && `${waiting} na fila`,
+			delayed && `${delayed} ${delayed === 1 ? 'agendado' : 'agendados'}`,
+		].filter((part) => typeof part === 'string');
+		if (!parts.length) return 'Nada nesta fila.';
+		return `${new Intl.ListFormat('pt-BR').format(parts)}.`;
+	}
 
-		const startedSub = this.wsService.bookUpdateStarted$.subscribe(
-			(event: UpdateStartedEvent) => {
-				this.addRecentEvent({
-					id: event.jobId,
-					bookId: event.bookId,
-					bookTitle: event.bookTitle,
-					timestamp: event.timestamp,
-					status: 'active',
-				});
-				this.loadQueueStats();
-			},
+	private eventsOf(
+		events$: MqttService['bookUpdateStarted$'],
+		state: WorkState,
+	) {
+		return events$.pipe(
+			map(
+				({
+					jobId,
+					bookId,
+					bookTitle,
+					timestamp,
+				}): RecentQueueEvent => ({
+					id: jobId,
+					bookId,
+					bookTitle,
+					timestamp,
+					state,
+				}),
+			),
 		);
-
-		const completedSub = this.wsService.bookUpdateCompleted$.subscribe(
-			(event: UpdateCompletedEvent) => {
-				this.addRecentEvent({
-					id: event.jobId,
-					bookId: event.bookId,
-					bookTitle: event.bookTitle,
-					timestamp: event.timestamp,
-					status: 'completed',
-				});
-				this.loadQueueStats();
-			},
-		);
-
-		const failedSub = this.wsService.bookUpdateFailed$.subscribe(
-			(event: UpdateFailedEvent) => {
-				this.addRecentEvent({
-					id: event.jobId,
-					bookId: event.bookId,
-					bookTitle: event.bookTitle,
-					timestamp: event.timestamp,
-					status: 'failed',
-				});
-				this.loadQueueStats();
-			},
-		);
-
-		this.wsSubscriptions.push(startedSub, completedSub, failedSub);
-	}
-
-	addRecentEvent(event: RecentQueueEvent) {
-		const current = this.recentEvents();
-		this.recentEvents.set([event, ...current].slice(0, 20));
-	}
-
-	startPolling() {
-		this.pollSubscription = interval(10000).subscribe(() => {
-			this.loadQueueStats();
-		});
-	}
-
-	forceUpdateAll() {
-		this.dashboardService.forceUpdateAll().subscribe({
-			next: () => setTimeout(() => this.loadQueueStats(), 1000),
-			error: (error: unknown) =>
-				console.error('Erro ao forçar atualização:', error),
-		});
-	}
-
-	getStatusIcon(status?: string): string {
-		switch (status) {
-			case 'active':
-				return 'loader';
-			case 'completed':
-				return 'check-circle';
-			case 'failed':
-				return 'x-circle';
-			default:
-				return 'clock';
-		}
-	}
-
-	getStatusClass(status?: string): string {
-		switch (status) {
-			case 'active':
-				return 'status-active';
-			case 'completed':
-				return 'status-completed';
-			case 'failed':
-				return 'status-failed';
-			default:
-				return 'status-waiting';
-		}
 	}
 }

@@ -24,7 +24,7 @@ describe('RandomFilterModalComponent', () => {
 
 	it('should initialize with default values', () => {
 		expect(component.randomizeTags()).toBeTrue();
-		expect(component.randomizeTypes()).toBeFalse();
+		expect(component.randomizeTypes()).toBeTrue();
 		expect(component.randomizeSensitive()).toBeFalse();
 	});
 

@@ -142,6 +142,7 @@ type ChapterLoadFailureDiagnostic = {
 		ChapterCommentsComponent,
 		BlurhashComponent,
 	],
+	providers: [ChapterIndexPipe],
 	templateUrl: './chapters.component.html',
 	styleUrl: './chapters.component.scss',
 	host: { '(window:keydown)': 'onKeydown($event)' },
@@ -149,6 +150,7 @@ type ChapterLoadFailureDiagnostic = {
 export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	private activatedRoute = inject(ActivatedRoute);
 	private chapterService = inject(ChapterService);
+	private chapterIndexPipe = inject(ChapterIndexPipe);
 	private userTokenService = inject(UserTokenService);
 	private modalNotificationService = inject(ModalNotificationService);
 	private notificationService = inject(NotificationService);
@@ -211,9 +213,9 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		() => this.resumingChapterId() === this.chapter()?.id,
 	);
 
-	private readonly chapterLoadErrorModalTitle = 'Erro ao carregar capítulo';
+	private readonly chapterLoadErrorModalTitle = 'O capítulo não abriu';
 	private readonly chapterLoadErrorModalMessage =
-		'Erro ao carregar o capítulo.';
+		'Confira a internet e tente de novo.';
 	private activeChapterLoadErrorModalId: string | null = null;
 	private dismissedChapterLoadErrorModalId: string | null = null;
 	private suppressChapterLoadErrorOnClose = true;
@@ -872,7 +874,15 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			this.chapterLoadErrorModalMessage,
 			[
 				{
-					label: 'Tentar novamente',
+					label: 'Voltar',
+					type: 'secondary',
+					callback: () => {
+						this.activeChapterLoadErrorModalId = null;
+						this.backPage();
+					},
+				},
+				{
+					label: 'Tentar de novo',
 					type: 'primary',
 					callback: () => {
 						this.activeChapterLoadErrorModalId = null;
@@ -884,14 +894,6 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 							false,
 							'retry-modal',
 						);
-					},
-				},
-				{
-					label: 'Voltar',
-					type: 'secondary',
-					callback: () => {
-						this.activeChapterLoadErrorModalId = null;
-						this.backPage();
 					},
 				},
 			],
@@ -1272,8 +1274,8 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 				!(await this.downloadService.getChapter(targetChapterId))
 			) {
 				this.modalNotificationService.show(
-					'Você chegou ao fim',
-					'Você chegou ao último capítulo baixado e está sem internet.',
+					'Acabaram os baixados',
+					'Este é o último capítulo baixado. Conecte para continuar.',
 					[{ label: 'Entendi', type: 'primary' }],
 					'warning',
 				);
@@ -1322,13 +1324,13 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		const current = this.chapter();
 		if (current) {
 			this.modalNotificationService.show(
-				'Redefinir Capítulo',
-				'Tem certeza que deseja redefinir este capítulo?',
+				`Redefinir o capítulo ${this.chapterIndexPipe.transform(current.index)}?`,
+				'As páginas são buscadas de novo na fonte.',
 				[
-					{ label: 'Cancelar', type: 'primary' },
+					{ label: 'Cancelar', type: 'secondary' },
 					{
 						label: 'Redefinir',
-						type: 'danger',
+						type: 'primary',
 						callback: () => {
 							this.chapterService
 								.resetChapter(current.id)
@@ -1567,11 +1569,11 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		) {
 			this.modalNotificationService.show(
 				'Entre para salvar páginas',
-				'As páginas salvas ficam na sua conta. Deseja fazer login?',
+				'As páginas salvas ficam na sua conta.',
 				[
 					{ label: 'Cancelar', type: 'secondary' },
 					{
-						label: 'Fazer login',
+						label: 'Entrar',
 						type: 'primary',
 						callback: () =>
 							this.router.navigate(['/auth/login'], {

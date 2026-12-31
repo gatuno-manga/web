@@ -1,5 +1,4 @@
-import { TestBed } from '@angular/core/testing';
-import { ThemeSetupModalComponent } from '@ui/organisms/theme-setup-modal/theme-setup-modal.component';
+import { THEMES } from '@core/services/theme/theme.service';
 import { withThemeFromCookie } from './theme-cookie';
 
 describe('withThemeFromCookie', () => {
@@ -7,13 +6,9 @@ describe('withThemeFromCookie', () => {
 		'<!DOCTYPE html><html lang="pt-BR" data-beasties-container><head></head></html>';
 
 	it('should render every theme the user can choose', () => {
-		const { themes } = TestBed.createComponent(
-			ThemeSetupModalComponent,
-		).componentInstance;
-
-		for (const { id } of themes) {
-			expect(withThemeFromCookie(page, id)).toContain(
-				`<html data-theme="${id}" lang="pt-BR" data-beasties-container>`,
+		for (const { value } of THEMES) {
+			expect(withThemeFromCookie(page, value)).toContain(
+				`<html data-theme="${value}" lang="pt-BR" data-beasties-container>`,
 			);
 		}
 	});

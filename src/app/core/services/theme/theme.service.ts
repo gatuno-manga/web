@@ -15,6 +15,15 @@ const THEME_KEY = 'theme';
 const CUSTOM_COLORS_KEY = 'custom_colors';
 
 export type AppTheme = 'light' | 'dark' | 'true-dark' | string;
+
+export const THEMES: { value: AppTheme; label: string; icon: string }[] = [
+	{ value: 'light', label: 'Claro', icon: 'sun' },
+	{ value: 'dark', label: 'Escuro', icon: 'moon' },
+	{ value: 'true-dark', label: 'Preto (OLED)', icon: 'contrast' },
+	{ value: 'dracula', label: 'Dracula', icon: 'moon' },
+	{ value: 'slate', label: 'Slate', icon: 'layers' },
+];
+
 export type CustomColors = Record<string, string>;
 
 @Injectable({
@@ -92,7 +101,6 @@ export class ThemeService {
 
 	public setTheme(theme: AppTheme): void {
 		this.currentTheme.set(theme);
-		this.hasUserSelectedTheme.set(true);
 	}
 
 	public setThemeFromServer(theme: AppTheme): void {

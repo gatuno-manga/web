@@ -1,0 +1,22 @@
+<div class="menu">
+	<p class="title">Painel</p>
+
+	<nav #nav aria-label="Painel">
+		@for (link of links(); track link.path) {
+			<a
+				#anchor
+				[routerLink]="link.path"
+				routerLinkActive="active"
+				ariaCurrentWhenActive="page"
+				(isActiveChange)="$event && revealTab(nav, anchor)"
+			>
+				<app-icons [name]="link.icon" size="20px" />
+				<span>{{ link.label }}</span>
+			</a>
+		}
+	</nav>
+</div>
+
+<main>
+	<router-outlet />
+</main>

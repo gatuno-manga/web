@@ -100,13 +100,13 @@ export class BookMenuService {
 
 	private downloadBook(book: MenuBook) {
 		this.modalService.show(
-			'Baixar Livro',
-			`Deseja baixar todos os capítulos do livro "${book.title}"?`,
+			'Salvar para ler sem internet?',
+			`Baixa todos os capítulos de “${book.title}” neste aparelho. Pode demorar.`,
 			[
-				{ label: 'Cancelar', type: 'primary' },
+				{ label: 'Cancelar', type: 'secondary' },
 				{
-					label: 'Baixar',
-					type: 'danger',
+					label: 'Salvar',
+					type: 'primary',
 					callback: () =>
 						this.ongoingWork.track(() =>
 							this.confirmDownloadBook(book),
@@ -129,8 +129,8 @@ export class BookMenuService {
 
 		try {
 			this.modalService.show(
-				'Aguarde',
-				'Iniciando download...',
+				'Preparando o download',
+				`Buscando os capítulos de “${book.title}”.`,
 				[],
 				'info',
 			);
@@ -146,10 +146,10 @@ export class BookMenuService {
 
 			if (chapters.length === 0) {
 				this.modalService.show(
-					'Erro',
-					'Este livro não possui capítulos.',
-					[{ label: 'Ok', type: 'primary' }],
-					'error',
+					'Nenhum capítulo ainda',
+					'Este livro ainda não tem capítulos para ler ou baixar.',
+					[{ label: 'Entendi', type: 'primary' }],
+					'info',
 				);
 				return;
 			}
@@ -234,9 +234,9 @@ export class BookMenuService {
 			console.error('Error starting download', e);
 			if (isLatest()) this.isDownloadingBook.set(false);
 			this.modalService.show(
-				'Erro',
-				'Erro ao iniciar download.',
-				[{ label: 'Ok', type: 'primary' }],
+				'O download não começou',
+				'Confira a internet e tente de novo.',
+				[{ label: 'Entendi', type: 'primary' }],
 				'error',
 			);
 		}
@@ -244,10 +244,10 @@ export class BookMenuService {
 
 	private deleteDownloadedBook(book: MenuBook) {
 		this.modalService.show(
-			'Excluir Download',
-			`Deseja excluir o livro "${book.title}" dos downloads?`,
+			'Excluir o download?',
+			`Os capítulos de “${book.title}” saem deste aparelho.`,
 			[
-				{ label: 'Cancelar', type: 'primary' },
+				{ label: 'Cancelar', type: 'secondary' },
 				{
 					label: 'Excluir',
 					type: 'danger',
@@ -291,13 +291,13 @@ export class BookMenuService {
 
 	private fixCovers(book: MenuBook) {
 		this.modalService.show(
-			'Corrigir Capas',
-			`Deseja tentar corrigir automaticamente as capas do livro "${book.title}"?`,
+			'Corrigir todas as capas?',
+			`O sistema tenta baixar de novo as capas de “${book.title}”.`,
 			[
-				{ label: 'Cancelar', type: 'primary' },
+				{ label: 'Cancelar', type: 'secondary' },
 				{
 					label: 'Corrigir',
-					type: 'danger',
+					type: 'primary',
 					callback: () => {
 						this.bookService.fixAllCovers(book.id).subscribe({
 							next: () => {

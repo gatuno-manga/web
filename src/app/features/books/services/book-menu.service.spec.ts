@@ -96,7 +96,7 @@ describe('BookMenuService', () => {
 
 		await choose('Baixar Livro');
 		expect(ongoingWork.isWorking()).toBeFalse();
-		const download = confirm('Baixar');
+		const download = confirm('Salvar');
 		expect(ongoingWork.isWorking()).toBeTrue();
 
 		chapters.next([]);
@@ -118,7 +118,7 @@ describe('BookMenuService', () => {
 		downloads.startBookDownload.and.resolveTo(async () => false);
 
 		await choose('Baixar Livro');
-		await confirm('Baixar');
+		await confirm('Salvar');
 
 		expect(success).not.toHaveBeenCalled();
 		expect(warning.calls.mostRecent().args[0]).toContain('1 capítulo(s)');
@@ -152,7 +152,7 @@ describe('BookMenuService', () => {
 
 		await choose('Baixar Livro');
 		(TestBed.inject(BookMenuService) as any).downloadService = real;
-		await confirm('Baixar');
+		await confirm('Salvar');
 		const left = await real.getBook('b1');
 		await real.deleteBook('b1');
 		db.close();
@@ -190,10 +190,10 @@ describe('BookMenuService', () => {
 			};
 
 			await choose('Baixar Livro');
-			const oldRun = confirm('Baixar');
+			const oldRun = confirm('Salvar');
 			await called(firstRun);
 			await choose('Baixar Livro');
-			const newRun = confirm('Baixar');
+			const newRun = confirm('Salvar');
 			await called(second);
 			endOldRun = async () => {
 				failOldRun(new BookDeletedError());
@@ -243,7 +243,7 @@ describe('BookMenuService', () => {
 			downloads.startBookDownload.and.rejectWith(new Error('falhou'));
 
 			await choose('Baixar Livro');
-			await confirm('Baixar');
+			await confirm('Salvar');
 
 			expect(
 				TestBed.inject(BookMenuService).isDownloadingBook(),
@@ -273,7 +273,7 @@ describe('BookMenuService', () => {
 		const menu = TestBed.inject(BookMenuService);
 
 		await choose('Baixar Livro');
-		await confirm('Baixar');
+		await confirm('Salvar');
 
 		expect(download).toHaveBeenCalledTimes(1);
 		expect(menu.isDownloadingBook()).toBeFalse();

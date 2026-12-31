@@ -97,3 +97,13 @@
 @mixin glass-panel {
 	@include glass-backdrop(24px, 180%);
 }
+
+// Painel dos menus que saem dos botões do cabeçalho.
+@mixin menu-panel {
+	padding: 8px;
+	border: 1px solid var(--border-color);
+	border-radius: 12px;
+	background-color: var(--secondary-color);
+	box-shadow: 0 4px 12px rgb(from var(--black) r g b / 0.5);
+	overflow-y: auto;
+}
