@@ -1,6 +1,5 @@
 import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { RemoteReadingProgress } from '@models/reading-progress-events.model';
 import { ReadingProgressService } from './reading-progress.service';
 
 describe('ReadingProgressService pending read marks', () => {
@@ -128,12 +127,27 @@ describe('ReadingProgressService local storage', () => {
 			bookId: 'book-1',
 			pageIndex: 7,
 			updatedAt: new Date('2026-01-02'),
-		} as RemoteReadingProgress;
+		};
 
 		await storeOldRow('2026-01-03');
 		expect((await service.storeServerProgress(remote))?.pageIndex).toBe(4);
 
 		await storeOldRow('2026-01-01');
 		expect((await service.storeServerProgress(remote))?.pageIndex).toBe(7);
+	});
+
+	it('should not replace a chapter the account already has with the one read as a guest', async () => {
+		await service.saveProgress('save-1', 'book-1', 2, 'user-a');
+		await service.saveProgress('save-1', 'book-1', 9, 'guest');
+		await service.saveProgress('save-2', 'book-1', 4, 'guest');
+
+		await service.migrateGuestProgressToUser('user-a');
+
+		expect((await service.getProgress('save-1', 'user-a'))?.pageIndex).toBe(
+			2,
+		);
+		expect((await service.getProgress('save-2', 'user-a'))?.pageIndex).toBe(
+			4,
+		);
 	});
 });

@@ -225,7 +225,8 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 
 	private objectUrls: string[] = [];
 	private destroyRef = inject(DestroyRef);
-	private maxReadPageIndex = 0;
+	private lastSavedPageIndex = 0;
+	private hasReachedSavedPage = false;
 	private hasMarkedCurrentChapterRead = false;
 	/** After a resume, whose change of layout also scrolls, until the reader moves. */
 	private isWaitingForReader = false;
@@ -548,7 +549,8 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	) {
 		const requestId = ++this.currentLoadRequestId;
 		// Um progresso gravado antes de saber a página salva valeria mais que ela.
-		this.maxReadPageIndex = Number.POSITIVE_INFINITY;
+		this.lastSavedPageIndex = Number.POSITIVE_INFINITY;
+		this.hasReachedSavedPage = false;
 		this.hasMarkedCurrentChapterRead = false;
 		this.isWaitingForReader = false;
 		this.readingProgress.set(0);
@@ -599,7 +601,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			try {
 				await this.restoreReadingProgress();
 			} catch (e) {
-				this.maxReadPageIndex = 0;
+				this.lastSavedPageIndex = 0;
 				console.warn('Erro ao restaurar progresso:', e);
 			}
 		} catch (e) {
@@ -953,9 +955,22 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		// Atualiza progresso visual
 		this.readingProgress.set(visualProgressPercentage);
 
-		// Persistência inteligente (apenas se avançou)
-		if (pageIndex > this.maxReadPageIndex) {
-			this.maxReadPageIndex = pageIndex;
+		// O leitor abre no topo e só depois rola até a página salva; as páginas
+		// desse caminho não são leitura.
+		if (
+			!this.hasReachedSavedPage &&
+			pageIndex >= this.lastSavedPageIndex - 1
+		) {
+			this.hasReachedSavedPage = true;
+			// Por arredondamento o texto pode parar uma página antes da salva, e
+			// gravá-la faria o capítulo recuar a cada abertura.
+			this.lastSavedPageIndex = Math.min(
+				pageIndex,
+				this.lastSavedPageIndex,
+			);
+		}
+		if (this.hasReachedSavedPage && pageIndex !== this.lastSavedPageIndex) {
+			this.lastSavedPageIndex = pageIndex;
 			this.readingProgressService.saveProgress(
 				currentChapter.id,
 				currentChapter.bookId,
@@ -963,12 +978,19 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			);
 		}
 
+		this.markAsReadNearTheEnd(visualProgressPercentage, isLastPage);
+	}
+
+	private markAsReadNearTheEnd(percentage: number, isLastPage = false) {
+		if (this.isNavigating || this.isDragging) return;
+
+		const currentChapter = this.chapter();
 		// Nobody has read a chapter that still lacks pages.
 		if (
+			currentChapter &&
 			!this.isWaitingForReader &&
 			!this.lacksPages(currentChapter) &&
-			(visualProgressPercentage >= this.READ_THRESHOLD_PERCENTAGE ||
-				isLastPage)
+			(percentage >= this.READ_THRESHOLD_PERCENTAGE || isLastPage)
 		) {
 			void this.markCurrentChapterAsRead();
 		}
@@ -1008,10 +1030,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		// Images report every scroll, and the last report may be older than the
 		// sizes on the screen. The other readers are silent when they stay at the end.
 		if (!this.isImageReader()) {
-			this.updateProgressState(
-				this.maxReadPageIndex,
-				this.readingProgress(),
-			);
+			this.markAsReadNearTheEnd(this.readingProgress());
 		}
 	}
 
@@ -1195,7 +1214,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			totalPages,
 		);
 
-		this.maxReadPageIndex = targetPageIndex;
+		this.lastSavedPageIndex = targetPageIndex;
 		// O template converte este valor em rolagem supondo 10 páginas, o que
 		// adiantaria o texto; nele, só scrollToPage conhece o total.
 		this.savedPageIndex.set(

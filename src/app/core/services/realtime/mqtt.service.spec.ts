@@ -183,6 +183,28 @@ describe('MqttService', () => {
 		});
 	});
 
+	it('should deliver reading progress messages with the row and its version', () => {
+		const updatedAt = '2026-01-01T10:00:00.000Z';
+		const received: unknown[] = [];
+		service.progressSynced$.subscribe((row) => received.push(row));
+		service.progressDeleted$.subscribe((event) => received.push(event));
+		service.bookProgressDeleted$.subscribe((event) => received.push(event));
+		const messages = [
+			['progress:synced', { chapterId: 'c1', pageIndex: 3, updatedAt }],
+			['progress:deleted', { chapterId: 'c1', updatedAt }],
+			['progress:book:deleted', { bookId: 'b1', updatedAt }],
+		] as const;
+
+		for (const [event, payload] of messages) {
+			(service as any).handleMessage(
+				'users/user-123/reading-progress',
+				JSON.stringify({ data: { event, payload } }),
+			);
+		}
+
+		expect(received).toEqual(messages.map(([, payload]) => payload));
+	});
+
 	function createMockMqttClient(): {
 		client: jasmine.SpyObj<MqttClient>;
 		emit: (event: string, ...args: unknown[]) => void;

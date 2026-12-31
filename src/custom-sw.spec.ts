@@ -4,7 +4,7 @@ import {
 	ReadingProgressService,
 	SyncQueueItem,
 } from '@features/reading/services/reading-progress.service';
-import { RemoteReadingProgress } from '@models/reading-progress-events.model';
+import { ServerProgress } from '@models/reading-progress-events.model';
 
 interface PageStub {
 	visibilityState: DocumentVisibilityState;
@@ -60,24 +60,53 @@ describe('custom-sw Background Sync', () => {
 	const accept = async (_url: string, { body }: { body: string }) =>
 		new Response(
 			JSON.stringify({
-				data: { ...JSON.parse(body), updatedAt: SERVER_DATE },
+				data: serverRow({
+					...JSON.parse(body),
+					updatedAt: SERVER_DATE,
+				}),
 			}),
 		);
 
+	const serverRow = (row: Partial<ServerProgress> = {}): ServerProgress => ({
+		chapterId: 'sw-1',
+		bookId: 'book-1',
+		pageIndex: 5,
+		updatedAt: SERVER_DATE as unknown as Date,
+		...row,
+	});
+
+	const conflict = async (row: Partial<ServerProgress>) =>
+		new Response(JSON.stringify({ data: serverRow(row) }), { status: 409 });
+
+	const sentBase = () =>
+		JSON.parse(fetchSpy.calls.mostRecent().args[1].body).baseUpdatedAt;
+
 	const acceptedByPage = () =>
-		local.storeServerProgress(
-			{
-				chapterId: 'sw-1',
-				bookId: 'book-1',
-				pageIndex: 5,
-				updatedAt: new Date(SERVER_DATE),
-			} as RemoteReadingProgress,
-			USER,
-			{ pageIndex: 5, timestamp: 1_000 },
-		);
+		local.storeServerProgress(serverRow(), USER, {
+			pageIndex: 5,
+			timestamp: 1_000,
+		});
 
 	const queuedPages = async () =>
 		(await local.getSyncQueue()).map((item) => item.pageIndex);
+
+	const deleteStamps = () =>
+		new Promise((resolve, reject) => {
+			const request = indexedDB.open('gatuno_db');
+			request.onerror = () => reject(request.error);
+			request.onsuccess = () => {
+				const db = request.result;
+				const transaction = db.transaction(
+					'progress_stamps',
+					'readwrite',
+				);
+				transaction.objectStore('progress_stamps').clear();
+				transaction.oncomplete = () => {
+					db.close();
+					resolve(undefined);
+				};
+			};
+		});
 
 	beforeAll(async () => {
 		source = await (await fetch('/custom-sw.js')).text();
@@ -119,6 +148,7 @@ describe('custom-sw Background Sync', () => {
 			await local.removeFromSyncQueue(chapterId);
 			await local.deleteProgress(chapterId, USER);
 		}
+		await deleteStamps();
 	});
 
 	it('should send to the configured API with the authorization and CSRF headers', async () => {
@@ -254,5 +284,355 @@ describe('custom-sw Background Sync', () => {
 
 		expect(await queuedPages()).toEqual([6]);
 		expect((await local.getProgress('sw-1', USER))?.syncedAt).toBeNull();
+	});
+
+	it('should base the save on the last version received from the server', async () => {
+		await local.storeServerProgress(serverRow({ pageIndex: 3 }), USER);
+		await enqueue();
+		const accepted = '2026-01-01T11:00:00.000Z';
+		fetchSpy.and.callFake(
+			async () =>
+				new Response(
+					JSON.stringify({
+						data: serverRow({
+							updatedAt: accepted as unknown as Date,
+						}),
+					}),
+				),
+		);
+
+		await triggerSync();
+		expect(sentBase()).toBe(SERVER_DATE);
+
+		await enqueue({ pageIndex: 6 });
+		await triggerSync();
+		expect(sentBase()).toBe(accepted);
+	});
+
+	it('should give way to the server on a conflict, without sending again', async () => {
+		await enqueue();
+		fetchSpy.and.callFake(() => conflict({ pageIndex: 9 }));
+
+		await triggerSync();
+		await triggerSync();
+
+		expect(fetchSpy).toHaveBeenCalledTimes(1);
+		expect(await queuedPages()).toEqual([]);
+		expect((await local.getProgress('sw-1', USER))?.pageIndex).toBe(9);
+		await enqueue({ pageIndex: 10, timestamp: 3_000 });
+		const next = await local.prepareSend(
+			'sw-1',
+			{ pageIndex: 10, timestamp: 3_000 },
+			USER,
+		);
+		expect(next?.stamp).toEqual(new Date(SERVER_DATE));
+	});
+
+	it('should drop the page of a chapter that no longer exists', async () => {
+		await enqueue();
+		fetchSpy.and.resolveTo(new Response(null, { status: 404 }));
+
+		await triggerSync();
+		await triggerSync();
+
+		expect(fetchSpy).toHaveBeenCalledTimes(1);
+		expect(await queuedPages()).toEqual([]);
+		expect(await local.getProgress('sw-1', USER)).toBeUndefined();
+	});
+
+	it('should note once a page that fails many times', async () => {
+		await enqueue();
+		fetchSpy.and.rejectWith(new TypeError('Failed to fetch'));
+
+		for (let attempt = 0; attempt < 3; attempt++) {
+			await expectAsync(triggerSync()).toBeRejected();
+		}
+
+		expect(
+			(await local.getProgress('sw-1', USER))?.unansweredPages,
+		).toEqual([5]);
+	});
+
+	it('should send again over a save of this browser whose answer was lost', async () => {
+		await enqueue();
+		fetchSpy.and.rejectWith(new TypeError('answer lost'));
+		await expectAsync(triggerSync()).toBeRejected();
+		await enqueue({ pageIndex: 30, timestamp: 2_000 });
+		const accepted = '2026-01-01T12:00:00.000Z';
+		fetchSpy.and.returnValues(
+			conflict({ pageIndex: 5 }),
+			Promise.resolve(
+				new Response(
+					JSON.stringify({
+						data: serverRow({
+							pageIndex: 30,
+							updatedAt: accepted as unknown as Date,
+						}),
+					}),
+				),
+			),
+		);
+
+		await triggerSync();
+
+		expect(sentBase()).toBe(SERVER_DATE);
+		const row = await local.getProgress('sw-1', USER);
+		expect(row?.pageIndex).toBe(30);
+		expect(row?.syncedAt).toEqual(new Date(accepted));
+	});
+
+	it('should keep the notes of the pages turned during the send, which may leave before the next answer', async () => {
+		local.setCurrentUser(USER);
+		await enqueue();
+		local.setOpening('sw-1', USER, 5, true);
+		fetchSpy.and.callFake(async (url, request) => {
+			for (const page of [6, 7]) {
+				await local.saveProgress(
+					'sw-1',
+					'book-1',
+					page,
+					USER,
+					new Date(page * 1_000),
+				);
+			}
+			return accept(url, request);
+		});
+
+		await triggerSync();
+
+		expect(
+			(await local.getProgress('sw-1', USER))?.unansweredPages,
+		).toEqual([6, 7]);
+	});
+
+	it('should not put an older version back over one stored during the send', async () => {
+		await enqueue();
+		const newer = '2026-01-01T12:00:00.000Z' as unknown as Date;
+		fetchSpy.and.callFake(async (url, request) => {
+			await local.storeServerProgress(
+				serverRow({ pageIndex: 15, updatedAt: newer }),
+				USER,
+				undefined,
+				'opening',
+			);
+			return accept(url, request);
+		});
+
+		await triggerSync();
+
+		expect((await local.getProgress('sw-1', USER))?.pageIndex).toBe(15);
+		await local.saveProgress('sw-1', 'book-1', 16, USER, new Date(5_000));
+		const next = await local.prepareSend(
+			'sw-1',
+			{ pageIndex: 16, timestamp: 5_000 },
+			USER,
+		);
+		expect(next?.stamp).toEqual(new Date(newer));
+	});
+
+	describe('after a conflict with an earlier save of this browser', () => {
+		const turnTo = (pageIndex: number) =>
+			local.saveProgress(
+				'sw-1',
+				'book-1',
+				pageIndex,
+				USER,
+				new Date(pageIndex * 1_000),
+			);
+
+		beforeEach(async () => {
+			local.setCurrentUser(USER);
+			local.setOpening('sw-1', USER, 4, true);
+			await turnTo(5);
+			await enqueue({ pageIndex: 6, timestamp: 6_000 });
+		});
+
+		it('should not send again a page that is no longer the one on screen', async () => {
+			fetchSpy.and.callFake(async () => {
+				await turnTo(7);
+				return conflict({ pageIndex: 5 });
+			});
+
+			await triggerSync();
+
+			expect(fetchSpy).toHaveBeenCalledTimes(1);
+			const kept = await local.getProgress('sw-1', USER);
+			expect(kept?.pageIndex).toBe(7);
+			expect(kept?.syncedAt).toBeFalsy();
+		});
+
+		const baseOfNextSend = async (pageIndex: number) =>
+			(
+				await local.prepareSend(
+					'sw-1',
+					{ pageIndex, timestamp: pageIndex * 1_000 },
+					USER,
+				)
+			)?.stamp;
+		const openAt = (pageIndex: number, updatedAt: string) =>
+			local.storeServerProgress(
+				serverRow({
+					pageIndex,
+					updatedAt: updatedAt as unknown as Date,
+				}),
+				USER,
+				undefined,
+				'opening',
+			);
+		const LATER = '2026-01-01T12:00:00.000Z';
+
+		it('should keep a newer version that an open page stored during the send', async () => {
+			fetchSpy.and.callFake(async () => {
+				await openAt(15, LATER);
+				await turnTo(16);
+				return conflict({ pageIndex: 5 });
+			});
+
+			await triggerSync();
+
+			expect(fetchSpy).toHaveBeenCalledTimes(1);
+			expect((await local.getProgress('sw-1', USER))?.pageIndex).toBe(16);
+			expect(await baseOfNextSend(16)).toEqual(new Date(LATER));
+		});
+
+		it('should not base the next page on a version newer than the one an open page shows', async () => {
+			fetchSpy.and.callFake(async () => {
+				await openAt(8, SERVER_DATE);
+				return conflict({
+					pageIndex: 5,
+					updatedAt: LATER as unknown as Date,
+				});
+			});
+
+			await triggerSync();
+			expect((await local.getProgress('sw-1', USER))?.pageIndex).toBe(8);
+			await turnTo(9);
+
+			expect(await baseOfNextSend(9)).toEqual(new Date(SERVER_DATE));
+		});
+
+		it('should follow another device that saves a page this browser had sent before that conflict', async () => {
+			fetchSpy.and.callFake(async () => {
+				await turnTo(7);
+				return conflict({ pageIndex: 5 });
+			});
+			await triggerSync();
+
+			fetchSpy.calls.reset();
+			fetchSpy.and.callFake(() =>
+				conflict({
+					pageIndex: 6,
+					updatedAt: LATER as unknown as Date,
+				}),
+			);
+			await triggerSync();
+
+			expect(fetchSpy).toHaveBeenCalledTimes(1);
+			expect((await local.getProgress('sw-1', USER))?.pageIndex).toBe(6);
+		});
+
+		it('should know the page it sent again when that answer is lost', async () => {
+			fetchSpy.and.callFake(async () => {
+				if (fetchSpy.calls.count() === 1) {
+					return conflict({ pageIndex: 5 });
+				}
+				throw new TypeError('lost');
+			});
+			await expectAsync(triggerSync()).toBeRejected();
+			await turnTo(8);
+
+			fetchSpy.calls.reset();
+			fetchSpy.and.callFake(async (url, request) =>
+				fetchSpy.calls.count() === 1
+					? conflict({
+							pageIndex: 6,
+							updatedAt: LATER as unknown as Date,
+						})
+					: accept(url, request),
+			);
+			await triggerSync();
+
+			expect(fetchSpy).toHaveBeenCalledTimes(2);
+			expect((await local.getProgress('sw-1', USER))?.pageIndex).toBe(8);
+		});
+
+		it('should let a page turned while it sends again be based on the new version', async () => {
+			fetchSpy.and.callFake(async (url, request) => {
+				if (fetchSpy.calls.count() === 1) {
+					return conflict({ pageIndex: 5 });
+				}
+				await turnTo(7);
+				expect(local.getKnownStamp('sw-1', USER)).toEqual(
+					new Date(SERVER_DATE),
+				);
+				return accept(url, request);
+			});
+
+			await triggerSync();
+
+			expect(fetchSpy).toHaveBeenCalledTimes(2);
+			expect((await local.getProgress('sw-1', USER))?.pageIndex).toBe(7);
+		});
+	});
+
+	it('should remove the local page when the conflict is with a deletion', async () => {
+		await enqueue();
+		fetchSpy.and.callFake(() => conflict({ deleted: true }));
+
+		await triggerSync();
+
+		expect(await local.getProgress('sw-1', USER)).toBeUndefined();
+	});
+
+	it('should not send a page older than the one a page sent while it waited', async () => {
+		await enqueue();
+		await navigator.locks
+			.request(`gatuno-progress-${USER}_sw-1`, async () => {
+				const synced = triggerSync();
+				await new Promise((resolve) => setTimeout(resolve, 50));
+				await local.saveProgress(
+					'sw-1',
+					'book-1',
+					6,
+					USER,
+					new Date(2_000),
+				);
+				await local.storeServerProgress(
+					serverRow({ pageIndex: 6 }),
+					USER,
+					{ pageIndex: 6, timestamp: 2_000 },
+				);
+				return { synced };
+			})
+			.then(({ synced }) => synced);
+
+		expect(fetchSpy).not.toHaveBeenCalled();
+		expect(await queuedPages()).toEqual([]);
+	});
+
+	it('should wait for the save of the same chapter that a page is sending', async () => {
+		await enqueue();
+		const steps: string[] = [];
+		fetchSpy.and.callFake((url, request) => {
+			steps.push('worker');
+			return accept(url, request);
+		});
+		let finishPage!: () => void;
+		const pageSave = navigator.locks.request(
+			`gatuno-progress-${USER}_sw-1`,
+			() =>
+				new Promise<void>((resolve) => {
+					finishPage = () => {
+						steps.push('page');
+						resolve();
+					};
+				}),
+		);
+		const synced = triggerSync();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		finishPage();
+		await Promise.all([pageSave, synced]);
+
+		expect(steps).toEqual(['page', 'worker']);
 	});
 });

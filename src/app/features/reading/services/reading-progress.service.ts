@@ -1,8 +1,9 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Inject, Injectable, PLATFORM_ID } from '@angular/core';
+import { Inject, Injectable, inject, PLATFORM_ID } from '@angular/core';
+import { NetworkStatusService } from '@core/services/realtime/network-status.service';
 import {
-	RemoteReadingProgress,
 	SaveProgressDto,
+	ServerProgress,
 } from '@models/reading-progress-events.model';
 import { jwtDecode } from 'jwt-decode';
 
@@ -20,10 +21,13 @@ export interface ReadingProgress {
 	syncedAt?: Date | null;
 	/** Recusado pelo servidor: só é reenviado em outra sessão. */
 	refused?: boolean;
-	/** Data do servidor para a versão que esta leitura ainda não aceita segue. */
-	basedOn?: Date;
 	totalPages?: number;
 	completed?: boolean;
+	/**
+	 * Páginas enviadas daqui sem resposta. O servidor pode ter aceitado uma
+	 * delas, e um conflito com ela não é outro aparelho.
+	 */
+	unansweredPages?: number[];
 }
 
 export interface SyncQueueItem {
@@ -48,6 +52,11 @@ export interface PendingReadMark {
 	createdAt: number;
 }
 
+interface ProgressStamp {
+	id: string; // Chave composta: `${userId}_${chapterId}`
+	updatedAt: Date;
+}
+
 /** Um progresso exato. A hora sozinha não serve: o relógio pode voltar. */
 export type SavedVersion = Pick<
 	SaveProgressDto,
@@ -55,6 +64,26 @@ export type SavedVersion = Pick<
 >;
 
 type ProgressDetails = Pick<ReadingProgress, 'totalPages' | 'completed'>;
+
+/** O que se sabia do capítulo logo antes de um envio. */
+export interface PreparedSend {
+	stamp?: Date;
+	unansweredPages: number[];
+	/** Se quem lê partiu da posição que o servidor tinha. */
+	isPositionKnown: boolean;
+}
+
+/**
+ * De onde veio uma linha do servidor que não aceita um envio daqui: a resposta de
+ * um conflito, ou a posição pedida para abrir o capítulo.
+ */
+type ServerRowOrigin = 'conflict' | 'opening';
+
+type ProgressUpdate = (
+	local: ReadingProgress | undefined,
+	stamp: Date | undefined,
+	key: { id: string; userId: string },
+) => { local?: ReadingProgress; stamp?: Date };
 
 const GUEST_USER_ID = 'guest';
 
@@ -68,13 +97,27 @@ export class ReadingProgressService {
 	private pendingReadMarksStoreName = 'pending_read_marks';
 	private dbPromise: Promise<IDBDatabase> | null = null;
 	private isBrowser: boolean;
+	private stampStoreName = 'progress_stamps';
 	private currentUserId: string = GUEST_USER_ID;
+	private networkStatus = inject(NetworkStatusService);
+	/** O último resultado de cada gravação, que vale se o armazenamento falha. */
+	private lastResults = new Map<string, ReturnType<ProgressUpdate>>();
 	private refusedInThisSession = new Set<string>();
+	/**
+	 * O que esta aba sabe de cada capítulo que abriu nesta conta: se partiu da
+	 * posição do servidor e as páginas que ela mesma mostrou ou gravou.
+	 */
+	private openings = new Map<
+		string,
+		{ isKnown: boolean; pages: Set<number> }
+	>();
 
 	constructor(@Inject(PLATFORM_ID) platformId: object) {
 		this.isBrowser = isPlatformBrowser(platformId);
 		if (this.isBrowser) {
 			this.dbPromise = this.initDB();
+			// Cada uso trata a falha; sem armazenamento ainda se lê com rede.
+			this.dbPromise.catch(() => {});
 		}
 	}
 
@@ -83,7 +126,9 @@ export class ReadingProgressService {
 	 * Usado quando o usuário faz login/logout
 	 */
 	setCurrentUser(userId: string | null): void {
-		this.currentUserId = userId || GUEST_USER_ID;
+		const nextUserId = userId || GUEST_USER_ID;
+		if (nextUserId !== this.currentUserId) this.openings.clear();
+		this.currentUserId = nextUserId;
 		this.refusedInThisSession.clear();
 		console.log(`👤 Usuário de leitura definido: ${this.currentUserId}`);
 	}
@@ -107,16 +152,21 @@ export class ReadingProgressService {
 			if (!this.isBrowser) {
 				return reject('Not in browser');
 			}
-			// Incrementar a versão para forçar o upgrade (v4 para pending_read_marks)
-			const request = indexedDB.open(this.dbName, 4);
+			// Incrementar a versão para forçar o upgrade (v5 para progress_stamps)
+			const request = indexedDB.open(this.dbName, 5);
 
 			request.onerror = (event) => {
 				console.error('Erro ao abrir IndexedDB:', event);
 				reject(event);
 			};
 
+			// Uma aba com a versão anterior do site impede o upgrade até fechar.
+			request.onblocked = () =>
+				reject(new Error('IndexedDB em uso por outra aba'));
+
 			request.onsuccess = (event) => {
 				const db = (event.target as IDBOpenDBRequest).result;
+				this.dbPromise = Promise.resolve(db);
 				resolve(db);
 			};
 
@@ -138,6 +188,14 @@ export class ReadingProgressService {
 				if (!db.objectStoreNames.contains(this.syncStoreName)) {
 					db.createObjectStore(this.syncStoreName, {
 						keyPath: 'chapterId',
+					});
+				}
+
+				// Versão do servidor de cada capítulo; continua depois que o
+				// progresso é apagado, e o Service Worker também a lê.
+				if (!db.objectStoreNames.contains(this.stampStoreName)) {
+					db.createObjectStore(this.stampStoreName, {
+						keyPath: 'id',
 					});
 				}
 
@@ -174,62 +232,219 @@ export class ReadingProgressService {
 		updatedAt?: Date,
 		details?: ProgressDetails,
 	): Promise<void> {
-		try {
-			const saved = await this.updateProgress(
-				chapterId,
-				userId,
-				(local, key) => ({
+		await this.updateProgress(chapterId, userId, (local, stamp, key) => {
+			if (local && this.isBeforeUnseenPosition(local, pageIndex)) {
+				return { local, stamp };
+			}
+			const opening = this.openings.get(key.id) ?? {
+				isKnown: false,
+				pages: new Set(),
+			};
+			opening.pages.add(pageIndex);
+			this.openings.set(key.id, opening);
+
+			const kept = this.keepUnsentDetails(local, details);
+			// Ao fechar ou navegar, o envio sai e nada mais é gravado: a página
+			// fica anotada desde já.
+			const maySendOnLeaving =
+				opening.isKnown && !this.networkStatus.isOffline();
+			return {
+				local: {
 					...key,
 					chapterId,
 					bookId,
 					pageIndex,
 					updatedAt: updatedAt || new Date(),
 					syncedAt: null,
-					basedOn: local?.syncedAt ?? local?.basedOn,
-					...this.keepUnsentDetails(local, details),
-				}),
-			);
-			if (!saved) return;
-			console.log(
-				`✅ Progresso salvo para usuário ${saved.userId}, capítulo ${chapterId}, página ${pageIndex}`,
-			);
-		} catch (error) {
-			console.error('Erro ao salvar progresso de leitura:', error);
-		}
+					...kept,
+					...(maySendOnLeaving && {
+						unansweredPages: this.withPage(
+							kept.unansweredPages,
+							pageIndex,
+						),
+					}),
+				},
+				stamp,
+			};
+		});
+	}
+
+	/** Registra onde um capítulo abriu e se era a posição do servidor. */
+	setOpening(
+		chapterId: string,
+		userId: string,
+		pageIndex: number | undefined,
+		isKnown: boolean,
+	): void {
+		// A conta mudou enquanto o capítulo abria.
+		if (userId !== this.currentUserId) return;
+		this.openings.set(this.generateKey(chapterId, userId), {
+			isKnown,
+			pages: new Set(pageIndex === undefined ? [] : [pageIndex]),
+		});
+	}
+
+	/**
+	 * Se este progresso pode sair sem esperar nada: quem lê partiu da posição do
+	 * servidor, e a página já está anotada para ser reconhecida se a resposta se
+	 * perder.
+	 */
+	canSendOnLeaving(
+		chapterId: string,
+		sent: SavedVersion,
+		userId?: string,
+	): boolean {
+		const id = this.generateKey(chapterId, userId);
+		const local = this.lastResults.get(id)?.local;
+		const isMissingNote =
+			!!local &&
+			this.isSameVersion(local, sent) &&
+			!local.unansweredPages?.includes(sent.pageIndex);
+		return !!this.openings.get(id)?.isKnown && !isMissingNote;
+	}
+
+	/**
+	 * Uma posição gravada que esta aba nunca mostrou, porque abriu sem o servidor
+	 * ou antes do login. Até alcançá-la, o que está na tela não é leitura nova.
+	 */
+	private isBeforeUnseenPosition(
+		local: ReadingProgress,
+		pageIndex: number,
+	): boolean {
+		const opening = this.openings.get(local.id);
+		return (
+			local.userId !== GUEST_USER_ID &&
+			!opening?.isKnown &&
+			!opening?.pages.has(local.pageIndex) &&
+			pageIndex < local.pageIndex
+		);
 	}
 
 	/**
 	 * Única entrada das linhas do servidor. A mais nova vale, mesmo com uma
-	 * página menor, exceto sobre uma leitura ainda não enviada. Devolve o que
-	 * valeu.
-	 * @param sent progresso que esta resposta aceitou; se outro foi gravado
+	 * página menor, exceto sobre uma leitura ainda não enviada. Ao abrir, nem
+	 * essa exceção vale para o que outro aparelho gravou: o envio pendente
+	 * perderia o conflito logo depois, com a página antiga já na tela. Devolve o
+	 * que valeu.
+	 * @param sent progresso a que o servidor respondeu; se outro foi gravado
 	 * durante o envio, ele continua pendente.
 	 */
 	async storeServerProgress(
-		remote: RemoteReadingProgress,
+		remote: ServerProgress,
 		userId?: string,
 		sent?: SavedVersion,
+		origin?: ServerRowOrigin,
 	): Promise<ReadingProgress | undefined> {
-		const serverDate = new Date(remote.updatedAt ?? remote.timestamp);
+		const isAccepted = !!sent && !origin;
+		const serverDate = new Date(remote.updatedAt);
 
 		return this.updateProgress(
 			remote.chapterId,
 			userId,
-			(local, key) =>
-				local &&
-				!this.isSettledBy(local, sent) &&
-				this.isAheadOfServer(local, serverDate)
-					? local
-					: {
-							...key,
-							chapterId: remote.chapterId,
-							bookId: remote.bookId,
-							pageIndex: remote.pageIndex,
-							updatedAt: serverDate,
-							syncedAt: serverDate,
-						},
+			(local, stamp, key) => {
+				// As mensagens ao vivo podem chegar depois de uma resposta mais nova.
+				if (stamp && stamp > serverDate) return { local, stamp };
+
+				const opening = this.openings.get(key.id);
+				if (isAccepted && opening?.pages.has(sent.pageIndex)) {
+					opening.isKnown = true;
+				}
+				if (
+					local &&
+					!this.isSettledBy(local, sent) &&
+					this.isAheadOfServer(local, remote, stamp, origin)
+				) {
+					// Com a versão nova, o envio pendente passaria por cima de uma
+					// página que quem lê aqui nunca viu, em vez de gerar um conflito.
+					return isAccepted
+						? {
+								local: this.asBasedOnServer(
+									local,
+									sent.pageIndex,
+								),
+								stamp: serverDate,
+							}
+						: { local, stamp };
+				}
+
+				return {
+					local: remote.deleted
+						? undefined
+						: {
+								...key,
+								chapterId: remote.chapterId,
+								bookId: remote.bookId,
+								pageIndex: remote.pageIndex,
+								updatedAt: serverDate,
+								syncedAt: serverDate,
+							},
+					stamp: serverDate,
+				};
+			},
 			sent,
 		);
+	}
+
+	/**
+	 * Prepara o envio deste progresso, ou não devolve nada se ele já não é o
+	 * gravado aqui à espera de envio.
+	 */
+	async prepareSend(
+		chapterId: string,
+		sent: SavedVersion,
+		userId?: string,
+	): Promise<PreparedSend | undefined> {
+		let prepared: PreparedSend | undefined;
+		await this.updateProgress(chapterId, userId, (local, stamp, { id }) => {
+			if (local && (local.syncedAt || !this.isSameVersion(local, sent))) {
+				return { local, stamp };
+			}
+			const unansweredPages = local?.unansweredPages ?? [];
+			prepared = {
+				stamp,
+				unansweredPages,
+				isPositionKnown: !!this.openings.get(id)?.isKnown,
+			};
+			return {
+				local:
+					// Sem rede o pedido não sai.
+					local && !this.networkStatus.isOffline()
+						? {
+								...local,
+								unansweredPages: this.withPage(
+									unansweredPages,
+									sent.pageIndex,
+								),
+							}
+						: local,
+				stamp,
+			};
+		});
+		return prepared;
+	}
+
+	/** Passa a basear os próximos envios do capítulo nesta versão do servidor. */
+	async storeStamp(
+		chapterId: string,
+		stamp: Date,
+		answeredPage: number,
+		userId?: string,
+	): Promise<void> {
+		await this.updateProgress(chapterId, userId, (local, known) =>
+			// Uma resposta mais nova chegou antes desta.
+			local?.syncedAt || (known && known > stamp)
+				? { local, stamp: known }
+				: {
+						local:
+							local && this.asBasedOnServer(local, answeredPage),
+						stamp,
+					},
+		);
+	}
+
+	/** Versão do servidor já lida, para quando a página sai e nada pode esperar. */
+	getKnownStamp(chapterId: string, userId?: string): Date | undefined {
+		return this.lastResults.get(this.generateKey(chapterId, userId))?.stamp;
 	}
 
 	/** Guarda aqui um progresso que o servidor recusou e o tira da fila. */
@@ -241,15 +456,45 @@ export class ReadingProgressService {
 		const progress = await this.updateProgress(
 			chapterId,
 			userId,
-			(local) =>
-				local && !local.syncedAt && this.isSameVersion(local, sent)
-					? { ...local, refused: true }
-					: local,
+			(local, stamp) => ({
+				local:
+					local && !local.syncedAt && this.isSameVersion(local, sent)
+						? {
+								...local,
+								refused: true,
+								unansweredPages: local.unansweredPages?.filter(
+									(page) => page !== sent.pageIndex,
+								),
+							}
+						: local,
+				stamp,
+			}),
 			sent,
 		);
 		if (progress?.refused) {
 			this.refusedInThisSession.add(this.versionKey(progress));
 		}
+	}
+
+	/** Descarta um progresso cujo capítulo já não existe no servidor. */
+	async dropProgress(
+		chapterId: string,
+		sent: SavedVersion,
+		userId?: string,
+	): Promise<void> {
+		await this.updateProgress(
+			chapterId,
+			userId,
+			(local, stamp) => ({
+				local:
+					local?.syncedAt ||
+					(local && !this.isSameVersion(local, sent))
+						? local
+						: undefined,
+				stamp,
+			}),
+			sent,
+		);
 	}
 
 	/**
@@ -339,12 +584,46 @@ export class ReadingProgressService {
 	private keepUnsentDetails(
 		local: ReadingProgress | undefined,
 		details: ProgressDetails | undefined,
-	): ProgressDetails {
+	): Partial<ReadingProgress> {
 		const unsent = local?.syncedAt ? undefined : local;
 		return {
 			totalPages: details?.totalPages ?? unsent?.totalPages,
 			completed: details?.completed ?? unsent?.completed,
+			unansweredPages: unsent?.unansweredPages,
 		};
+	}
+
+	/**
+	 * O progresso gravado depois que o servidor respondeu ao envio de outra
+	 * página. A resposta decide essa página e as anotadas antes dela; uma virada
+	 * depois pode ter saído, ou sair a qualquer momento ao fechar.
+	 */
+	private asBasedOnServer(
+		local: ReadingProgress,
+		answeredPage: number,
+	): ReadingProgress {
+		const pages = local.unansweredPages ?? [];
+		const later = pages.slice(pages.indexOf(answeredPage) + 1);
+		return {
+			...local,
+			unansweredPages: this.networkStatus.isOffline()
+				? later
+				: this.withPage(later, local.pageIndex),
+		};
+	}
+
+	/**
+	 * Anota uma página no fim da lista. Uma repetida fica no primeiro e no último
+	 * lugar em que saiu: a resposta pode ser de qualquer dos dois envios.
+	 */
+	private withPage(pages: number[] = [], pageIndex: number): number[] {
+		const last = pages.lastIndexOf(pageIndex);
+		if (last >= 0 && last === pages.length - 1) return pages;
+		const isRepeated = pages.indexOf(pageIndex) !== last;
+		return [
+			...pages.filter((_, index) => !isRepeated || index !== last),
+			pageIndex,
+		];
 	}
 
 	private isAwaitingSend(local: ReadingProgress): boolean {
@@ -352,54 +631,98 @@ export class ReadingProgressService {
 	}
 
 	/** Uma resposta do servidor pode chegar depois de outra mais nova. */
-	private isAheadOfServer(local: ReadingProgress, serverDate: Date): boolean {
-		if (local.syncedAt === null && !local.refused) return true;
-		const knownVersion = local.syncedAt ?? local.basedOn ?? local.updatedAt;
+	private isAheadOfServer(
+		local: ReadingProgress,
+		remote: ServerProgress,
+		stamp: Date | undefined,
+		origin: ServerRowOrigin | undefined,
+	): boolean {
+		const serverDate = new Date(remote.updatedAt);
+		const isOwnPage =
+			!remote.deleted &&
+			!!local.unansweredPages?.includes(remote.pageIndex);
+		if (local.syncedAt === null && !local.refused) {
+			const isBasedOnRemote = stamp?.getTime() === serverDate.getTime();
+			return origin !== 'opening' || isOwnPage || isBasedOnRemote;
+		}
 		// A página recusada foi lida sobre essa mesma versão, então vale mais.
-		return local.refused
-			? new Date(knownVersion) >= serverDate
-			: new Date(knownVersion) > serverDate;
+		if (local.refused) return !!stamp && stamp >= serverDate;
+		const knownVersion = local.syncedAt ?? stamp ?? local.updatedAt;
+		return new Date(knownVersion) > serverDate;
 	}
 
 	/**
 	 * Toda gravação de um progresso passa por aqui. Lê e grava na mesma
 	 * transação, para não desfazer uma página virada no meio, e só deixa na
-	 * fila o que ainda espera envio.
+	 * fila o que ainda espera envio. Sem armazenamento, vale o que esta aba tem
+	 * na memória: basta para continuar lendo com rede.
 	 */
 	private async updateProgress(
 		chapterId: string,
 		userId: string | undefined,
-		update: (
-			local: ReadingProgress | undefined,
-			key: { id: string; userId: string },
-		) => ReadingProgress | undefined,
+		update: ProgressUpdate,
 		sent?: SavedVersion,
 	): Promise<ReadingProgress | undefined> {
 		if (!this.isBrowser || !this.dbPromise) return undefined;
 
 		const targetUserId = userId || this.currentUserId;
-		const id = this.generateKey(chapterId, targetUserId);
+		const key = {
+			id: this.generateKey(chapterId, targetUserId),
+			userId: targetUserId,
+		};
+		let result: ReturnType<ProgressUpdate>;
+		try {
+			result = await this.storeUpdate(chapterId, key, update, sent);
+		} catch (error) {
+			console.error('Erro ao gravar progresso de leitura:', error);
+			const last = this.lastResults.get(key.id);
+			result = update(last?.local, last?.stamp, key);
+		}
+		this.lastResults.set(key.id, result);
+		return result.local;
+	}
 
+	private async storeUpdate(
+		chapterId: string,
+		key: { id: string; userId: string },
+		update: ProgressUpdate,
+		sent: SavedVersion | undefined,
+	): Promise<ReturnType<ProgressUpdate>> {
+		const { id, userId } = key;
 		const db = await this.dbPromise;
+		if (!db) return {};
 		const transaction = db.transaction(
-			[this.storeName, this.syncStoreName],
+			[this.storeName, this.stampStoreName, this.syncStoreName],
 			'readwrite',
 		);
 		const rows = transaction.objectStore(this.storeName);
 		const queue = transaction.objectStore(this.syncStoreName);
+		const stamps = transaction.objectStore(this.stampStoreName);
 		const row = rows.get(id);
+		const stored = stamps.get(id);
 		const queued = queue.get(chapterId);
-		let result: ReadingProgress | undefined;
+		let result: ReturnType<ProgressUpdate> = {};
 		queued.onsuccess = () => {
 			const local = row.result as ReadingProgress | undefined;
-			result = update(local, { id, userId: targetUserId });
-			if (result && result !== local) rows.put(result);
+			const stamp = (stored.result as ProgressStamp | undefined)
+				?.updatedAt;
+			result = update(local, stamp, key);
+
+			if (!result.local) rows.delete(id);
+			else if (result.local !== local) rows.put(result.local);
+
+			if (result.stamp && result.stamp !== stamp) {
+				stamps.put({
+					id,
+					updatedAt: result.stamp,
+				} satisfies ProgressStamp);
+			}
 
 			const item = queued.result as SyncQueueItem | undefined;
-			if (!item || this.ownerOf(item) !== targetUserId) return;
-			const isSettled = result
-				? !this.isAwaitingSend(result)
-				: item.timestamp === sent?.timestamp;
+			if (!item || this.ownerOf(item) !== userId) return;
+			const isSettled = result.local
+				? !this.isAwaitingSend(result.local)
+				: !!local || item.timestamp === sent?.timestamp;
 			if (isSettled) queue.delete(chapterId);
 		};
 		await this.awaitWriteTransaction(transaction);
@@ -594,7 +917,7 @@ export class ReadingProgressService {
 
 	/**
 	 * Migra os progressos do guest para o usuário logado
-	 * Mantém a maior página e a conclusão, de quem quer que sejam
+	 * Nunca substitui um capítulo que a conta já tem
 	 */
 	async migrateGuestProgressToUser(userId: string): Promise<void> {
 		if (!this.isBrowser || !this.dbPromise) return;
@@ -617,27 +940,17 @@ export class ReadingProgressService {
 				userId,
 			);
 
-			// Só migra o que o guest acrescenta: uma página maior ou a conclusão
-			if (
-				!userProgress ||
-				progress.pageIndex > userProgress.pageIndex ||
-				(progress.completed && !userProgress.completed)
-			) {
-				// A API adota a página que vem com a conclusão, mesmo se menor.
-				const pageIndex = Math.max(
-					progress.pageIndex,
-					userProgress?.pageIndex ?? 0,
-				);
+			if (!userProgress) {
 				await this.saveProgress(
 					progress.chapterId,
 					progress.bookId,
-					pageIndex,
+					progress.pageIndex,
 					userId,
 					undefined,
 					progress,
 				);
 				console.log(
-					`✅ Migrado: ${progress.chapterId} (página ${pageIndex})`,
+					`✅ Migrado: ${progress.chapterId} (página ${progress.pageIndex})`,
 				);
 			}
 
