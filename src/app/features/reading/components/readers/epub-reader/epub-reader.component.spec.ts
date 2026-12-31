@@ -147,6 +147,37 @@ describe('EpubReaderComponent', () => {
 		expect(component.next()).toBeFalse();
 	});
 
+	it('lands on the target of a link when no section has paragraphs', async () => {
+		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+		const line = '<div>palavra palavra palavra</div>';
+		const section = (body: string) =>
+			`<html xmlns="http://www.w3.org/1999/xhtml"><body>${body}</body></html>`;
+		await open(
+			createEpub('navigation', {
+				'text/letter.xhtml': section(
+					`${line.repeat(900)}<div><a href="salt.xhtml#target">ir</a></div>`,
+				),
+				'text/salt.xhtml': section(
+					`${line.repeat(120)}<div id="target">alvo</div>${line.repeat(120)}`,
+				),
+			}),
+		);
+		fixture.autoDetectChanges();
+		component.next();
+		await wait(100);
+		window.scrollTo(0, document.documentElement.scrollHeight);
+		await wait(200);
+		expect(window.scrollY).toBeGreaterThan(5000);
+
+		element.querySelector<HTMLElement>('a[href^="#"]')?.click();
+		await wait(300);
+		const target = [...element.querySelectorAll('.html-content div')].find(
+			(div) => div.textContent === 'alvo',
+		);
+		expect(target?.getBoundingClientRect().top).toBeCloseTo(0, 0);
+		window.scrollTo(0, 0);
+	});
+
 	describe('paragraph being read', () => {
 		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 		const paragraphs = () =>
@@ -196,6 +227,31 @@ describe('EpubReaderComponent', () => {
 			element.style.width = '300px';
 			await wait(300);
 			expect(readPart()).toBeCloseTo(0.5, 1);
+		});
+
+		it('stays in place in a text without paragraphs', async () => {
+			for (const paragraph of paragraphs()) {
+				const div = document.createElement('div');
+				div.textContent = 'palavra '.repeat(40);
+				paragraph.replaceWith(div);
+			}
+			await wait(200);
+			const container =
+				element.querySelector<HTMLElement>('.html-content');
+			const part = () => {
+				const { top, height } = (
+					container as HTMLElement
+				).getBoundingClientRect();
+				return (window.innerHeight / 2 - top) / height;
+			};
+			window.scrollTo(0, document.documentElement.scrollHeight / 2);
+			await wait(200);
+			const before = part();
+			expect(before).toBeCloseTo(0.5, 0);
+
+			TestBed.inject(SettingsService).updateSettings({ fontSize: 30 });
+			await wait(300);
+			expect(part()).toBeCloseTo(before, 1);
 		});
 
 		it('is forgotten when another section opens, which starts at the top', async () => {

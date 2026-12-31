@@ -135,6 +135,8 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 
 	ngOnChanges(changes: SimpleChanges): void {
 		if (changes['content'] || changes['format']) {
+			// Text without paragraphs is held by its container, which stays.
+			this.position?.reset();
 			this.updateSafeContent();
 			this.calculateWordCount();
 		}
