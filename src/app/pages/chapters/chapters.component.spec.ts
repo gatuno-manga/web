@@ -1186,6 +1186,21 @@ describe('ChaptersComponent', () => {
 			expect(lastToast()?.message).toContain('falta 1 página');
 		});
 
+		it('should show no page of the old version when the chapter was replaced', async () => {
+			saved = { ...partial, pageKeys: ['a', 'b', 'c', 'd', 'e'] };
+			save.and.callFake(async () => {
+				saved = { ...whole, pageKeys: ['v', 'w', 'x', 'y', 'z'] };
+				return true;
+			});
+			await openFromCopy();
+			const before = component.chapter()?.pages.map(({ path }) => path);
+			await resume();
+
+			const after = component.chapter()?.pages.map(({ path }) => path);
+			expect(after?.length).toBe(5);
+			expect(after?.some((path) => before?.includes(path))).toBeFalse();
+		});
+
 		it('should let the reader try again after a failure', async () => {
 			save.and.rejectWith(new Error('sem rede'));
 			await openFromCopy();

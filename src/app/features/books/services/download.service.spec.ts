@@ -419,6 +419,97 @@ describe('DownloadService', () => {
 			expect((await stored())?.pages.length).toBe(3);
 		});
 
+		describe('when the pages have other addresses at the next download', () => {
+			const stored36 = (name: string) =>
+				`019a0000-0000-7000-8000-${name.padStart(12, '0')}`;
+			const at = (address: (index: number) => string) =>
+				remote({
+					pages: [0, 1, 2].map((index) => ({
+						index: String(index),
+						path: address(index),
+					})),
+				});
+			const processing = at(
+				(i) =>
+					`https://cdn.test/processing/0a/${stored36(`a${i}`)}.jpg`,
+			);
+			const processed = at(
+				(i) => `https://cdn.test/books/0a/${stored36(`a${i}`)}.webp`,
+			);
+			const replaced = at(
+				(i) => `https://cdn.test/books/0b/${stored36(`b${i}`)}.webp`,
+			);
+			const files = (chapter: Chapter, positions = [0, 1, 2]) =>
+				positions.map((i) => chapter.pages[i].path.split('/').at(-1));
+
+			const savePartial = async (chapter: Chapter) => {
+				unreachable = files(chapter, [1]) as string[];
+				expect(await download(service, book, chapter)).toBeFalse();
+				unreachable = [];
+				fetchPage.calls.reset();
+			};
+
+			it('should keep the pages that the server only finished processing', async () => {
+				await savePartial(processing);
+
+				expect(await download(service, book, processed)).toBeTrue();
+				expect(requested()).toEqual([processed.pages[1].path]);
+			});
+
+			it('should not mix the pages of a chapter replaced by another with as many pages', async () => {
+				await savePartial(processed);
+
+				expect(await download(service, book, replaced)).toBeTrue();
+				expect((await stored())?.pages).toEqual(
+					files(replaced) as string[],
+				);
+			});
+
+			it('should not take for the same page files that only share the name', async () => {
+				await savePartial(at((i) => `https://old.test/${i}.webp`));
+
+				const moved = at((i) => `https://new.test/${i}.webp`);
+				expect(await download(service, book, moved)).toBeTrue();
+				expect(requested().length).toBe(3);
+			});
+
+			it('should not mix them either when both downloads run at once and end partial', async () => {
+				await saveBook();
+				fetchPage.calls.reset();
+				let release!: () => void;
+				held = new Promise((resolve) => {
+					release = resolve;
+				});
+				unreachable = files(processed, [1]) as string[];
+				const slow = download(service, book, processed);
+				while (fetchPage.calls.count() < 3) {
+					await new Promise((resolve) => setTimeout(resolve));
+				}
+				held = undefined;
+				unreachable = files(replaced, [2]) as string[];
+				await download(service, book, replaced);
+				release();
+
+				expect(await slow).toBeFalse();
+				expect((await stored())?.pages).toEqual(
+					files(processed, [0, 2]) as string[],
+				);
+			});
+
+			it('should download again a partial chapter saved without the addresses', async () => {
+				await savePartial(processed);
+				const db = await (service as any).dbPromise;
+				const { pageKeys, ...old } = await db.get(
+					'chapters',
+					'spec-ch-dl',
+				);
+				await db.put('chapters', old);
+
+				expect(await download(service, book, processed)).toBeTrue();
+				expect(requested().length).toBe(3);
+			});
+		});
+
 		describe('when the reader deletes the book meanwhile', () => {
 			const deleteWhileDownloading = async (missing: string[]) => {
 				await saveBook();

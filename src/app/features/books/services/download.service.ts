@@ -43,30 +43,56 @@ function isComplete(chapter: OfflineChapter): boolean {
 	return chapter.status !== 'partial';
 }
 
+const FILE_UUID = /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?=\.\w+$)/i;
+
+/**
+ * Tells whether two addresses are of the same page. Once a page is processed,
+ * the API moves it and changes its extension, but a new scrape gives it another
+ * UUID. Other files, from other servers, may share a name.
+ */
+function pageKey(path: string): string {
+	return path.match(FILE_UUID)?.[0] ?? path;
+}
+
+/** The saved pages that are still the ones of the chapter, null for the others. */
 function savedPagesByPosition(
 	saved: OfflineChapter | undefined,
-	total: number,
+	pageKeys: string[],
 ): (Blob | null)[] {
 	const missing = new Set(saved?.missingPages);
-	const pages = saved?.pages ?? [];
-	// Another page count means that the chapter changed since it was saved.
-	if (pages.length + missing.size !== total) return Array(total).fill(null);
+	const pages = saved?.pages.values();
+	const savedKeys = saved?.pageKeys ?? [];
+	// The API can cut a page in two and keep the address for the first part.
+	const isSameLength = savedKeys.length === pageKeys.length;
 
-	let next = 0;
-	return Array.from({ length: total }, (_, position) =>
-		missing.has(position) ? null : pages[next++],
-	);
+	return pageKeys.map((key, position) => {
+		if (missing.has(position)) return null;
+		const page = pages?.next().value ?? null;
+		return isSameLength && savedKeys[position] === key ? page : null;
+	});
 }
+
+type PagesContent = Pick<
+	OfflineChapter,
+	'pages' | 'status' | 'missingPages' | 'pageKeys'
+>;
 
 function pagesContent(
 	blobs: (Blob | null)[],
-): Pick<OfflineChapter, 'pages' | 'status' | 'missingPages'> {
+	pageKeys: string[],
+): PagesContent {
 	const pages = blobs.filter((blob) => blob !== null);
 	if (pages.length === blobs.length) {
-		return { pages, status: 'completed', missingPages: undefined };
+		return {
+			pages,
+			pageKeys,
+			status: 'completed',
+			missingPages: undefined,
+		};
 	}
 	return {
 		pages,
+		pageKeys,
 		status: 'partial',
 		missingPages: blobs.flatMap((blob, position) =>
 			blob ? [] : [position],
@@ -81,13 +107,12 @@ function mergeChapters(
 	if (isComplete(downloaded)) return downloaded;
 	if (isComplete(current)) return current;
 
-	const total =
-		downloaded.pages.length + (downloaded.missingPages?.length ?? 0);
-	const known = savedPagesByPosition(current, total);
-	const blobs = savedPagesByPosition(downloaded, total).map(
+	const pageKeys = downloaded.pageKeys ?? [];
+	const known = savedPagesByPosition(current, pageKeys);
+	const blobs = savedPagesByPosition(downloaded, pageKeys).map(
 		(blob, position) => blob ?? known[position],
 	);
-	return { ...downloaded, ...pagesContent(blobs) };
+	return { ...downloaded, ...pagesContent(blobs, pageKeys) };
 }
 
 /** Downloads one chapter and tells whether it was saved whole. */
@@ -567,12 +592,13 @@ export class DownloadService {
 		chapter: Chapter,
 		run: DownloadRun,
 		saved?: OfflineChapter,
-	): Promise<Pick<OfflineChapter, 'pages' | 'status' | 'missingPages'>> {
+	): Promise<PagesContent> {
 		// The API does not order the pages, and missingPages holds positions.
 		const pages = [...chapter.pages].sort(
 			(a, b) => Number(a.index) - Number(b.index),
 		);
-		const blobs = savedPagesByPosition(saved, pages.length);
+		const pageKeys = pages.map(({ path }) => pageKey(path));
+		const blobs = savedPagesByPosition(saved, pageKeys);
 
 		await Promise.all(
 			pages.map(async (page, position) => {
@@ -596,7 +622,7 @@ export class DownloadService {
 		if (!blobs.some(Boolean)) {
 			throw new Error('No page of the chapter was downloaded');
 		}
-		return pagesContent(blobs);
+		return pagesContent(blobs, pageKeys);
 	}
 
 	private resolveAssetUrl(path: string): string {

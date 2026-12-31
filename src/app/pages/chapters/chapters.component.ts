@@ -715,7 +715,13 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		if (this.destroyRef.destroyed || current?.id !== id) return missing;
 
 		if (saved && this.lacksPages(current)) {
-			if (saved.pages.length + missing !== current.pages.length) {
+			const wasReplaced =
+				saved.pages.length + missing !== current.pages.length ||
+				current.pages.some(
+					(page, position) =>
+						!page.missing && page.key !== saved.pageKeys?.[position],
+				);
+			if (wasReplaced) {
 				await this.loadChapter(id, false, true, 'refresh');
 				return missing;
 			}
@@ -739,12 +745,13 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 				const blob = missing.has(position)
 					? undefined
 					: blobs.next().value;
+				const key = saved.pageKeys?.[position];
 				if (!blob) return { index, path: '', missing: true };
 
 				const page = shown[position];
 				return page && !page.missing
 					? page
-					: { index, path: this.createObjectUrl(blob) };
+					: { index, path: this.createObjectUrl(blob), key };
 			},
 		);
 	}

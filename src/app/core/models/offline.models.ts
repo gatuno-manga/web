@@ -37,6 +37,7 @@ export interface OfflineChapter {
 	pages: Blob[]; // IMAGE: array of image blobs, without the missing ones
 	status?: 'completed' | 'partial'; // absent in chapters saved by older versions
 	missingPages?: number[]; // PARTIAL: zero-based positions in the whole chapter
+	pageKeys?: string[]; // IMAGE: which page each position holds, missing ones too
 	content?: string; // TEXT: markdown/html content
 	contentFormat?: ContentFormat; // TEXT: format type
 	document?: Blob; // DOCUMENT: single PDF/EPUB blob
