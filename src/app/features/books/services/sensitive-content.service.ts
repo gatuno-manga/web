@@ -65,20 +65,23 @@ export class SensitiveContentService {
 	 */
 	getSensitiveContent(): Observable<SensitiveContentResponse[]> {
 		if (!this.sensitiveContentCache$) {
-			this.sensitiveContentCache$ = this.http
-				.get<SensitiveContentResponse[]>('sensitive-content')
-				.pipe(
-					catchError(() => {
-						// Não cacheia falhas: libera o cache para que a próxima
-						// chamada tente uma nova requisição em vez de repetir
-						// permanentemente uma lista vazia.
-						this.invalidateCache();
-						return of([]);
-					}),
-					shareReplay(1),
-				);
+			this.sensitiveContentCache$ = this.fetchSensitiveContent().pipe(
+				catchError(() => {
+					// Não cacheia falhas: libera o cache para que a próxima
+					// chamada tente uma nova requisição em vez de repetir
+					// permanentemente uma lista vazia.
+					this.invalidateCache();
+					return of([]);
+				}),
+				shareReplay(1),
+			);
 		}
 		return this.sensitiveContentCache$;
+	}
+
+	/** Always asks the API and lets a failure through, for the pages that edit the list. */
+	fetchSensitiveContent(): Observable<SensitiveContentResponse[]> {
+		return this.http.get<SensitiveContentResponse[]>('sensitive-content');
 	}
 
 	/** Invalidates the in-memory cache so the next call triggers a fresh GET. */

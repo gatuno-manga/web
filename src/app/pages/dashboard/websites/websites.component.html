@@ -1,13 +1,8 @@
-<div class="websites">
-	<header class="page-header">
-		<a routerLink="/dashboard/home" class="back-link">
-			<app-icons name="arrow-left" /> Voltar
-		</a>
-		<h1>Sites</h1>
-		@if (!editing()) {
-			<app-button leftIcon="plus" (click)="startCreate()">Novo site</app-button>
-		}
-	</header>
+<app-settings-page heading="Sites" description="De onde os livros e os capítulos são baixados">
+	<div class="websites">
+	@if (!editing()) {
+		<app-button class="new" leftIcon="plus" (click)="startCreate()">Novo site</app-button>
+	}
 
 	@if (editing(); as website) {
 		<form class="card website-form" [formGroup]="form" (ngSubmit)="save()">
@@ -104,3 +99,5 @@
 		</ul>
 	}
 </div>
+
+</app-settings-page>

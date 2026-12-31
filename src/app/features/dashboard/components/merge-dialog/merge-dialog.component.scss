@@ -1,0 +1,144 @@
+@use '../../../user/styles/settings';
+
+:host {
+	display: flex;
+	min-height: 0;
+
+	--danger-text-color: color-mix(in srgb, var(--danger-color) 85%, var(--app-text-color));
+}
+
+.merge {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	width: 100%;
+	min-height: 0;
+	padding: 24px;
+}
+
+h2 {
+	margin-bottom: -4px;
+	overflow-wrap: anywhere;
+	@include settings.title(20px, 500, 28px);
+}
+
+p {
+	overflow-wrap: anywhere;
+	@include settings.description;
+}
+
+.search {
+	flex-shrink: 0;
+	@include settings.search-field;
+	background-color: var(--app-background-color);
+}
+
+// Tall enough for every option from the start: filtering does not resize the dialog.
+.options {
+	height: calc(var(--rows) * 48px);
+	min-height: 48px;
+	max-height: 240px;
+	overflow-y: auto;
+}
+
+.option {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 48px;
+	padding: 0 15px;
+	border-radius: 8px;
+	font-family: var(--font-body);
+	font-size: 16px;
+	line-height: 1.4;
+	cursor: pointer;
+	transition: background-color var(--motion-feedback) var(--motion-ease);
+
+	&:hover {
+		background-color: var(--hover-color);
+	}
+
+	&:has(:focus-visible) {
+		outline: 2px solid var(--app-text-color);
+		outline-offset: -2px;
+	}
+
+	&:has(:disabled) {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	span {
+		min-width: 0;
+		font: inherit;
+		overflow-wrap: anywhere;
+	}
+}
+
+input[type='checkbox'] {
+	position: relative;
+	flex-shrink: 0;
+	width: 18px;
+	height: 18px;
+	margin: 0;
+	border: 2px solid var(--app-text-color-secondary);
+	border-radius: 4px;
+	outline: none;
+	appearance: none;
+	cursor: inherit;
+	transition:
+		background-color var(--motion-feedback) var(--motion-ease),
+		border-color var(--motion-feedback) var(--motion-ease);
+
+	&::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		width: 5px;
+		height: 9px;
+		margin: 0 auto 2px;
+		border: solid var(--white);
+		border-width: 0 2px 2px 0;
+		rotate: 45deg;
+		opacity: 0;
+		transition: opacity var(--motion-feedback) var(--motion-ease);
+	}
+
+	&:checked {
+		border-color: var(--primary-color);
+		background-color: var(--primary-color);
+
+		&::after {
+			opacity: 1;
+		}
+	}
+}
+
+.empty {
+	padding: 14px 15px;
+}
+
+.error {
+	padding-left: 10px;
+	border-left: 2px solid var(--danger-color);
+	color: var(--app-text-color);
+}
+
+.actions {
+	flex-shrink: 0;
+	justify-content: flex-end;
+	@include settings.actions;
+
+	app-button {
+		height: 48px;
+	}
+}
+
+.action {
+	font-variant-numeric: tabular-nums;
+	@include settings.action;
+
+	&--danger {
+		border-color: rgb(from var(--danger-color) r g b / 0.4);
+	}
+}

@@ -3,9 +3,9 @@ import { Injectable } from '@angular/core';
 import {
 	DashboardOverview,
 	DashboardProgress,
-	QueueStats,
+	QueueInfo,
 } from '@models/dashboard.models';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 
 @Injectable({
 	providedIn: 'root',
@@ -29,8 +29,15 @@ export class DashboardService {
 		return this.http.get<DashboardProgress>('books/dashboard/process-book');
 	}
 
-	getQueueStats(): Observable<QueueStats> {
-		return this.http.get<QueueStats>('books/dashboard/queue-stats');
+	/** The API answers with the list, although it documents `{ queues }`. */
+	getQueueStats(): Observable<QueueInfo[]> {
+		return this.http
+			.get<QueueInfo[] | { queues: QueueInfo[] }>(
+				'books/dashboard/queue-stats',
+			)
+			.pipe(
+				map((stats) => (Array.isArray(stats) ? stats : stats.queues)),
+			);
 	}
 
 	forceUpdateAll(): Observable<void> {

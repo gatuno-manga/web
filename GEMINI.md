@@ -11,7 +11,6 @@
 - **Authentication:** Passwordless authentication implemented via `@simplewebauthn/browser` (WebAuthn).
 - **Media & Content:** 
   - Support for PDF viewing (`ng2-pdf-viewer`) and Markdown rendering (`ngx-markdown`).
-  - Data visualization using `echarts`.
 - **User Interface:**
   - Responsive **Dashboard** for an overview of user activities and book updates.
   - Detailed **Public Profiles** and customizable user settings.

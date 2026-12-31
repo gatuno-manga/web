@@ -1,0 +1,19 @@
+@use 'mixins';
+
+// Rows of the panel, with a line under each one.
+@mixin row {
+	display: flex;
+	align-items: center;
+	border-bottom: 1px solid var(--border-color);
+}
+
+// Same height as the row it stands for, so nothing moves when the data arrives.
+@mixin skeleton-row($height) {
+	@include row;
+	height: $height;
+
+	&::before {
+		content: '';
+		@include mixins.skeleton-block(40%, 14px);
+	}
+}
