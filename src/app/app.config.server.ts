@@ -9,6 +9,10 @@ import { provideServerRendering, withRoutes } from '@angular/ssr';
 import { apiOriginMap } from '@core/interceptors/transfer-cache';
 import { BOOKS_LAYOUT_COOKIE } from '@core/tokens/books-layout-cookie.token';
 import { ENVIRONMENT } from '@core/tokens/environment.token';
+import {
+	SENSITIVE_CONTENT_COOKIE,
+	SENSITIVE_CONTENT_COOKIE_NAME,
+} from '@core/tokens/sensitive-content-cookie.token';
 import { appConfig } from './app.config';
 import { serverRoutes } from './app.routes.server';
 
@@ -32,6 +36,10 @@ const serverConfig: ApplicationConfig = {
 		{
 			provide: BOOKS_LAYOUT_COOKIE,
 			useFactory: () => requestCookie('books-layout'),
+		},
+		{
+			provide: SENSITIVE_CONTENT_COOKIE,
+			useFactory: () => requestCookie(SENSITIVE_CONTENT_COOKIE_NAME),
 		},
 	],
 };

@@ -109,7 +109,8 @@ app.get('/{*splat}', (req, res, next) => {
 			response.headers.delete('ETag');
 			res.status(response.status)
 				.set(Object.fromEntries(response.headers))
-				.set('Cache-Control', 'no-cache')
+				// The cookies of the visitor decide the theme and the books shown.
+				.set('Cache-Control', 'private, no-cache')
 				.send(withThemeFromCookie(html, req.cookies?.theme));
 		})
 		.catch((err) => {
