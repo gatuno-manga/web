@@ -1,14 +1,12 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import {
 	AfterViewInit,
-	afterNextRender,
 	ChangeDetectionStrategy,
 	ChangeDetectorRef,
 	Component,
 	DestroyRef,
 	ElementRef,
 	effect,
-	Injector,
 	inject,
 	input,
 	NgZone,
@@ -20,10 +18,7 @@ import {
 	ViewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import {
-	holdReadingPosition,
-	PageJump,
-} from '@features/reading/utils/reading-position';
+import { ReadingPosition } from '@features/reading/utils/reading-position';
 import { SettingsService } from '@features/user/services/settings.service';
 import { ImageMetadata, Page } from '@models/book.models';
 import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
@@ -66,21 +61,15 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 			this.pages();
 			this.loadedPages.clear();
 			this.loadedRatios.clear();
-			this.lastJump = null;
+			this.position?.reset();
+			this.currentPageIndex = 0;
+			this.maxReadPageIndex = 0;
 			this.shouldLoadPages.clear();
 			this.cdr.markForCheck();
-		});
-
-		// Runs before the template gives the new height to the pages not loaded yet.
-		effect(() => {
-			this.bookMetadata();
-			if (!this.pageRefs?.length) return;
-			const restorePosition = holdReadingPosition(
-				this.pageRefs.map((page) => page.nativeElement),
-				this.lastJump,
-				(pageIndex) => this.scrollToPage(pageIndex),
-			);
-			afterNextRender(restorePosition, { injector: this.injector });
+			// The page elements are reused, so nothing else would observe them again.
+			if (this.pageRefs?.length) {
+				setTimeout(() => this.setupIntersectionObserver(), 100);
+			}
 		});
 	}
 
@@ -90,13 +79,13 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	private settingsService = inject(SettingsService);
 	private cdr = inject(ChangeDetectorRef);
 	private ngZone = inject(NgZone);
-	private injector = inject(Injector);
+	private elRef = inject(ElementRef);
 
 	private intersectionObserver: IntersectionObserver | null = null;
 	private lazyLoadObserver: IntersectionObserver | null = null;
 	private maxReadPageIndex = 0;
 	private currentPageIndex = 0;
-	private lastJump: PageJump | null = null;
+	private position: ReadingPosition | null = null;
 
 	settings = toSignal(this.settingsService.settings$, {
 		initialValue: this.settingsService.getSettings(),
@@ -114,13 +103,6 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 		);
 		this.loadedPages.add(index);
 		this.cdr.markForCheck();
-
-		// Images of unknown size move the pages after them as they load.
-		const { lastJump } = this;
-		if (lastJump?.scrollY === window.scrollY) {
-			this.cdr.detectChanges();
-			this.scrollToPage(lastJump.pageIndex);
-		}
 	}
 
 	ngOnInit() {
@@ -131,6 +113,11 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 
 	private setupScrollListener() {
 		this.ngZone.runOutsideAngular(() => {
+			this.position = new ReadingPosition(
+				this.elRef.nativeElement,
+				() => this.pageRefs?.map((page) => page.nativeElement) ?? [],
+				(pageIndex) => this.scrollToPage(pageIndex),
+			);
 			fromEvent(window, 'scroll', { capture: true })
 				.pipe(
 					throttleTime(100, undefined, {
@@ -140,6 +127,7 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 					takeUntilDestroyed(this.destroyRef),
 				)
 				.subscribe(() => {
+					this.position?.sync();
 					const scrollTop =
 						window.scrollY || document.documentElement.scrollTop;
 					const windowHeight = window.innerHeight;
@@ -186,6 +174,7 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	}
 
 	ngOnDestroy() {
+		this.position?.destroy();
 		this.intersectionObserver?.disconnect();
 		this.lazyLoadObserver?.disconnect();
 	}
@@ -298,7 +287,7 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 			behavior: 'auto',
 			block: isShort ? 'center' : 'start',
 		});
-		if (page) this.lastJump = { pageIndex, scrollY: window.scrollY };
+		if (page) this.position?.jumped(pageIndex);
 	}
 
 	getPageRefs(): QueryList<ElementRef> {

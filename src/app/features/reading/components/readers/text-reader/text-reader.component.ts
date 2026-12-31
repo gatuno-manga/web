@@ -10,6 +10,7 @@ import {
 	input,
 	NgZone,
 	OnChanges,
+	OnDestroy,
 	OnInit,
 	output,
 	PLATFORM_ID,
@@ -20,6 +21,7 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { HighlightService } from '@features/reading/services/highlight.service';
+import { ReadingPosition } from '@features/reading/utils/reading-position';
 import {
 	countWords,
 	readingMinutes,
@@ -49,7 +51,7 @@ const MAX_FONT_WAIT = 400;
 	templateUrl: './text-reader.component.html',
 	styleUrl: './text-reader.component.scss',
 })
-export class TextReaderComponent implements OnInit, OnChanges {
+export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 	content = input('');
 	format = input<ContentFormat>('markdown');
 	title = input('');
@@ -68,6 +70,8 @@ export class TextReaderComponent implements OnInit, OnChanges {
 	private highlightService = inject(HighlightService);
 	private sanitizer = inject(DomSanitizer);
 	private ngZone = inject(NgZone);
+	private elRef = inject(ElementRef);
+	private position: ReadingPosition | null = null;
 
 	settings = toSignal(this.settingsService.settings$, {
 		initialValue: this.settingsService.getSettings(),
@@ -181,8 +185,15 @@ export class TextReaderComponent implements OnInit, OnChanges {
 		this.virtualPages.set(Math.max(1, Math.ceil(words / WORDS_PER_PAGE)));
 	}
 
+	ngOnDestroy() {
+		this.position?.destroy();
+	}
+
 	private setupScrollListener() {
 		this.ngZone.runOutsideAngular(() => {
+			this.position = new ReadingPosition(this.elRef.nativeElement, () =>
+				this.textBlocks(),
+			);
 			fromEvent(window, 'scroll', { capture: true })
 				.pipe(
 					throttleTime(20, undefined, {
@@ -279,7 +290,18 @@ export class TextReaderComponent implements OnInit, OnChanges {
 		return letter.getClientRects()[0];
 	}
 
+	private textBlocks(): HTMLElement[] {
+		const content: HTMLElement | undefined =
+			this.contentRef()?.nativeElement;
+		if (!content) return [];
+		const blocks = content.querySelectorAll<HTMLElement>(
+			'p, h1, h2, h3, h4, h5, h6, li, pre, img',
+		);
+		return blocks.length > 0 ? [...blocks] : [content];
+	}
+
 	private onScroll() {
+		this.position?.sync();
 		const container = this.contentRef()?.nativeElement;
 		if (!container || !isPlatformBrowser(this.platformId)) return;
 
@@ -348,6 +370,7 @@ export class TextReaderComponent implements OnInit, OnChanges {
 			top: containerTop + targetScrollInside,
 			behavior: 'auto',
 		});
+		this.position?.jumped();
 	}
 
 	scrollToPage(pageIndex: number) {

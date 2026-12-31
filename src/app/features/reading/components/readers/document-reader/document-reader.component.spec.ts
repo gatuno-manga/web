@@ -117,6 +117,7 @@ describe('DocumentReaderComponent', () => {
 		const update = spyOn<any>(component, 'updateVisiblePages');
 		component.onScroll();
 		fixture.destroy();
+		update.calls.reset();
 		tick(1000);
 		expect(update).not.toHaveBeenCalled();
 	}));
@@ -251,29 +252,64 @@ describe('DocumentReaderComponent', () => {
 					).toBeLessThan(2);
 				});
 
-				it('should stay where the reader scrolled by hand', async () => {
+				// As on paper: the page keeps its top, and only its end moves.
+				it('should keep the distance scrolled by hand into the page', async () => {
+					await open(10, 3000);
+					window.scrollBy(0, -60);
+					await wait(200);
+					sendSizes();
+					await wait(300);
+					expect(page(9).offsetHeight).toBe(1950);
+					expect(page(9).getBoundingClientRect().top).toBeCloseTo(
+						60,
+						0,
+					);
+				});
+
+				it('should stay at the end of a page that gets shorter than what was read of it', async () => {
 					await open(10);
 					const middle = window.innerHeight / 2;
-					const readPart = () => {
-						const { top, height } = page(5).getBoundingClientRect();
-						return (middle - top) / height;
-					};
-					window.scrollTo(
-						0,
-						window.scrollY +
-							page(5).getBoundingClientRect().top +
-							page(5).offsetHeight * 0.75 -
-							middle,
-					);
+					const { top, height } = page(5).getBoundingClientRect();
+					window.scrollBy(0, top + height * 0.75 - middle);
 					await wait(200);
 					reported = [];
 					sendSizes();
 					await wait(300);
-					expect(readPart()).toBeCloseTo(0.75, 1);
+					const { bottom } = page(5).getBoundingClientRect();
+					expect(Math.abs(bottom - middle)).toBeLessThan(2);
+					expect(component.getCurrentPage()).toBe(6);
 					expect(reported.every((index) => index === 5)).toBeTrue();
 				});
 			});
 		}
+
+		for (const zoom of [50, 75, 150]) {
+			it(`should stay on the page being read when the zoom goes to ${zoom}%`, async () => {
+				await open(10, 800);
+				sendSizes();
+				await wait(300);
+				window.scrollBy(0, 150);
+				await wait(200);
+				reported = [];
+				fixture.componentRef.setInput('zoom', zoom);
+				await wait(400);
+				expect(page(9).offsetHeight).toBeCloseTo(5.2 * zoom, -1);
+				expect(component.getCurrentPage()).toBe(10);
+				expect(reported.every((index) => index === 9)).toBeTrue();
+			});
+		}
+
+		it('should stay on the page being read when the screen gets narrower', async () => {
+			await open(10, 800);
+			sendSizes();
+			await wait(300);
+			reported = [];
+			fixture.nativeElement.style.width = '180px';
+			await wait(400);
+			expect(page(9).offsetHeight).toBe(240);
+			expect(component.getCurrentPage()).toBe(10);
+			expect(reported.every((index) => index === 9)).toBeTrue();
+		});
 
 		it('should show the first page without waiting for the sizes', async () => {
 			await open(1);

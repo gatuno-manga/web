@@ -2,7 +2,6 @@ import { isPlatformBrowser, NgComponentOutlet } from '@angular/common';
 import {
 	AfterViewInit,
 	ChangeDetectionStrategy,
-	ChangeDetectorRef,
 	Component,
 	DestroyRef,
 	ElementRef,
@@ -21,10 +20,7 @@ import {
 	ViewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import {
-	holdReadingPosition,
-	PageJump,
-} from '@features/reading/utils/reading-position';
+import { ReadingPosition } from '@features/reading/utils/reading-position';
 import { SettingsService } from '@features/user/services/settings.service';
 import { DocumentFormat } from '@models/book.models';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
@@ -71,13 +67,12 @@ export class DocumentReaderComponent
 	private contextMenuService = inject(ContextMenuService);
 	private settingsService = inject(SettingsService);
 	private ngZone = inject(NgZone);
-	private cdr = inject(ChangeDetectorRef);
 
 	private intersectionObserver: IntersectionObserver | null = null;
 	private maxReadPageIndex = 0;
 	private scrollTimeout: ReturnType<typeof setTimeout> | null = null;
 	private lastScrollPercentage = 0;
-	private lastJump: PageJump | null = null;
+	private position: ReadingPosition | null = null;
 
 	// Store the loaded document proxy to share among pages
 	pdfDocument = signal<PDFDocumentProxy | null>(null);
@@ -109,6 +104,7 @@ export class DocumentReaderComponent
 	}
 
 	onScroll() {
+		this.position?.sync();
 		// Calculate gradual progress immediately for smoothness
 		this.calculateGradualProgress();
 
@@ -157,7 +153,7 @@ export class DocumentReaderComponent
 			this.pdfDocument.set(null);
 			this.pagesArray.set([]);
 			this.pageRatios.set([]);
-			this.lastJump = null;
+			this.position?.reset();
 			this.visiblePages.set(new Set());
 			this.isLoading.set(true);
 			this.loadError.set(null);
@@ -182,6 +178,13 @@ export class DocumentReaderComponent
 
 		if (this.isBrowser) {
 			this.ngZone.runOutsideAngular(() => {
+				this.position = new ReadingPosition(
+					this.elRef.nativeElement,
+					() =>
+						this.pageRefs?.map((page) => page.nativeElement) ?? [],
+					(pageIndex) => this.scrollToPage(pageIndex),
+					() => this.updateVisiblePages(),
+				);
 				fromEvent(window, 'scroll', { capture: true })
 					.pipe(
 						throttleTime(20, undefined, {
@@ -297,6 +300,7 @@ export class DocumentReaderComponent
 	}
 
 	ngOnDestroy() {
+		this.position?.destroy();
 		if (this.scrollTimeout) clearTimeout(this.scrollTimeout);
 		if (this.intersectionObserver) {
 			this.intersectionObserver.disconnect();
@@ -406,19 +410,10 @@ export class DocumentReaderComponent
 		);
 	}
 
-	/** The new heights move the pages, so the one being read is put back at once. */
 	private setPageRatios(pdf: PDFDocumentProxy, ratios: number[]) {
 		if (this.destroyRef.destroyed || this.pdfDocument() !== pdf) return;
 
-		const restorePosition = holdReadingPosition(
-			this.pageRefs?.map((page) => page.nativeElement) ?? [],
-			this.lastJump,
-			(pageIndex) => this.scrollToPage(pageIndex),
-		);
 		this.pageRatios.set(ratios);
-		this.cdr.detectChanges();
-		restorePosition();
-		this.updateVisiblePages();
 	}
 
 	protected pageRatio(pageNum: number): number {
@@ -467,7 +462,7 @@ export class DocumentReaderComponent
 			behavior: 'auto',
 			block: isShort ? 'center' : 'start',
 		});
-		if (page) this.lastJump = { pageIndex, scrollY: window.scrollY };
+		if (page) this.position?.jumped(pageIndex);
 	}
 
 	getPageRefs(): QueryList<ElementRef> {

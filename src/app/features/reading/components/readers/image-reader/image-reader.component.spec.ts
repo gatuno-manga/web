@@ -314,26 +314,112 @@ describe('ImageReaderComponent', () => {
 					expect(Math.max(...reported)).toBe(25);
 				});
 
-				it('should stay where the reader scrolled by hand', async () => {
+				// The image starts at the top of the page whatever its final height,
+				// so the distance from there is what the reader sees stand still.
+				it('should keep the distance scrolled by hand into the page', async () => {
 					component.scrollToPage(25);
 					window.scrollBy(0, page(25).offsetHeight * 0.4);
 					await settle();
-					const middle = window.innerHeight / 2;
-					const readPart = () => {
-						const { top, height } =
-							page(25).getBoundingClientRect();
-						return (middle - top) / height;
-					};
-					const before = readPart();
+					const { top } = page(25).getBoundingClientRect();
 					await sendCoverSize();
-					expect(readPart()).toBeCloseTo(before, 1);
+					expect(page(25).getBoundingClientRect().top).toBeCloseTo(
+						top,
+						0,
+					);
 					expect(Math.max(...reported)).toBe(25);
 				});
 			});
 		}
 
+		for (const [from, to] of [
+			[844, 390],
+			[390, 844],
+		]) {
+			it(`should stay on the page being read when the width goes from ${from} to ${to} px`, async () => {
+				await open(20, { width: 800, height: 1200 });
+				fixture.nativeElement.style.width = `${from}px`;
+				await settle();
+				component.scrollToPage(6);
+				window.scrollBy(0, 100);
+				await settle();
+				expect(reported.at(-1)).toBe(6);
+				reported = [];
+				fixture.nativeElement.style.width = `${to}px`;
+				await settle();
+				expect(reported.every((index) => index === 6)).toBeTrue();
+				window.scrollBy(0, 1);
+				await settle();
+				expect(reported.at(-1)).toBe(6);
+			});
+		}
+
+		it('should keep a scroll by hand made while a page above changes height', async () => {
+			await open(20);
+			component.scrollToPage(10);
+			window.scrollBy(0, 20);
+			await settle();
+			const top = page(10).getBoundingClientRect().top;
+			page(9).style.minHeight = '900px';
+			window.scrollBy(0, 40);
+			await settle();
+			expect(page(9).offsetHeight).toBe(900);
+			expect(page(10).getBoundingClientRect().top).toBeCloseTo(
+				top - 40,
+				0,
+			);
+		});
+
+		for (const { how, scroll } of [
+			{ how: 'a scroll by hand', scroll: 87 },
+			{ how: 'a jump and a small scroll', scroll: -5 },
+		]) {
+			it(`should not land in the middle of a tall image that loads after ${how}`, async () => {
+				await open(20);
+				component.scrollToPage(10);
+				window.scrollBy(0, -scroll);
+				await settle();
+				const { top } = page(10).getBoundingClientRect();
+				expect(top).toBeCloseTo(scroll, 0);
+
+				for (const index of [9, 10]) {
+					component.onImageLoad(index, {
+						naturalWidth: 400,
+						naturalHeight: 6000,
+					} as HTMLImageElement);
+				}
+				await settle();
+				expect(page(10).offsetHeight).toBe(5850);
+				expect(page(10).getBoundingClientRect().top).toBeCloseTo(
+					top,
+					0,
+				);
+			});
+		}
+
+		it('should not give the page of the last chapter to the next one', async () => {
+			await open(12, { width: 800, height: 1200 });
+			component.scrollToPage(6);
+			await settle();
+			reported = [];
+			fixture.componentRef.setInput(
+				'pages',
+				Array.from({ length: 12 }, (_, index) => ({
+					index: `${index}`,
+					path: '',
+					metadata: { width: 800, height: 1200 },
+				})),
+			);
+			fixture.detectChanges();
+			window.scrollTo(0, 0);
+			await settle();
+			expect(reported.every((index) => index === 0)).toBeTrue();
+		});
+
 		it('should report every jump past the end, not only the first', async () => {
 			await open(10, { width: 390, height: 600 });
+			// Other content above the fixture may leave no page in the middle.
+			component.scrollToPage(3);
+			await settle();
 			const jumpPastEnd = async () => {
 				window.scrollTo(0, document.documentElement.scrollHeight);
 				await settle();
