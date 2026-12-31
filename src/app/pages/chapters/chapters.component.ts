@@ -1314,7 +1314,17 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 				);
 				return;
 			}
-			if (!this.lacksPages(current)) await this.markChapterAsCompleted();
+			if (!this.lacksPages(current)) {
+				// Até a página trocar, rolar já não é ler: gravaria uma página
+				// anterior por cima do capítulo terminado.
+				this.isNavigating = true;
+				try {
+					await this.markChapterAsCompleted();
+				} catch (e) {
+					this.isNavigating = false;
+					throw e;
+				}
+			}
 		}
 
 		this.navigateToChapter(targetChapterId);

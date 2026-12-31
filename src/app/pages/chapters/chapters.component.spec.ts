@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, input, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { HeaderStateService } from '@core/services/browser/header-state.service';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
@@ -1417,12 +1417,49 @@ describe('ChaptersComponent', () => {
 				expect(progress.markChapterRead).not.toHaveBeenCalled();
 			});
 
+			it('should stay finished when the reader scrolls while the next chapter is on its way', async () => {
+				let finishSave = () => {};
+				(progress.saveProgressImmediate as jasmine.Spy).and.returnValue(
+					new Promise<void>((resolve) => {
+						finishSave = resolve;
+					}),
+				);
+				const navigate = spyOn(
+					TestBed.inject(Router),
+					'navigate',
+				).and.resolveTo(true);
+				await open();
+				await pause();
+				component.onImageProgress({ pageIndex: 4, totalPages: 5 });
+				const saves = progress.saveProgress as jasmine.Spy;
+				saves.calls.reset();
+
+				component.chapter.update(
+					(chapter) => chapter && { ...chapter, next: 'c2' },
+				);
+				const leaving = component.nextPage();
+				await settle();
+				expect(progress.saveProgressImmediate).toHaveBeenCalled();
+				component.onImageProgress({ pageIndex: 3, totalPages: 5 });
+				finishSave();
+				await leaving;
+
+				expect(saves).not.toHaveBeenCalled();
+				expect(navigate).toHaveBeenCalled();
+			});
+
 			// It starts over at the top, but nobody has read the first page again.
 			for (const { name, reload } of [
 				{ name: 'a download replaced it', reload: resume },
 				{
 					name: 'the server changed it',
-					reload: async () => component.refreshChapter(),
+					reload: async () => {
+						component.refreshChapter();
+						// So fast that the same reader stays on the screen.
+						while (!component.chapter()) {
+							await new Promise((resolve) => setTimeout(resolve));
+						}
+					},
 				},
 			]) {
 				it(`should keep the last page saved when ${name}`, async () => {
