@@ -13,15 +13,15 @@ describe('transfer-cache', () => {
 				'\n\t\tquery GetHomeBooks($a: BookFilterInput) { books(filter: $a) { data { id } } }',
 				'{ books { data { id } } }',
 			]) {
-				expect(isTransferable(post(GRAPHQL, { query })))
-					.withContext(query)
-					.toBeTrue();
+				expect(isTransferable(post(GRAPHQL, { query })), query).toBe(
+					true,
+				);
 			}
 			expect(
 				isTransferable(
 					new HttpRequest('GET', 'http://api:3000/api/books'),
 				),
-			).toBeTrue();
+			).toBe(true);
 		});
 
 		it('should never reuse GraphQL operations that write', () => {
@@ -30,9 +30,9 @@ describe('transfer-cache', () => {
 				'query Read { me { id } } mutation Like { likeBook(id: 1) { id } }',
 				'subscription OnBook { bookUpdated { id } }',
 			]) {
-				expect(isTransferable(post(GRAPHQL, { query })))
-					.withContext(query)
-					.toBeFalse();
+				expect(isTransferable(post(GRAPHQL, { query })), query).toBe(
+					false,
+				);
 			}
 		});
 
@@ -41,14 +41,14 @@ describe('transfer-cache', () => {
 
 			expect(
 				isTransferable(post('http://api:3000/api/auth/refresh', null)),
-			).toBeFalse();
+			).toBe(false);
 			expect(
 				isTransferable(
 					post('http://api:3000/api/auth/signin', { query }),
 				),
-			).toBeFalse();
-			expect(isTransferable(post(GRAPHQL, null))).toBeFalse();
-			expect(isTransferable(post(GRAPHQL, [{ query }]))).toBeFalse();
+			).toBe(false);
+			expect(isTransferable(post(GRAPHQL, null))).toBe(false);
+			expect(isTransferable(post(GRAPHQL, [{ query }]))).toBe(false);
 		});
 	});
 

@@ -14,7 +14,7 @@ describe('LocalStorageService', () => {
 	it('should set and get value', () => {
 		service.set('k1', 'v1');
 		expect(service.get('k1')).toBe('v1');
-		expect(service.has('k1')).toBeTrue();
+		expect(service.has('k1')).toBe(true);
 	});
 
 	it('should delete and clear', () => {

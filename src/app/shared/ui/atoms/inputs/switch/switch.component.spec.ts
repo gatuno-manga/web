@@ -45,21 +45,21 @@ describe('SwitchComponent', () => {
 			fixture.nativeElement
 				.querySelector('app-switch')
 				.hasAttribute('aria-label'),
-		).toBeFalse();
+		).toBe(false);
 	});
 
 	it('is named by the projected text when there is no aria-label', () => {
 		const other: HTMLInputElement =
 			fixture.nativeElement.querySelector('.with-text input');
 
-		expect(other.hasAttribute('aria-label')).toBeFalse();
+		expect(other.hasAttribute('aria-label')).toBe(false);
 		expect(other.labels?.[0].textContent?.trim()).toBe('Avisar');
 	});
 
 	it('tells the new value', () => {
 		input.click();
 
-		expect(fixture.componentInstance.value()).toBeTrue();
+		expect(fixture.componentInstance.value()).toBe(true);
 	});
 
 	it('does not change while disabled', () => {
@@ -67,6 +67,6 @@ describe('SwitchComponent', () => {
 		fixture.detectChanges();
 		input.click();
 
-		expect(fixture.componentInstance.value()).toBeFalse();
+		expect(fixture.componentInstance.value()).toBe(false);
 	});
 });

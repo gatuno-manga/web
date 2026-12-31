@@ -116,6 +116,6 @@ describe('UserMenuOrganismComponent', () => {
 		toggle();
 		document.body.click();
 
-		expect(fixture.componentInstance.isOpen()).toBeFalse();
+		expect(fixture.componentInstance.isOpen()).toBe(false);
 	});
 });

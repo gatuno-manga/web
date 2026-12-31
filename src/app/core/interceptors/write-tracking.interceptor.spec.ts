@@ -15,7 +15,9 @@ import { httpClientResponseInterceptor } from './http-client-response.intercepto
 import { writeTrackingInterceptor } from './write-tracking.interceptor';
 
 describe('writeTrackingInterceptor', () => {
-	let refreshed: Subject<{ accessToken: string }>;
+	let refreshed: Subject<{
+		accessToken: string;
+	}>;
 	let http: HttpClient;
 	let server: HttpTestingController;
 	let ongoingWork: OngoingWorkService;
@@ -47,10 +49,10 @@ describe('writeTrackingInterceptor', () => {
 
 	it('should hold site updates until a file is sent', () => {
 		http.post('/cover', new FormData()).subscribe();
-		expect(ongoingWork.isWorking()).toBeTrue();
+		expect(ongoingWork.isWorking()).toBe(true);
 
 		server.expectOne('/cover').flush({});
-		expect(ongoingWork.isWorking()).toBeFalse();
+		expect(ongoingWork.isWorking()).toBe(false);
 	});
 
 	it('should release site updates when sending the file fails', () => {
@@ -59,7 +61,7 @@ describe('writeTrackingInterceptor', () => {
 			.expectOne('/cover')
 			.flush(null, { status: 500, statusText: 'Error' });
 
-		expect(ongoingWork.isWorking()).toBeFalse();
+		expect(ongoingWork.isWorking()).toBe(false);
 	});
 
 	it('should keep holding site updates while an expired session is renewed to resend the file', () => {
@@ -67,12 +69,12 @@ describe('writeTrackingInterceptor', () => {
 		server
 			.expectOne('/cover')
 			.flush(null, { status: 401, statusText: 'Unauthorized' });
-		expect(ongoingWork.isWorking()).toBeTrue();
+		expect(ongoingWork.isWorking()).toBe(true);
 
 		refreshed.next({ accessToken: 'new' });
 		refreshed.complete();
 		server.expectOne('/cover').flush({});
-		expect(ongoingWork.isWorking()).toBeFalse();
+		expect(ongoingWork.isWorking()).toBe(false);
 	});
 
 	it('should hold site updates between the items of a bulk action', async () => {
@@ -84,16 +86,16 @@ describe('writeTrackingInterceptor', () => {
 		const erased = erase();
 		server.expectOne('/chapters/c1').flush({});
 		await new Promise((resolve) => setTimeout(resolve));
-		expect(ongoingWork.isWorking()).toBeTrue();
+		expect(ongoingWork.isWorking()).toBe(true);
 
 		server.expectOne('/chapters/c2').flush({});
 		await erased;
-		expect(ongoingWork.isWorking()).toBeFalse();
+		expect(ongoingWork.isWorking()).toBe(false);
 	});
 
 	it('should not hold site updates while only reading data', () => {
 		http.get('/books').subscribe();
-		expect(ongoingWork.isWorking()).toBeFalse();
+		expect(ongoingWork.isWorking()).toBe(false);
 		server.expectOne('/books').flush({});
 	});
 });

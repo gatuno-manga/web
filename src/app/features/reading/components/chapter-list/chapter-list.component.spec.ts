@@ -2,14 +2,16 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BookService } from '@features/books/services/book.service';
 import { DownloadService } from '@features/books/services/download.service';
 import { ChapterCursorPage } from '@models/book.models';
+import { settle } from '@testing/settle';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, throwError } from 'rxjs';
+import type { Mock } from 'vitest';
 import { ChapterListComponent } from './chapter-list.component';
 
 describe('ChapterListComponent', () => {
 	let fixture: ComponentFixture<ChapterListComponent>;
-	let getChapters: jasmine.Spy;
-	let getDownloaded: jasmine.Spy;
+	let getChapters: Mock;
+	let getDownloaded: Mock;
 
 	const page = (ids: number[], nextCursor: string | null) =>
 		({
@@ -39,30 +41,28 @@ describe('ChapterListComponent', () => {
 			fixture.componentRef.setInput(name, value);
 		}
 		fixture.detectChanges();
-		await fixture.whenStable();
-		fixture.detectChanges();
+		await settle(fixture);
 	};
 
 	beforeEach(() => {
 		TestBed.configureTestingModule({
 			imports: [ChapterListComponent, SharedTestingModule],
 		});
-		getChapters = spyOn(
-			TestBed.inject(BookService),
-			'getChapters',
-		).and.returnValues(of(page([1, 2], 'next')), of(page([3], null)));
-		getDownloaded = spyOn(
-			TestBed.inject(DownloadService),
-			'getChaptersByBook',
-		).and.resolveTo([]);
+		getChapters = vi
+			.spyOn(TestBed.inject(BookService), 'getChapters')
+			.mockReturnValueOnce(of(page([1, 2], 'next')))
+			.mockReturnValueOnce(of(page([3], null)));
+		getDownloaded = vi
+			.spyOn(TestBed.inject(DownloadService), 'getChaptersByBook')
+			.mockResolvedValue([]);
 	});
 
 	it('should list every chapter of the language being read and link to it', async () => {
 		await render({ languageCode: 'en' });
 
-		expect(getChapters.calls.allArgs().map(([, o]) => o)).toEqual([
-			jasmine.objectContaining({ languageCode: 'en', cursor: undefined }),
-			jasmine.objectContaining({ languageCode: 'en', cursor: 'next' }),
+		expect(vi.mocked(getChapters).mock.calls.map(([, o]) => o)).toEqual([
+			expect.objectContaining({ languageCode: 'en', cursor: undefined }),
+			expect.objectContaining({ languageCode: 'en', cursor: 'next' }),
 		]);
 		expect(links().map((a) => a.getAttribute('href'))).toEqual([
 			'/books/b1/c1',
@@ -81,8 +81,10 @@ describe('ChapterListComponent', () => {
 	});
 
 	it('should fall back to the downloaded chapters, in reading order', async () => {
-		getChapters.and.returnValue(throwError(() => new Error('offline')));
-		getDownloaded.and.resolveTo([
+		getChapters
+			.mockReset()
+			.mockReturnValue(throwError(() => new Error('offline')));
+		getDownloaded.mockResolvedValue([
 			{ id: 'c9', title: 'Nove', index: 9 },
 			{ id: 'c3', title: 'Três', index: 3 },
 		]);
@@ -96,13 +98,14 @@ describe('ChapterListComponent', () => {
 	});
 
 	it('should offer to try again when there is nothing to show', async () => {
-		getChapters.and.returnValue(throwError(() => new Error('down')));
+		getChapters
+			.mockReset()
+			.mockReturnValue(throwError(() => new Error('down')));
 		await render();
-		getChapters.and.returnValue(of(page([3], null)));
+		getChapters.mockReturnValue(of(page([3], null)));
 
 		fixture.nativeElement.querySelector('.notice button').click();
-		await fixture.whenStable();
-		fixture.detectChanges();
+		await settle(fixture);
 		expect(links().length).toBe(1);
 	});
 

@@ -3,6 +3,7 @@ import localePt from '@angular/common/locales/pt';
 import { LOCALE_ID, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { settle } from '@testing/settle';
 import {
 	BehaviorSubject,
 	EMPTY,
@@ -54,41 +55,47 @@ describe('InfoBookComponent', () => {
 		watchSubject = new Subject<any>();
 
 		mockBookService = {
-			getChapters: jasmine.createSpy('getChapters').and.returnValue(
-				of({
-					data: [{ id: 'c1', title: 'Chapter 1', index: 1 }],
-					nextCursor: null,
-					hasNextPage: false,
-				}),
-			),
-			getCovers: jasmine
-				.createSpy('getCovers')
-				.and.returnValue(of([{ id: 'cv1', url: 'http://img' }])),
-			getInfo: jasmine.createSpy('getInfo').and.returnValue(
-				of({
-					alternativeTitle: [],
-					originalUrl: ['https://example.com/test'],
-					scrapingStatus: ScrapingStatus.READY,
-					createdAt: new Date(),
-					updatedAt: new Date(),
-				}),
-			),
+			getChapters: vi
+				.fn()
+				.mockName('getChapters')
+				.mockReturnValue(
+					of({
+						data: [{ id: 'c1', title: 'Chapter 1', index: 1 }],
+						nextCursor: null,
+						hasNextPage: false,
+					}),
+				),
+			getCovers: vi
+				.fn()
+				.mockName('getCovers')
+				.mockReturnValue(of([{ id: 'cv1', url: 'http://img' }])),
+			getInfo: vi
+				.fn()
+				.mockName('getInfo')
+				.mockReturnValue(
+					of({
+						alternativeTitle: [],
+						originalUrl: ['https://example.com/test'],
+						scrapingStatus: ScrapingStatus.READY,
+						createdAt: new Date(),
+						updatedAt: new Date(),
+					}),
+				),
 			// return EMPTY to avoid triggering window.location.reload() in the component
-			selectCover: jasmine
-				.createSpy('selectCover')
-				.and.returnValue(EMPTY),
-			watchBook: jasmine
-				.createSpy('watchBook')
-				.and.returnValue(watchSubject.asObservable()),
+			selectCover: vi.fn().mockName('selectCover').mockReturnValue(EMPTY),
+			watchBook: vi
+				.fn()
+				.mockName('watchBook')
+				.mockReturnValue(watchSubject.asObservable()),
 		};
 
 		mockModalService = {
-			show: jasmine.createSpy('show'),
-			close: jasmine.createSpy('close'),
+			show: vi.fn().mockName('show'),
+			close: vi.fn().mockName('close'),
 		};
 
 		mockContextMenuService = {
-			open: jasmine.createSpy('open'),
+			open: vi.fn().mockName('open'),
 			state: signal({ isOpen: false, items: [], x: 0, y: 0 }),
 		};
 
@@ -98,44 +105,50 @@ describe('InfoBookComponent', () => {
 		};
 
 		mockUserService = {
-			hasPermission: jasmine
-				.createSpy('hasPermission')
-				.and.returnValue(false),
+			hasPermission: vi
+				.fn()
+				.mockName('hasPermission')
+				.mockReturnValue(false),
 		};
 
 		mockDownloadService = {
 			downloadProgress$: new BehaviorSubject(new Map()),
 			bookDeleted$: new Subject<string>(),
-			isChapterDownloaded: jasmine
-				.createSpy('isChapterDownloaded')
-				.and.returnValue(Promise.resolve(false)),
+			isChapterDownloaded: vi
+				.fn()
+				.mockName('isChapterDownloaded')
+				.mockResolvedValue(false),
 		};
 
 		mockChapterService = {
-			markAsRead: jasmine.createSpy('markAsRead').and.returnValue(of({})),
-			markAsUnread: jasmine
-				.createSpy('markAsUnread')
-				.and.returnValue(of({})),
-			getChapter: jasmine.createSpy('getChapter').and.returnValue(of({})),
-			markManyAsRead: jasmine
-				.createSpy('markManyAsRead')
-				.and.returnValue(of([])),
-			markManyAsUnread: jasmine
-				.createSpy('markManyAsUnread')
-				.and.returnValue(of([])),
+			markAsRead: vi.fn().mockName('markAsRead').mockReturnValue(of({})),
+			markAsUnread: vi
+				.fn()
+				.mockName('markAsUnread')
+				.mockReturnValue(of({})),
+			getChapter: vi.fn().mockName('getChapter').mockReturnValue(of({})),
+			markManyAsRead: vi
+				.fn()
+				.mockName('markManyAsRead')
+				.mockReturnValue(of([])),
+			markManyAsUnread: vi
+				.fn()
+				.mockName('markManyAsUnread')
+				.mockReturnValue(of([])),
 		};
 
 		mockSavedPagesService = {
-			getSavedPagesByBook: jasmine
-				.createSpy('getSavedPagesByBook')
-				.and.returnValue(of([])),
+			getSavedPagesByBook: vi
+				.fn()
+				.mockName('getSavedPagesByBook')
+				.mockReturnValue(of([])),
 		};
 
 		mockNotificationService = {
-			success: jasmine.createSpy('success'),
-			error: jasmine.createSpy('error'),
-			info: jasmine.createSpy('info'),
-			notify: jasmine.createSpy('notify'),
+			success: vi.fn().mockName('success'),
+			error: vi.fn().mockName('error'),
+			info: vi.fn().mockName('info'),
+			notify: vi.fn().mockName('notify'),
 		};
 
 		await TestBed.configureTestingModule({
@@ -179,7 +192,7 @@ describe('InfoBookComponent', () => {
 		const badge = () =>
 			fixture.nativeElement.querySelector('.scraping-status');
 		const permission = signal(false);
-		mockUserService.hasPermission.and.callFake(
+		mockUserService.hasPermission.mockImplementation(
 			(name: string) => name === 'internal:books:edit' && permission(),
 		);
 		await fixture.whenStable();
@@ -225,10 +238,10 @@ describe('InfoBookComponent', () => {
 			{ id: 'legacy', index: 2 },
 			{ id: 'partial', index: 3, status: 'partial' },
 		];
-		mockBookService.getChapters.and.returnValue(
+		mockBookService.getChapters.mockReturnValue(
 			throwError(() => new Error('sem rede')),
 		);
-		spyOn(console, 'error');
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
 
 		component.loadChapters();
 		await new Promise((resolve) => setTimeout(resolve));
@@ -265,11 +278,11 @@ describe('InfoBookComponent', () => {
 	it('shows each art above its placeholder', async () => {
 		const image =
 			'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-		mockBookService.getCovers.and.returnValue(
+		mockBookService.getCovers.mockReturnValue(
 			of([{ id: 'cv1', url: image }]),
 		);
 		// The component picks its first tab after the first render.
-		await fixture.whenStable();
+		await settle(fixture);
 		component.selectTab(component.tab.covers);
 		fixture.detectChanges();
 		await fixture.whenStable();
@@ -304,9 +317,10 @@ describe('InfoBookComponent', () => {
 	it('selectTab triggers module load function when not loaded', async () => {
 		const index = component.tab.covers;
 		// replace function with spy that resolves
-		component.modulesLoad[index].function = jasmine
-			.createSpy('fn')
-			.and.returnValue(Promise.resolve());
+		component.modulesLoad[index].function = vi
+			.fn()
+			.mockName('fn')
+			.mockResolvedValue(undefined);
 
 		// ensure not loaded
 		component.modulesLoad[index].load.set(false);
@@ -314,12 +328,12 @@ describe('InfoBookComponent', () => {
 
 		expect(component.selectedTab()).toBe(index);
 		expect(component.modulesLoad[index].function).toHaveBeenCalled();
-		expect(component.modulesLoad[index].load()).toBeTrue();
+		expect(component.modulesLoad[index].load()).toBe(true);
 	});
 
-	it('selectCover should show modal and call selectCover', (done) => {
+	it('selectCover should show modal and call selectCover', async () => {
 		// make modal.show call the confirmation callback immediately
-		mockModalService.show.and.callFake(
+		mockModalService.show.mockImplementation(
 			(_title: string, _msg: string, buttons: any[]) => {
 				// the second button is the one that confirms
 				if (buttons?.[1] && typeof buttons[1].callback === 'function') {
@@ -334,18 +348,15 @@ describe('InfoBookComponent', () => {
 		// selectCover should call modal.show
 		expect(mockModalService.show).toHaveBeenCalled();
 		// and then bookService.selectCover should have been called
-		setTimeout(() => {
-			expect(mockBookService.selectCover).toHaveBeenCalledWith(
-				'book-1',
-				'cv1',
-			);
-			done();
-		}, 0);
+		expect(mockBookService.selectCover).toHaveBeenCalledWith(
+			'book-1',
+			'cv1',
+		);
 	});
 
 	it('websocket events should trigger loads when appropriate', () => {
 		// spy on loadChapters
-		spyOn(component, 'loadChapters').and.callThrough();
+		vi.spyOn(component, 'loadChapters');
 
 		// ensure selected tab and module load flag
 		component.selectedTab.set(component.tab.chapters);
@@ -358,11 +369,11 @@ describe('InfoBookComponent', () => {
 	});
 
 	it('should reload chapters when toggling sort order', () => {
-		spyOn(component, 'loadChapters').and.callThrough();
+		vi.spyOn(component, 'loadChapters');
 
 		component.toggleSort(); // Should switch to Descending (false) and call loadChapters
 
-		expect(component.sortAscending()).toBeFalse();
+		expect(component.sortAscending()).toBe(false);
 		expect(component.loadChapters).toHaveBeenCalled();
 		expect(mockBookService.getChapters).toHaveBeenCalledWith('book-1', {
 			cursor: undefined,
@@ -391,7 +402,9 @@ describe('InfoBookComponent', () => {
 	});
 
 	it('loadMoreChapters should request next page when cursor exists', () => {
-		const loadChaptersPageSpy = spyOn<any>(component, 'loadChaptersPage');
+		const loadChaptersPageSpy = vi
+			.spyOn(component as any, 'loadChaptersPage')
+			.mockReturnValue(undefined);
 		component.nextChaptersCursor.set('cursor-123');
 		component.hasMoreChapters.set(true);
 
@@ -401,7 +414,7 @@ describe('InfoBookComponent', () => {
 	});
 
 	it('onWindowScroll should request more chapters when near bottom', () => {
-		spyOn(component, 'loadMoreChapters');
+		vi.spyOn(component, 'loadMoreChapters').mockReturnValue(undefined);
 		component.selectedTab.set(component.tab.chapters);
 		component.hasMoreChapters.set(true);
 		component.isLoadingMoreChapters.set(false);
@@ -411,7 +424,7 @@ describe('InfoBookComponent', () => {
 				'.container',
 			);
 		const activeTab = tabs[component.tab.chapters] as HTMLElement;
-		spyOn(activeTab, 'getBoundingClientRect').and.returnValue({
+		vi.spyOn(activeTab, 'getBoundingClientRect').mockReturnValue({
 			bottom: window.innerHeight + 500,
 		} as DOMRect);
 
@@ -421,7 +434,7 @@ describe('InfoBookComponent', () => {
 	});
 
 	it('onWindowScroll should not request more chapters while loading', () => {
-		spyOn(component, 'loadMoreChapters');
+		vi.spyOn(component, 'loadMoreChapters').mockReturnValue(undefined);
 		component.selectedTab.set(component.tab.chapters);
 		component.hasMoreChapters.set(true);
 		component.isLoadingMoreChapters.set(true);
@@ -433,9 +446,9 @@ describe('InfoBookComponent', () => {
 
 	describe('context menus', () => {
 		const openedMenu = () =>
-			mockContextMenuService.open.calls
-				.mostRecent()
-				.args[1].map(
+			vi
+				.mocked(mockContextMenuService.open)
+				.mock.lastCall![1].map(
 					({ label, type }: { label?: string; type?: string }) =>
 						label ?? type,
 				);
@@ -453,7 +466,7 @@ describe('InfoBookComponent', () => {
 		});
 
 		it('offers every action on a cover to who can edit books', () => {
-			mockUserService.hasPermission.and.returnValue(true);
+			mockUserService.hasPermission.mockReturnValue(true);
 
 			openCoverMenu('cv1');
 
@@ -470,7 +483,7 @@ describe('InfoBookComponent', () => {
 		});
 
 		it('acts on the whole selection only from one of the selected covers', () => {
-			mockUserService.hasPermission.and.returnValue(true);
+			mockUserService.hasPermission.mockReturnValue(true);
 			component.toggleCoverSelection('cv1');
 			component.toggleCoverSelection('cv2');
 
@@ -491,7 +504,7 @@ describe('InfoBookComponent', () => {
 		const covers = ['cv1', 'cv2', 'cv3'].map((id) => ({ id }) as any);
 		const ids = () => component.covers().map(({ id }) => id);
 		const confirmLastDialog = () =>
-			mockModalService.show.calls.mostRecent().args[2][1].callback();
+			vi.mocked(mockModalService.show).mock.lastCall![2][1].callback();
 
 		beforeEach(() => {
 			component.covers.set(covers);
@@ -526,17 +539,16 @@ describe('InfoBookComponent', () => {
 
 			await component.saveCoversOrder();
 
-			expect(component.hasCoversChanged()).toBeTrue();
-			expect(component.isSavingCoversOrder()).toBeFalse();
+			expect(component.hasCoversChanged()).toBe(true);
+			expect(component.isSavingCoversOrder()).toBe(false);
 		});
 
 		it('closes the dialog of a cover only once it is saved', async () => {
 			const answer = new Subject<any>();
 			mockBookService.updateCover = () => answer;
 			component.openCoverEditModal(covers[0]);
-			const { close } =
-				mockNotificationService.notify.calls.mostRecent().args[0]
-					.componentData;
+			const { close } = vi.mocked(mockNotificationService.notify).mock
+				.lastCall![0].componentData;
 
 			const failed = close({ id: 'cv1', title: 'Volume 1' });
 			answer.error(new Error('500'));
@@ -561,16 +573,17 @@ describe('InfoBookComponent', () => {
 		beforeEach(() => component.savedPages.set([savedPage]));
 
 		it('changes who sees the page, and then offers the way back', async () => {
-			mockSavedPagesService.updateVisibility = jasmine
-				.createSpy('updateVisibility')
-				.and.returnValue(of({}));
+			mockSavedPagesService.updateVisibility = vi
+				.fn()
+				.mockName('updateVisibility')
+				.mockReturnValue(of({}));
 			const openVisibilityItem = () => {
 				component.onSavedPageContextMenu(
 					new MouseEvent('contextmenu'),
 					component.savedPages()[0],
 				);
-				return mockContextMenuService.open.calls.mostRecent()
-					.args[1][4];
+				return vi.mocked(mockContextMenuService.open).mock
+					.lastCall![1][4];
 			};
 
 			const item = openVisibilityItem();
@@ -579,7 +592,12 @@ describe('InfoBookComponent', () => {
 
 			expect(
 				mockSavedPagesService.updateVisibility,
-			).toHaveBeenCalledOnceWith('s1', true);
+			).toHaveBeenCalledTimes(1);
+
+			expect(mockSavedPagesService.updateVisibility).toHaveBeenCalledWith(
+				's1',
+				true,
+			);
 			expect(openVisibilityItem().label).toBe('Tornar privada');
 		});
 
@@ -590,10 +608,11 @@ describe('InfoBookComponent', () => {
 				new MouseEvent('contextmenu'),
 				savedPage,
 			);
-			mockContextMenuService.open.calls.mostRecent().args[1][3].action();
-			const { close } =
-				mockNotificationService.notify.calls.mostRecent().args[0]
-					.componentData;
+			vi.mocked(
+				mockContextMenuService.open,
+			).mock.lastCall![1][3].action();
+			const { close } = vi.mocked(mockNotificationService.notify).mock
+				.lastCall![0].componentData;
 
 			expect(await close('Depois')).toContain('Não foi possível');
 			expect(mockModalService.close).not.toHaveBeenCalled();
@@ -614,19 +633,19 @@ describe('InfoBookComponent', () => {
 			new MouseEvent('contextmenu'),
 			unreadChapter,
 		);
-		const items = mockContextMenuService.open.calls.mostRecent().args[1];
-		expect(
-			items.some((i: any) => i.label === 'Marcar como Lido'),
-		).toBeTrue();
-		expect(
-			items.some((i: any) => i.label === 'Marcar como Não Lido'),
-		).toBeFalse();
+		const items = vi.mocked(mockContextMenuService.open).mock.lastCall![1];
+		expect(items.some((i: any) => i.label === 'Marcar como Lido')).toBe(
+			true,
+		);
+		expect(items.some((i: any) => i.label === 'Marcar como Não Lido')).toBe(
+			false,
+		);
 	});
 
 	it('should hold site updates between the chapters of a selection', async () => {
 		const ongoingWork = TestBed.inject(OngoingWorkService);
 		const first = new Subject<void>();
-		spyOn(component, 'downloadChapter').and.returnValue(
+		vi.spyOn(component, 'downloadChapter').mockReturnValue(
 			firstValueFrom(first),
 		);
 		mockDownloadService.startBookDownload = async () => async () => true;
@@ -634,25 +653,27 @@ describe('InfoBookComponent', () => {
 		component.selectedChapters.set(new Set(['c1']));
 
 		const downloads = component.downloadSelectedChapters();
-		expect(ongoingWork.isWorking()).toBeTrue();
+		expect(ongoingWork.isWorking()).toBe(true);
 		first.next();
 		await Promise.resolve();
-		expect(ongoingWork.isWorking()).toBeTrue();
+		expect(ongoingWork.isWorking()).toBe(true);
 
 		await downloads;
-		expect(ongoingWork.isWorking()).toBeFalse();
+		expect(ongoingWork.isWorking()).toBe(false);
 	});
 
 	it('should hold site updates while an image is being downloaded', async () => {
 		const ongoingWork = TestBed.inject(OngoingWorkService);
-		spyOn(HTMLAnchorElement.prototype, 'click');
-		spyOn(window, 'fetch').and.resolveTo(new Response('image'));
+		vi.spyOn(HTMLAnchorElement.prototype, 'click').mockReturnValue(
+			undefined,
+		);
+		vi.spyOn(window, 'fetch').mockResolvedValue(new Response('image'));
 
 		const download = component.downloadImage('/cover.webp', 'capa');
-		expect(ongoingWork.isWorking()).toBeTrue();
+		expect(ongoingWork.isWorking()).toBe(true);
 
 		await download;
-		expect(ongoingWork.isWorking()).toBeFalse();
+		expect(ongoingWork.isWorking()).toBe(false);
 	});
 
 	it('should stop a selection when its book is deleted, without bringing it back', async () => {
@@ -667,13 +688,13 @@ describe('InfoBookComponent', () => {
 		await db.put('books', { id: 'book-1' });
 		(component as any).downloadService = real;
 		mockBookService.getBook = () => of({ id: 'book-1' });
-		mockChapterService.getChapter.and.callFake((id: string) => {
+		mockChapterService.getChapter.mockImplementation((id: string) => {
 			const chapter = { id, contentType: 'text', content: 'x' };
 			return id === 'c1'
 				? from(real.deleteBook('book-1').then(() => chapter))
 				: of(chapter);
 		});
-		spyOn(console, 'error');
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
 		fixture.componentRef.setInput('bookBasic', { id: 'book-1' });
 		component.chapters.set([{ id: 'c1' }, { id: 'c2' }] as any[]);
 		component.selectedChapters.set(new Set(['c1', 'c2']));
@@ -718,23 +739,23 @@ describe('InfoBookComponent', () => {
 
 		const status = component.chaptersDownloadStatus();
 		expect(status.get('c4')).toBe('pending');
-		expect(status.has('c2')).toBeFalse();
+		expect(status.has('c2')).toBe(false);
 	});
 
 	it('should let a chapter be selected again when its data cannot be fetched', async () => {
 		mockDownloadService.startBookDownload = async () => async () => true;
 		mockBookService.getBook = () => of({ id: 'book-1' });
-		mockChapterService.getChapter.and.returnValue(
+		mockChapterService.getChapter.mockReturnValue(
 			throwError(() => new Error('sem rede')),
 		);
-		spyOn(console, 'error');
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
 		fixture.componentRef.setInput('bookBasic', { id: 'book-1' });
 		component.chapters.set([{ id: 'c1' }] as any[]);
 		component.selectedChapters.set(new Set(['c1']));
 
 		await component.downloadSelectedChapters();
 
-		expect(component.chaptersDownloadStatus().has('c1')).toBeFalse();
+		expect(component.chaptersDownloadStatus().has('c1')).toBe(false);
 	});
 
 	it('should keep the mark of a waiting chapter while another one advances', () => {
@@ -755,7 +776,7 @@ describe('InfoBookComponent', () => {
 	});
 
 	it('should show the chapters as not downloaded once their book is deleted', async () => {
-		mockDownloadService.isChapterDownloaded.and.callFake(
+		mockDownloadService.isChapterDownloaded.mockImplementation(
 			async (id: string) => id === 'c3',
 		);
 		component.chapters.set([{ id: 'c1' }, { id: 'c3' }] as any[]);
@@ -779,7 +800,7 @@ describe('InfoBookComponent', () => {
 
 	it('should not undo what changed while the saved chapters were being checked', async () => {
 		let answer!: (saved: boolean) => void;
-		mockDownloadService.isChapterDownloaded.and.returnValue(
+		mockDownloadService.isChapterDownloaded.mockReturnValue(
 			new Promise((resolve) => {
 				answer = resolve;
 			}),
@@ -800,24 +821,24 @@ describe('InfoBookComponent', () => {
 	it('should hold site updates while saving a single chapter', async () => {
 		const ongoingWork = TestBed.inject(OngoingWorkService);
 		const fullChapter = new Subject<any>();
-		mockChapterService.getChapter.and.returnValue(fullChapter);
+		mockChapterService.getChapter.mockReturnValue(fullChapter);
 		mockBookService.getBook = () => of({ id: 'book-1' });
-		const save = jasmine.createSpy('save').and.resolveTo(true);
+		const save = vi.fn().mockName('save').mockResolvedValue(true);
 		mockDownloadService.startBookDownload = async () => save;
 		fixture.componentRef.setInput('bookBasic', { id: 'book-1' });
 
 		const download = component.downloadChapter({ id: 'c1' } as any);
-		expect(ongoingWork.isWorking()).toBeTrue();
+		expect(ongoingWork.isWorking()).toBe(true);
 
 		fullChapter.next({ id: 'c1' });
 		await download;
 		expect(save).toHaveBeenCalled();
-		expect(ongoingWork.isWorking()).toBeFalse();
+		expect(ongoingWork.isWorking()).toBe(false);
 	});
 
 	describe('chapter rows', () => {
 		const renderChapters = async (chapters: any[], languages: string[]) => {
-			mockBookService.getChapters.and.returnValue(
+			mockBookService.getChapters.mockReturnValue(
 				of({
 					data: chapters,
 					nextCursor: null,
@@ -825,7 +846,7 @@ describe('InfoBookComponent', () => {
 					availableLanguages: languages,
 				}),
 			);
-			await fixture.whenStable();
+			await settle(fixture);
 			component.loadChapters();
 			fixture.detectChanges();
 			await fixture.whenStable();
@@ -863,7 +884,7 @@ describe('InfoBookComponent', () => {
 		});
 
 		it('shows the status only of chapters that are not ready to read', async () => {
-			mockUserService.hasPermission.and.callFake(
+			mockUserService.hasPermission.mockImplementation(
 				(name: string) => name === 'internal:books:edit',
 			);
 			const tab = await renderChapters(
@@ -887,17 +908,16 @@ describe('InfoBookComponent', () => {
 
 		it('selects the chapter instead of opening it while selecting', async () => {
 			const tab = await renderChapters([{ id: 'c1', index: 1 }], []);
-			const navigate = spyOn(
-				TestBed.inject(Router),
-				'navigateByUrl',
-			).and.resolveTo(true);
+			const navigate = vi
+				.spyOn(TestBed.inject(Router), 'navigateByUrl')
+				.mockResolvedValue(true);
 			const row = tab.querySelector('.chapter') as HTMLElement;
 
 			component.toggleChaptersSelectionMode();
 			fixture.detectChanges();
 			row.click();
 
-			expect(component.isChapterSelected('c1')).toBeTrue();
+			expect(component.isChapterSelected('c1')).toBe(true);
 			expect(navigate).not.toHaveBeenCalled();
 
 			component.toggleChaptersSelectionMode();
@@ -908,26 +928,32 @@ describe('InfoBookComponent', () => {
 
 		it('downloads from the row without opening the chapter', () => {
 			const chapter = { id: 'c1', index: 1 } as any;
-			const download = spyOn(component, 'downloadChapter');
-			const remove = spyOn(component, 'deleteChapterDownload');
+			const download = vi
+				.spyOn(component, 'downloadChapter')
+				.mockReturnValue(undefined as never);
+			const remove = vi
+				.spyOn(component, 'deleteChapterDownload')
+				.mockReturnValue(undefined as never);
 			const click = () => {
 				const event = new MouseEvent('click', { cancelable: true });
 				component.onDownloadClick(chapter, event);
 				return event;
 			};
 
-			expect(click().defaultPrevented).toBeTrue();
+			expect(click().defaultPrevented).toBe(true);
 			expect(download).not.toHaveBeenCalled();
 
-			mockUserService.hasPermission.and.returnValue(true);
+			mockUserService.hasPermission.mockReturnValue(true);
 			click();
-			expect(download).toHaveBeenCalledOnceWith(chapter);
+			expect(download).toHaveBeenCalledTimes(1);
+			expect(download).toHaveBeenCalledWith(chapter);
 
 			component.chaptersDownloadStatus.set(
 				new Map([['c1', 'downloaded']]),
 			);
 			click();
-			expect(remove).toHaveBeenCalledOnceWith(chapter);
+			expect(remove).toHaveBeenCalledTimes(1);
+			expect(remove).toHaveBeenCalledWith(chapter);
 			expect(download).toHaveBeenCalledTimes(1);
 		});
 	});
@@ -938,7 +964,9 @@ describe('InfoBookComponent', () => {
 			relationType: 'SEQUEL',
 			relatedBook: { id: 'b2', title: 'Segunda Forja' },
 		} as any;
-		const confirm = spyOn(component, 'confirmDeleteRelationship');
+		const confirm = vi
+			.spyOn(component, 'confirmDeleteRelationship')
+			.mockReturnValue(undefined);
 		await fixture.whenStable();
 		component.modulesLoad[component.tab.relatedBooks].load.set(true);
 		component.relatedBooks.set([relation]);
@@ -958,6 +986,7 @@ describe('InfoBookComponent', () => {
 		component.toggleEditRelatedBooks();
 		fixture.detectChanges();
 		removeButton()?.click();
-		expect(confirm).toHaveBeenCalledOnceWith(relation);
+		expect(confirm).toHaveBeenCalledTimes(1);
+		expect(confirm).toHaveBeenCalledWith(relation);
 	});
 });

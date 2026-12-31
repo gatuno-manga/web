@@ -1,9 +1,4 @@
-import {
-	ComponentFixture,
-	fakeAsync,
-	TestBed,
-	tick,
-} from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ImageReaderComponent } from './image-reader.component';
 
 describe('ImageReaderComponent', () => {
@@ -25,7 +20,9 @@ describe('ImageReaderComponent', () => {
 	});
 
 	it('should emit progress when page becomes visible', () => {
-		const _spy = spyOn(component.progressChange, 'emit');
+		const _spy = vi
+			.spyOn(component.progressChange, 'emit')
+			.mockReturnValue(undefined);
 		fixture.componentRef.setInput('pages', [
 			{ index: '0', path: 'http://example.com/page1.webp' },
 			{ index: '1', path: 'http://example.com/page2.webp' },
@@ -49,14 +46,14 @@ describe('ImageReaderComponent', () => {
 
 	it('should clear loadedPages when pages input changes', () => {
 		component.onImageLoad(0, new Image());
-		expect(component.loadedPages.has(0)).toBeTrue();
+		expect(component.loadedPages.has(0)).toBe(true);
 
 		fixture.componentRef.setInput('pages', [
 			{ index: '0', path: 'http://example.com/new-page1.webp' },
 		]);
 		fixture.detectChanges();
 
-		expect(component.loadedPages.has(0)).toBeFalse();
+		expect(component.loadedPages.has(0)).toBe(false);
 		expect(component.loadedPages.size).toBe(0);
 	});
 
@@ -119,7 +116,8 @@ describe('ImageReaderComponent', () => {
 		expect(container.style.aspectRatio).toBe('600 / 900');
 	});
 
-	it('should count a jump past the last page as the last page', fakeAsync(() => {
+	it('should count a jump past the last page as the last page', async () => {
+		vi.useFakeTimers();
 		let notify: () => void = () => {};
 		class FakeObserver {
 			observe = () => {};
@@ -146,20 +144,22 @@ describe('ImageReaderComponent', () => {
 			})),
 		);
 		fixture.detectChanges();
-		tick(100);
+		await vi.advanceTimersByTimeAsync(100);
 		window.IntersectionObserver = original;
 
-		const rect = spyOn(
-			fixture.nativeElement.querySelector('#page-2'),
-			'getBoundingClientRect',
-		);
-		rect.and.returnValue(new DOMRect(0, window.innerHeight, 100, 100));
+		const rect = vi
+			.spyOn(
+				fixture.nativeElement.querySelector('#page-2'),
+				'getBoundingClientRect',
+			)
+			.mockReturnValue(undefined);
+		rect.mockReturnValue(new DOMRect(0, window.innerHeight, 100, 100));
 		notify();
 		expect(pages).toEqual([]);
-		rect.and.returnValue(new DOMRect(0, -500, 100, 100));
+		rect.mockReturnValue(new DOMRect(0, -500, 100, 100));
 		notify();
 		expect(pages).toEqual([2]);
-	}));
+	});
 
 	it('should keep the height of a page without metadata after its image is released', async () => {
 		const image = document.createElement('canvas');
@@ -228,14 +228,14 @@ describe('ImageReaderComponent', () => {
 		expect(fixture.nativeElement.querySelector('.missing-page')).toBeNull();
 		expect(fixture.nativeElement.querySelector('#page-1 img')).toBeTruthy();
 		expect(page.getBoundingClientRect().top).toBeCloseTo(top, 0);
-		expect(component.loadedPages.has(3)).toBeTrue();
+		expect(component.loadedPages.has(3)).toBe(true);
 		expect(events.at(-1)).toBe(3);
 		document.body.style.paddingBottom = '';
 		window.scrollTo(0, 0);
 	});
 
 	it('should not offer the image actions on a missing page', () => {
-		const opened = jasmine.createSpy('contextMenu');
+		const opened = vi.fn().mockName('contextMenu');
 		component.contextMenu.subscribe(opened);
 		fixture.componentRef.setInput('pages', [
 			{ index: '0', path: '', missing: true },
@@ -302,9 +302,10 @@ describe('ImageReaderComponent', () => {
 
 			component.scrollToPage(8);
 			await settle();
-			expect(fixture.nativeElement.querySelector('#page-7').offsetHeight)
-				.withContext('image before the page loaded')
-				.toBe(130);
+			expect(
+				fixture.nativeElement.querySelector('#page-7').offsetHeight,
+				'image before the page loaded',
+			).toBe(130);
 			expect(reported.at(-1)).toBe(8);
 			expect(Math.max(...reported)).toBe(8);
 
@@ -347,8 +348,12 @@ describe('ImageReaderComponent', () => {
 
 		for (const anchoring of ['none', 'auto']) {
 			describe(`when the size of the cover arrives late (overflow-anchor: ${anchoring})`, () => {
+				// The reader starts after the page is prepared, as it does on the site.
 				beforeEach(async () => {
+					fixture.destroy();
 					document.documentElement.style.overflowAnchor = anchoring;
+					fixture = TestBed.createComponent(ImageReaderComponent);
+					component = fixture.componentInstance;
 					await open(40);
 				});
 
@@ -402,7 +407,7 @@ describe('ImageReaderComponent', () => {
 				reported = [];
 				fixture.nativeElement.style.width = `${to}px`;
 				await settle();
-				expect(reported.every((index) => index === 6)).toBeTrue();
+				expect(reported.every((index) => index === 6)).toBe(true);
 				window.scrollBy(0, 1);
 				await settle();
 				expect(reported.at(-1)).toBe(6);
@@ -468,7 +473,7 @@ describe('ImageReaderComponent', () => {
 			fixture.detectChanges();
 			window.scrollTo(0, 0);
 			await settle();
-			expect(reported.every((index) => index === 0)).toBeTrue();
+			expect(reported.every((index) => index === 0)).toBe(true);
 		});
 
 		it('should report every jump past the end, not only the first', async () => {
@@ -490,7 +495,8 @@ describe('ImageReaderComponent', () => {
 		});
 	});
 
-	it('should leave no observer behind, even when closed before they start', fakeAsync(() => {
+	it('should leave no observer behind, even when closed before they start', async () => {
+		vi.useFakeTimers();
 		const active = new Set<unknown>();
 		class FakeObserver {
 			observe = () => active.add(this);
@@ -509,14 +515,14 @@ describe('ImageReaderComponent', () => {
 
 		const early = open();
 		early.destroy();
-		tick(1000);
+		await vi.advanceTimersByTimeAsync(1000);
 		expect(active.size).toBe(0);
 
 		const late = open();
-		tick(1000);
+		await vi.advanceTimersByTimeAsync(1000);
 		expect(active.size).toBe(2);
 		late.destroy();
 		expect(active.size).toBe(0);
 		window.IntersectionObserver = original;
-	}));
+	});
 });

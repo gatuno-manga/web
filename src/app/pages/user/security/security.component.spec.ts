@@ -27,24 +27,27 @@ const createSession = (id: string, isCurrent: boolean): ActiveSession => ({
 describe('SecurityComponent', () => {
 	let fixture: ComponentFixture<SecurityComponent>;
 	let element: HTMLElement;
-	const service = jasmine.createSpyObj<AccountSecurityService>(
-		'AccountSecurityService',
-		[
-			'getSessions',
-			'listPasskeys',
-			'getMfaStatus',
-			'beginTotpSetup',
-			'verifyTotpSetup',
-			'disableTotp',
-			'revokeSession',
-			'revokeOtherSessions',
-			'deletePasskey',
-		],
-	);
-	const notifications = jasmine.createSpyObj<NotificationService>(
-		'NotificationService',
-		['success', 'error'],
-	);
+	const service = {
+		getSessions: vi.fn().mockName('AccountSecurityService.getSessions'),
+		listPasskeys: vi.fn().mockName('AccountSecurityService.listPasskeys'),
+		getMfaStatus: vi.fn().mockName('AccountSecurityService.getMfaStatus'),
+		beginTotpSetup: vi
+			.fn()
+			.mockName('AccountSecurityService.beginTotpSetup'),
+		verifyTotpSetup: vi
+			.fn()
+			.mockName('AccountSecurityService.verifyTotpSetup'),
+		disableTotp: vi.fn().mockName('AccountSecurityService.disableTotp'),
+		revokeSession: vi.fn().mockName('AccountSecurityService.revokeSession'),
+		revokeOtherSessions: vi
+			.fn()
+			.mockName('AccountSecurityService.revokeOtherSessions'),
+		deletePasskey: vi.fn().mockName('AccountSecurityService.deletePasskey'),
+	};
+	const notifications = {
+		success: vi.fn().mockName('NotificationService.success'),
+		error: vi.fn().mockName('NotificationService.error'),
+	};
 
 	const mfaSwitch = () =>
 		element.querySelector('app-switch input') as HTMLInputElement;
@@ -57,7 +60,7 @@ describe('SecurityComponent', () => {
 		await fixture.whenStable();
 	};
 	const create = async (totpEnabled: boolean) => {
-		service.getMfaStatus.and.returnValue(
+		service.getMfaStatus.mockReturnValue(
 			of({ totpEnabled, backupCodesRemaining: 0 }),
 		);
 		fixture = TestBed.createComponent(SecurityComponent);
@@ -75,22 +78,22 @@ describe('SecurityComponent', () => {
 	};
 
 	beforeEach(() => {
-		service.getSessions.and.returnValue(
+		service.getSessions.mockReturnValue(
 			of([createSession('s1', true), createSession('s2', false)]),
 		);
-		service.listPasskeys.and.returnValue(of([]));
-		service.beginTotpSetup.and.returnValue(
+		service.listPasskeys.mockReturnValue(of([]));
+		service.beginTotpSetup.mockReturnValue(
 			of({
 				secret: SECRET,
 				otpauthUri: `otpauth://totp/x?secret=${SECRET}`,
 			}),
 		);
-		service.verifyTotpSetup.and.returnValue(
+		service.verifyTotpSetup.mockReturnValue(
 			of({ enabled: true, backupCodes: CODES }),
 		);
-		service.disableTotp.and.returnValue(of({ enabled: false }));
-		service.disableTotp.calls.reset();
-		service.revokeSession.and.returnValue(of({ message: '' }));
+		service.disableTotp.mockReturnValue(of({ enabled: false }));
+		service.disableTotp.mockClear();
+		service.revokeSession.mockReturnValue(of({ message: '' }));
 		TestBed.configureTestingModule({
 			providers: [
 				provideZonelessChangeDetection(),
@@ -103,13 +106,13 @@ describe('SecurityComponent', () => {
 	it('turns on only after the code is accepted, and then shows the codes', async () => {
 		await create(false);
 		await openSetup();
-		expect(mfaSwitch().checked).toBeFalse();
+		expect(mfaSwitch().checked).toBe(false);
 		expect(
 			element.querySelector('.qr path')?.getAttribute('d'),
 		).toBeTruthy();
 
 		await confirmSetup('123456');
-		expect(mfaSwitch().checked).toBeTrue();
+		expect(mfaSwitch().checked).toBe(true);
 		expect(
 			Array.from(element.querySelectorAll('.codes li')).map(
 				(li) => li.textContent,
@@ -121,7 +124,7 @@ describe('SecurityComponent', () => {
 	});
 
 	it('keeps the QR code open when the code is wrong', async () => {
-		service.verifyTotpSetup.and.returnValue(
+		service.verifyTotpSetup.mockReturnValue(
 			throwError(() => new Error('400')),
 		);
 		await create(false);
@@ -132,25 +135,27 @@ describe('SecurityComponent', () => {
 			'O código não foi aceito',
 		);
 		expect(element.querySelector('.qr')).not.toBeNull();
-		expect(mfaSwitch().checked).toBeFalse();
+		expect(mfaSwitch().checked).toBe(false);
 	});
 
 	it('never sends the secret or the codes to the console, storage or URL', async () => {
 		const written: unknown[] = [];
 		for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const)
-			spyOn(console, method).and.callFake((...args) => {
+			vi.spyOn(console, method).mockImplementation((...args) => {
 				written.push(...args.map((arg) => String(arg?.message ?? arg)));
 			});
-		spyOn(Storage.prototype, 'setItem').and.callFake((key, value) => {
-			written.push(key, value);
-		});
-		service.verifyTotpSetup.and.returnValue(
+		vi.spyOn(Storage.prototype, 'setItem').mockImplementation(
+			(key, value) => {
+				written.push(key, value);
+			},
+		);
+		service.verifyTotpSetup.mockReturnValue(
 			throwError(() => new Error(`refused 111111 ${SECRET}`)),
 		);
 		await create(false);
 		await openSetup();
 		await confirmSetup('111111');
-		service.verifyTotpSetup.and.returnValue(
+		service.verifyTotpSetup.mockReturnValue(
 			of({ enabled: true, backupCodes: CODES }),
 		);
 		await confirmSetup('123456');
@@ -175,26 +180,28 @@ describe('SecurityComponent', () => {
 		await create(true);
 		mfaSwitch().click();
 		await fixture.whenStable();
-		expect(mfaSwitch().checked).toBeTrue();
+		expect(mfaSwitch().checked).toBe(true);
 		expect(service.disableTotp).not.toHaveBeenCalled();
 
 		fixture.componentInstance.mfaDisableCode.set('482 915');
 		await fixture.whenStable();
 		await press('Desligar');
 
-		expect(service.disableTotp).toHaveBeenCalledOnceWith('482915');
-		expect(mfaSwitch().checked).toBeFalse();
+		expect(service.disableTotp).toHaveBeenCalledTimes(1);
+
+		expect(service.disableTotp).toHaveBeenCalledWith('482915');
+		expect(mfaSwitch().checked).toBe(false);
 	});
 
 	it('does not offer the switch while the state is unknown', async () => {
-		service.getMfaStatus.and.returnValue(
+		service.getMfaStatus.mockReturnValue(
 			throwError(() => new Error('offline')),
 		);
 		fixture = TestBed.createComponent(SecurityComponent);
 		element = fixture.nativeElement;
 		await fixture.whenStable();
 
-		expect(mfaSwitch().disabled).toBeTrue();
+		expect(mfaSwitch().disabled).toBe(true);
 		expect(element.querySelector('[role=alert]')).not.toBeNull();
 	});
 
@@ -206,6 +213,6 @@ describe('SecurityComponent', () => {
 		).toBe(1);
 		await press('Encerrar');
 
-		expect(service.revokeSession.calls.mostRecent().args[0]).toBe('s2');
+		expect(vi.mocked(service.revokeSession).mock.lastCall![0]).toBe('s2');
 	});
 });

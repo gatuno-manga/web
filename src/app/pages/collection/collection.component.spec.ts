@@ -117,7 +117,9 @@ describe('CollectionComponent', () => {
 	it('goes back to the owner when it was opened from a shared link', () => {
 		open(ID, OWNER);
 		answerWithCollection();
-		const navigate = spyOn(TestBed.inject(Router), 'navigate');
+		const navigate = vi
+			.spyOn(TestBed.inject(Router), 'navigate')
+			.mockReturnValue(undefined as never);
 
 		page().querySelector<HTMLElement>('[aria-label="Voltar"]')?.click();
 

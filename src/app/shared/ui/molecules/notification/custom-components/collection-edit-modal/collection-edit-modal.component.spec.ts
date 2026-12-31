@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
+import type { Mock } from 'vitest';
 import { CollectionEditModalComponent } from './collection-edit-modal.component';
 
 describe('CollectionEditModalComponent', () => {
-	function render(close: jasmine.Spy) {
+	function render(close: Mock) {
 		const fixture = TestBed.createComponent(CollectionEditModalComponent);
 		fixture.componentRef.setInput('initialData', {
 			title: 'Romance',
@@ -16,18 +17,22 @@ describe('CollectionEditModalComponent', () => {
 
 	it('sends a change once and shows why it failed, with the text kept', async () => {
 		let answer: (message: string | null) => void = () => {};
-		const close = jasmine.createSpy('close').and.returnValue(
-			new Promise<string | null>((resolve) => {
-				answer = resolve;
-			}),
-		);
+		const close = vi
+			.fn()
+			.mockName('close')
+			.mockReturnValue(
+				new Promise<string | null>((resolve) => {
+					answer = resolve;
+				}),
+			);
 		const fixture = render(close);
 		const dialog = fixture.componentInstance;
 
 		dialog.title.set('  Drama ');
 		const saved = dialog.save();
 		dialog.save();
-		expect(close).toHaveBeenCalledOnceWith({
+		expect(close).toHaveBeenCalledTimes(1);
+		expect(close).toHaveBeenCalledWith({
 			title: 'Drama',
 			description: '',
 			isPublic: false,
@@ -41,11 +46,11 @@ describe('CollectionEditModalComponent', () => {
 			fixture.nativeElement.querySelector('[role="alert"]').textContent,
 		).toBe('Não deu.');
 		expect(dialog.title()).toBe('  Drama ');
-		expect(dialog.pending()).toBeFalse();
+		expect(dialog.pending()).toBe(false);
 	});
 
 	it('does not save a collection without a name', () => {
-		const close = jasmine.createSpy('close');
+		const close = vi.fn().mockName('close');
 		const fixture = render(close);
 
 		fixture.componentInstance.title.set('   ');

@@ -6,12 +6,13 @@ import { UserService } from '@features/user/services/user.service';
 import { UserProfile } from '@models/user.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, throwError } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { ProfileComponent } from './profile.component';
 
 describe('ProfileComponent', () => {
 	let component: ProfileComponent;
 	let fixture: ComponentFixture<ProfileComponent>;
-	let userServiceSpy: jasmine.SpyObj<UserService>;
+	let userServiceSpy: MockedObject<UserService>;
 
 	const mockProfile: UserProfile = {
 		id: '1',
@@ -27,13 +28,12 @@ describe('ProfileComponent', () => {
 
 	beforeEach(async () => {
 		profile.set(mockProfile);
-		userServiceSpy = jasmine.createSpyObj(
-			'UserService',
-			['updateProfile', 'uploadAvatar', 'uploadBanner'],
-			{
-				profileSignal: profile,
-			},
-		);
+		userServiceSpy = {
+			updateProfile: vi.fn().mockName('UserService.updateProfile'),
+			uploadAvatar: vi.fn().mockName('UserService.uploadAvatar'),
+			uploadBanner: vi.fn().mockName('UserService.uploadBanner'),
+			profileSignal: profile,
+		} as unknown as typeof userServiceSpy;
 
 		await TestBed.configureTestingModule({
 			imports: [
@@ -68,7 +68,7 @@ describe('ProfileComponent', () => {
 	});
 
 	it('should call updateProfile on saveProfile', () => {
-		userServiceSpy.updateProfile.and.returnValue(of(mockProfile));
+		userServiceSpy.updateProfile.mockReturnValue(of(mockProfile));
 		component.profileForm.markAsDirty();
 		component.saveProfile();
 		expect(userServiceSpy.updateProfile).toHaveBeenCalledWith(
@@ -86,8 +86,8 @@ describe('ProfileComponent', () => {
 	});
 
 	it('explains a refused save and keeps the changes to try again', async () => {
-		spyOn(console, 'error');
-		userServiceSpy.updateProfile.and.returnValue(
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
+		userServiceSpy.updateProfile.mockReturnValue(
 			throwError(() => new Error('409')),
 		);
 		component.profileForm.controls['userName'].setValue('outro');
@@ -100,12 +100,12 @@ describe('ProfileComponent', () => {
 		).toContain('Não foi possível salvar');
 		expect(
 			fixture.nativeElement.querySelector('[type=submit]').disabled,
-		).toBeFalse();
+		).toBe(false);
 	});
 
 	it('offers to send again the image that failed, without choosing it', async () => {
-		spyOn(console, 'error');
-		userServiceSpy.uploadAvatar.and.returnValue(
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
+		userServiceSpy.uploadAvatar.mockReturnValue(
 			throwError(() => new Error('500')),
 		);
 		const file = new File([], 'a.png');
@@ -113,12 +113,12 @@ describe('ProfileComponent', () => {
 		await fixture.whenStable();
 
 		expect(component.avatar.unsent()).toBe(file);
-		expect(component.avatar.isLoading()).toBeFalse();
+		expect(component.avatar.isLoading()).toBe(false);
 		expect(
 			fixture.nativeElement.querySelector('[role=alert]').textContent,
 		).toContain('Não foi possível enviar a imagem');
 
-		userServiceSpy.uploadAvatar.and.returnValue(of(mockProfile));
+		userServiceSpy.uploadAvatar.mockReturnValue(of(mockProfile));
 		await component.onAvatarSelected(component.avatar.unsent());
 
 		expect(component.avatar.unsent()).toBeNull();

@@ -7,6 +7,7 @@ import {
 } from '@angular/router';
 import { NetworkStatusService } from '@core/services/realtime/network-status.service';
 import { WINDOW } from '@core/tokens/window.token';
+import type { Mock } from 'vitest';
 import { reloadOnStaleChunk } from './stale-chunk.handler';
 
 @Component({ template: '' })
@@ -14,13 +15,13 @@ class PageComponent {}
 
 describe('reloadOnStaleChunk', () => {
 	const isOnline = signal(true);
-	let assign: jasmine.Spy;
+	let assign: Mock;
 	let router: Router;
 	let failure: Error;
 
 	beforeEach(() => {
 		isOnline.set(true);
-		assign = jasmine.createSpy('location.assign');
+		assign = vi.fn().mockName('location.assign');
 		failure = new TypeError(
 			'Failed to fetch dynamically imported module: http://localhost/chunk-OLD.js',
 		);
@@ -50,7 +51,9 @@ describe('reloadOnStaleChunk', () => {
 		await router.navigateByUrl('/home');
 		await openDashboard();
 
-		expect(assign).toHaveBeenCalledOnceWith('/dashboard?tab=1');
+		expect(assign).toHaveBeenCalledTimes(1);
+
+		expect(assign).toHaveBeenCalledWith('/dashboard?tab=1');
 	});
 
 	it('should not loop when the page that was just loaded fails', async () => {

@@ -9,9 +9,10 @@ describe('NotificationMenuOrganismComponent', () => {
 	const notificationService = {
 		history: signal<Partial<HistoryNotification>[]>([]),
 		unreadCount: signal(0),
-		markAllAsRead: jasmine
-			.createSpy('markAllAsRead')
-			.and.callFake(() =>
+		markAllAsRead: vi
+			.fn()
+			.mockName('markAllAsRead')
+			.mockImplementation(() =>
 				notificationService.history.update((history) =>
 					history.map((notif) => ({ ...notif, read: true })),
 				),
@@ -30,7 +31,7 @@ describe('NotificationMenuOrganismComponent', () => {
 	beforeEach(async () => {
 		notificationService.unreadCount.set(0);
 		notificationService.history.set([]);
-		notificationService.markAllAsRead.calls.reset();
+		notificationService.markAllAsRead.mockClear();
 
 		await TestBed.configureTestingModule({
 			imports: [NotificationMenuOrganismComponent],
@@ -113,6 +114,6 @@ describe('NotificationMenuOrganismComponent', () => {
 			new PointerEvent('pointerdown', { bubbles: true }),
 		);
 
-		expect(fixture.componentInstance.isOpen()).toBeFalse();
+		expect(fixture.componentInstance.isOpen()).toBe(false);
 	});
 });

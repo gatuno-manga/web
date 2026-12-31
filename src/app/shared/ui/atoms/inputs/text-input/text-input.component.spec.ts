@@ -47,7 +47,7 @@ describe('TextInputComponent', () => {
 		fixture.detectChanges();
 		const input: HTMLInputElement =
 			fixture.nativeElement.querySelector('input');
-		expect(input.hasAttribute('aria-invalid')).toBeFalse();
+		expect(input.hasAttribute('aria-invalid')).toBe(false);
 
 		fixture.componentRef.setInput('touched', true);
 		fixture.detectChanges();

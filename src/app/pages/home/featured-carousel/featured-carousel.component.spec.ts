@@ -1,10 +1,4 @@
-import {
-	ComponentFixture,
-	fakeAsync,
-	flush,
-	TestBed,
-	tick,
-} from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BookSummary } from '@models/book.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { FeaturedCarouselComponent } from './featured-carousel.component';
@@ -27,7 +21,7 @@ describe('FeaturedCarouselComponent', () => {
 	);
 
 	const setup = (reducedMotion = false, list = books) => {
-		spyOn(window, 'matchMedia').and.returnValue({
+		vi.spyOn(window, 'matchMedia').mockReturnValue({
 			matches: reducedMotion,
 			addEventListener: () => undefined,
 			removeEventListener: () => undefined,
@@ -40,8 +34,8 @@ describe('FeaturedCarouselComponent', () => {
 		fixture.detectChanges();
 		element = fixture.nativeElement;
 	};
-	const wait = (ms: number) => {
-		tick(ms);
+	const wait = async (ms: number) => {
+		await vi.advanceTimersByTimeAsync(ms);
 		fixture.detectChanges();
 	};
 	const title = () => element.querySelector('h2')?.textContent;
@@ -60,46 +54,50 @@ describe('FeaturedCarouselComponent', () => {
 		expect(title()).toBe('A');
 	});
 
-	it('advances on its own and goes back to the first after the last', fakeAsync(() => {
+	it('advances on its own and goes back to the first after the last', async () => {
+		vi.useFakeTimers();
 		setup();
 
-		wait(SLIDE_DURATION_MS);
+		await wait(SLIDE_DURATION_MS);
 		expect(title()).toBe('B');
-		wait(SLIDE_DURATION_MS);
-		wait(SLIDE_DURATION_MS);
+		await wait(SLIDE_DURATION_MS);
+		await wait(SLIDE_DURATION_MS);
 		expect(title()).toBe('A');
 		fixture.destroy();
-		flush();
-	}));
+		await vi.runAllTimersAsync();
+	});
 
 	for (const [start, end] of [
 		['mouseenter', 'mouseleave'],
 		['focusin', 'focusout'],
 	]) {
-		it(`stays on the slide between ${start} and ${end}`, fakeAsync(() => {
+		it(`stays on the slide between ${start} and ${end}`, async () => {
+			vi.useFakeTimers();
 			setup();
 
 			dispatch(start);
-			wait(SLIDE_DURATION_MS * 3);
+			await wait(SLIDE_DURATION_MS * 3);
 			expect(title()).toBe('A');
 
 			dispatch(end);
-			wait(SLIDE_DURATION_MS);
+			await wait(SLIDE_DURATION_MS);
 			expect(title()).toBe('B');
 			fixture.destroy();
-			flush();
-		}));
+			await vi.runAllTimersAsync();
+		});
 	}
 
-	it('never moves by itself for who prefers reduced motion', fakeAsync(() => {
+	it('never moves by itself for who prefers reduced motion', async () => {
+		vi.useFakeTimers();
 		setup(true);
 
-		wait(SLIDE_DURATION_MS * 3);
+		await wait(SLIDE_DURATION_MS * 3);
 
 		expect(title()).toBe('A');
-	}));
+	});
 
-	it('shows the chosen slide and stops rotating', fakeAsync(() => {
+	it('shows the chosen slide and stops rotating', async () => {
+		vi.useFakeTimers();
 		setup();
 
 		dots()[2].click();
@@ -107,9 +105,9 @@ describe('FeaturedCarouselComponent', () => {
 		expect(title()).toBe('C');
 		expect(dots()[2].getAttribute('aria-current')).toBe('true');
 
-		wait(SLIDE_DURATION_MS * 3);
+		await wait(SLIDE_DURATION_MS * 3);
 		expect(title()).toBe('C');
-	}));
+	});
 
 	it('offers no slide picker for a single book', () => {
 		setup(false, books.slice(0, 1));

@@ -4,7 +4,7 @@ import {
 	provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { PLATFORM_ID, signal, WritableSignal } from '@angular/core';
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { httpClientResponseInterceptor } from '@core/interceptors/http-client-response.interceptor';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
@@ -16,6 +16,7 @@ import {
 	ServerProgress,
 } from '@models/reading-progress-events.model';
 import { EMPTY, of, Subject } from 'rxjs';
+import type { Mock, MockedObject } from 'vitest';
 import { ReadingProgressService } from './reading-progress.service';
 import { ReadingProgressSyncService } from './reading-progress-sync.service';
 import { UnifiedReadingProgressService } from './unified-reading-progress.service';
@@ -24,38 +25,60 @@ describe('UnifiedReadingProgressService react to userIdSignal', () => {
 	let readingService: UnifiedReadingProgressService;
 	let userIdSignal = signal<string | null>(null);
 
-	let localProgressSpy: jasmine.SpyObj<ReadingProgressService>;
-	let syncServiceSpy: jasmine.SpyObj<ReadingProgressSyncService>;
+	let localProgressSpy: MockedObject<ReadingProgressService>;
+	let syncServiceSpy: MockedObject<ReadingProgressSyncService>;
 
 	beforeEach(() => {
 		userIdSignal = signal<string | null>(null);
 
-		localProgressSpy = jasmine.createSpyObj('ReadingProgressService', [
-			'setCurrentUser',
-			'migrateGuestProgressToUser',
-			'getUnsentProgress',
-			'saveProgress',
-			'deleteProgress',
-			'removeTokensFromQueue',
-		]);
-		localProgressSpy.getUnsentProgress.and.resolveTo([]);
-		localProgressSpy.migrateGuestProgressToUser.and.returnValue(
-			Promise.resolve(),
+		localProgressSpy = {
+			setCurrentUser: vi
+				.fn()
+				.mockName('ReadingProgressService.setCurrentUser'),
+			migrateGuestProgressToUser: vi
+				.fn()
+				.mockName('ReadingProgressService.migrateGuestProgressToUser'),
+			getUnsentProgress: vi
+				.fn()
+				.mockName('ReadingProgressService.getUnsentProgress'),
+			saveProgress: vi
+				.fn()
+				.mockName('ReadingProgressService.saveProgress'),
+			deleteProgress: vi
+				.fn()
+				.mockName('ReadingProgressService.deleteProgress'),
+			removeTokensFromQueue: vi
+				.fn()
+				.mockName('ReadingProgressService.removeTokensFromQueue'),
+		} as unknown as MockedObject<ReadingProgressService>;
+		localProgressSpy.getUnsentProgress.mockResolvedValue([]);
+		localProgressSpy.migrateGuestProgressToUser.mockResolvedValue(
+			undefined,
 		);
 
-		syncServiceSpy = jasmine.createSpyObj('ReadingProgressSyncService', [
-			'connect',
-			'disconnect',
-			'syncAll',
-			'uploadProgress',
-			'markChapterRead',
-			'flushPendingReadMarks',
-			'syncPendingChanges',
-		]);
-		syncServiceSpy.syncAll.and.returnValue(Promise.resolve());
-		syncServiceSpy.uploadProgress.and.returnValue(Promise.resolve());
-		syncServiceSpy.markChapterRead.and.returnValue(Promise.resolve());
-		syncServiceSpy.flushPendingReadMarks.and.returnValue(Promise.resolve());
+		syncServiceSpy = {
+			connect: vi.fn().mockName('ReadingProgressSyncService.connect'),
+			disconnect: vi
+				.fn()
+				.mockName('ReadingProgressSyncService.disconnect'),
+			syncAll: vi.fn().mockName('ReadingProgressSyncService.syncAll'),
+			uploadProgress: vi
+				.fn()
+				.mockName('ReadingProgressSyncService.uploadProgress'),
+			markChapterRead: vi
+				.fn()
+				.mockName('ReadingProgressSyncService.markChapterRead'),
+			flushPendingReadMarks: vi
+				.fn()
+				.mockName('ReadingProgressSyncService.flushPendingReadMarks'),
+			syncPendingChanges: vi
+				.fn()
+				.mockName('ReadingProgressSyncService.syncPendingChanges'),
+		} as unknown as MockedObject<ReadingProgressSyncService>;
+		syncServiceSpy.syncAll.mockResolvedValue(undefined);
+		syncServiceSpy.uploadProgress.mockResolvedValue(undefined);
+		syncServiceSpy.markChapterRead.mockResolvedValue(undefined);
+		syncServiceSpy.flushPendingReadMarks.mockResolvedValue(undefined);
 
 		const userTokenSpy = {
 			userIdSignal: userIdSignal.asReadonly(),
@@ -80,19 +103,19 @@ describe('UnifiedReadingProgressService react to userIdSignal', () => {
 	});
 
 	it('trocar userIdSignal de null para um id chama onUserLogin, e voltar para null chama onUserLogout', async () => {
-		spyOn(readingService, 'onUserLogin').and.callThrough();
-		spyOn(readingService, 'onUserLogout').and.callThrough();
+		vi.spyOn(readingService, 'onUserLogin');
+		vi.spyOn(readingService, 'onUserLogout');
 
 		// Trocar userIdSignal de null para um id
 		userIdSignal.set('user-123');
-		TestBed.flushEffects();
+		TestBed.tick();
 
 		expect(readingService.onUserLogin).toHaveBeenCalledTimes(1);
 		expect(readingService.onUserLogout).not.toHaveBeenCalled();
 
 		// Voltar userIdSignal para null
 		userIdSignal.set(null);
-		TestBed.flushEffects();
+		TestBed.tick();
 
 		expect(readingService.onUserLogout).toHaveBeenCalledTimes(1);
 	});
@@ -100,19 +123,19 @@ describe('UnifiedReadingProgressService react to userIdSignal', () => {
 	it('should hold site updates until the history read as a guest is sent', async () => {
 		const ongoingWork = TestBed.inject(OngoingWorkService);
 		let finishSync!: () => void;
-		spyOn(readingService, 'onUserLogin').and.returnValue(
+		vi.spyOn(readingService, 'onUserLogin').mockReturnValue(
 			new Promise((resolve) => {
 				finishSync = resolve;
 			}),
 		);
 
 		userIdSignal.set('user-123');
-		TestBed.flushEffects();
-		expect(ongoingWork.isWorking()).toBeTrue();
+		TestBed.tick();
+		expect(ongoingWork.isWorking()).toBe(true);
 
 		finishSync();
 		await new Promise((resolve) => setTimeout(resolve));
-		expect(ongoingWork.isWorking()).toBeFalse();
+		expect(ongoingWork.isWorking()).toBe(false);
 	});
 
 	it('markChapterRead delega para syncService', async () => {
@@ -135,10 +158,10 @@ describe('UnifiedReadingProgressService react to userIdSignal', () => {
 
 	it('inicialização com token válido define usuário antes de chamar flushPendingReadMarks', () => {
 		const callOrder: string[] = [];
-		localProgressSpy.setCurrentUser.and.callFake((id) => {
+		localProgressSpy.setCurrentUser.mockImplementation((id) => {
 			callOrder.push(`setCurrentUser:${id}`);
 		});
-		syncServiceSpy.flushPendingReadMarks.and.callFake(() => {
+		syncServiceSpy.flushPendingReadMarks.mockImplementation(() => {
 			callOrder.push('flushPendingReadMarks');
 			return Promise.resolve();
 		});
@@ -171,41 +194,56 @@ describe('UnifiedReadingProgressService react to userIdSignal', () => {
 
 describe('UnifiedReadingProgressService pending sync', () => {
 	let service: UnifiedReadingProgressService;
-	let localProgressSpy: jasmine.SpyObj<ReadingProgressService>;
-	let syncServiceSpy: jasmine.SpyObj<ReadingProgressSyncService>;
+	let localProgressSpy: MockedObject<ReadingProgressService>;
+	let syncServiceSpy: MockedObject<ReadingProgressSyncService>;
 	const userId = signal<string | null>('user-1');
 
 	const sentPages = () =>
-		syncServiceSpy.saveProgress.calls
-			.allArgs()
-			.map(([data]) => `${data.chapterId}:${data.pageIndex}`);
+		vi
+			.mocked(syncServiceSpy.saveProgress)
+			.mock.calls.map(([data]) => `${data.chapterId}:${data.pageIndex}`);
 
 	const setVisibility = (state: DocumentVisibilityState) => {
-		visibilitySpy.and.returnValue(state);
+		visibilitySpy.mockReturnValue(state);
 		document.dispatchEvent(new Event('visibilitychange'));
 	};
-	let visibilitySpy: jasmine.Spy;
+	let visibilitySpy: Mock;
 
 	beforeEach(() => {
 		userId.set('user-1');
-		visibilitySpy = spyOnProperty(
-			document,
-			'visibilityState',
-		).and.returnValue('visible');
-		localProgressSpy = jasmine.createSpyObj('ReadingProgressService', [
-			'setCurrentUser',
-			'getCurrentUserId',
-			'saveProgress',
-			'removeTokensFromQueue',
-		]);
-		localProgressSpy.saveProgress.and.resolveTo();
-		syncServiceSpy = jasmine.createSpyObj('ReadingProgressSyncService', [
-			'saveProgress',
-			'flushPendingReadMarks',
-			'syncPendingChanges',
-			'disconnect',
-		]);
-		syncServiceSpy.saveProgress.and.resolveTo();
+		visibilitySpy = vi
+			.spyOn(document, 'visibilityState', 'get')
+			.mockReturnValue('visible');
+		localProgressSpy = {
+			setCurrentUser: vi
+				.fn()
+				.mockName('ReadingProgressService.setCurrentUser'),
+			getCurrentUserId: vi
+				.fn()
+				.mockName('ReadingProgressService.getCurrentUserId'),
+			saveProgress: vi
+				.fn()
+				.mockName('ReadingProgressService.saveProgress'),
+			removeTokensFromQueue: vi
+				.fn()
+				.mockName('ReadingProgressService.removeTokensFromQueue'),
+		} as unknown as MockedObject<ReadingProgressService>;
+		localProgressSpy.saveProgress.mockResolvedValue(undefined);
+		syncServiceSpy = {
+			saveProgress: vi
+				.fn()
+				.mockName('ReadingProgressSyncService.saveProgress'),
+			flushPendingReadMarks: vi
+				.fn()
+				.mockName('ReadingProgressSyncService.flushPendingReadMarks'),
+			syncPendingChanges: vi
+				.fn()
+				.mockName('ReadingProgressSyncService.syncPendingChanges'),
+			disconnect: vi
+				.fn()
+				.mockName('ReadingProgressSyncService.disconnect'),
+		} as unknown as MockedObject<ReadingProgressSyncService>;
+		syncServiceSpy.saveProgress.mockResolvedValue(undefined);
 
 		TestBed.configureTestingModule({
 			providers: [
@@ -229,22 +267,24 @@ describe('UnifiedReadingProgressService pending sync', () => {
 		TestBed.tick();
 	});
 
-	it('should send the pending page when the tab closes, even before the local write finishes', fakeAsync(() => {
-		localProgressSpy.saveProgress.and.returnValue(new Promise(() => {}));
+	it('should send the pending page when the tab closes, even before the local write finishes', async () => {
+		vi.useFakeTimers();
+		localProgressSpy.saveProgress.mockReturnValue(new Promise(() => {}));
 		service.saveProgress('ch-1', 'book-1', 25);
 
 		window.dispatchEvent(new Event('pagehide'));
 
 		expect(sentPages()).toEqual(['ch-1:25']);
-		tick(10_000);
+		await vi.advanceTimersByTimeAsync(10000);
 		expect(sentPages()).toEqual(['ch-1:25']);
 		// Só assim o envio não espera nada: ao fechar, o que vem depois não roda.
-		expect(
-			syncServiceSpy.saveProgress.calls.mostRecent().args[1],
-		).toBeTrue();
-	}));
+		expect(vi.mocked(syncServiceSpy.saveProgress).mock.lastCall![1]).toBe(
+			true,
+		);
+	});
 
-	it('should send the pending page when the tab is hidden, but not when it comes back', fakeAsync(() => {
+	it('should send the pending page when the tab is hidden, but not when it comes back', async () => {
+		vi.useFakeTimers();
 		service.saveProgress('ch-1', 'book-1', 25);
 
 		setVisibility('visible');
@@ -252,67 +292,72 @@ describe('UnifiedReadingProgressService pending sync', () => {
 
 		setVisibility('hidden');
 		expect(sentPages()).toEqual(['ch-1:25']);
-		tick(10_000);
-	}));
+		await vi.advanceTimersByTimeAsync(10000);
+	});
 
-	it('should send only the last page of a chapter after the wait', fakeAsync(() => {
+	it('should send only the last page of a chapter after the wait', async () => {
+		vi.useFakeTimers();
 		service.saveProgress('ch-1', 'book-1', 1);
-		tick(5_000);
+		await vi.advanceTimersByTimeAsync(5000);
 		service.saveProgress('ch-1', 'book-1', 2);
-		tick(9_999);
+		await vi.advanceTimersByTimeAsync(9999);
 		expect(sentPages()).toEqual([]);
 
-		tick(1);
+		await vi.advanceTimersByTimeAsync(1);
 		expect(sentPages()).toEqual(['ch-1:2']);
-	}));
+	});
 
-	it('should not lose the page of the previous chapter when another one starts', fakeAsync(() => {
+	it('should not lose the page of the previous chapter when another one starts', async () => {
+		vi.useFakeTimers();
 		service.saveProgress('ch-1', 'book-1', 9);
 		service.saveProgress('ch-2', 'book-1', 1);
 		window.dispatchEvent(new Event('pagehide'));
 
 		expect(sentPages()).toEqual(['ch-1:9', 'ch-2:1']);
-		tick(10_000);
-	}));
+		await vi.advanceTimersByTimeAsync(10000);
+	});
 
-	it('should replace the pending page of the chapter being completed and keep the one of another', fakeAsync(() => {
+	it('should replace the pending page of the chapter being completed and keep the one of another', async () => {
+		vi.useFakeTimers();
 		service.saveProgress('ch-1', 'book-1', 8);
 		service.saveProgressImmediate('ch-1', 'book-1', 9, 10, true);
-		tick(10_000);
+		await vi.advanceTimersByTimeAsync(10000);
 		expect(sentPages()).toEqual(['ch-1:9']);
 
 		service.saveProgress('ch-2', 'book-1', 3);
 		service.saveProgressImmediate('ch-3', 'book-1', 9, 10, true);
-		tick(10_000);
+		await vi.advanceTimersByTimeAsync(10000);
 		expect(sentPages()).toEqual(['ch-1:9', 'ch-2:3', 'ch-3:9']);
-	}));
+	});
 
-	it('should not lose a page turned while the previous one is being sent', fakeAsync(() => {
+	it('should not lose a page turned while the previous one is being sent', async () => {
+		vi.useFakeTimers();
 		let finishRequest: () => void = () => {};
-		syncServiceSpy.saveProgress.and.returnValue(
+		syncServiceSpy.saveProgress.mockReturnValue(
 			new Promise((resolve) => {
 				finishRequest = resolve;
 			}),
 		);
 		service.saveProgress('ch-1', 'book-1', 1);
-		tick(10_000);
+		await vi.advanceTimersByTimeAsync(10000);
 		service.saveProgress('ch-1', 'book-1', 2);
 		finishRequest();
-		tick(10_000);
+		await vi.advanceTimersByTimeAsync(10000);
 
 		expect(sentPages()).toEqual(['ch-1:1', 'ch-1:2']);
-	}));
+	});
 
-	it('should not send pending progress after the user signed out', fakeAsync(() => {
+	it('should not send pending progress after the user signed out', async () => {
+		vi.useFakeTimers();
 		service.saveProgress('ch-1', 'book-1', 25);
 		userId.set(null);
 		TestBed.tick();
 
 		window.dispatchEvent(new Event('pagehide'));
-		tick(10_000);
+		await vi.advanceTimersByTimeAsync(10000);
 
 		expect(sentPages()).toEqual([]);
-	}));
+	});
 });
 
 const storeRowOfTheOldSite = async (
@@ -355,13 +400,13 @@ describe('UnifiedReadingProgressService following the server', () => {
 	let progressSynced$: Subject<ServerProgress>;
 	let progressDeleted$: Subject<ProgressDeletedEvent>;
 	let bookProgressDeleted$: Subject<BookProgressDeletedEvent>;
-	let refreshTokens: jasmine.Spy;
+	let refreshTokens: Mock;
 	let session: {
 		accessToken: string;
 		userIdSignal: WritableSignal<string | null>;
 		hasValidAccessToken: boolean;
 		hasValidRefreshToken: boolean;
-		refreshTokens: jasmine.Spy;
+		refreshTokens: Mock;
 	};
 
 	const serverRow = (pageIndex: number, updatedAt: string) => ({
@@ -398,7 +443,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 		);
 
 	const request = async (method: string, url: string) => {
-		for (let attempt = 0; attempt < 100; attempt++) {
+		for (let attempt = 0; attempt < 1000; attempt++) {
 			const [found] = http.match({ method, url });
 			if (found) return found;
 			await new Promise((resolve) => setTimeout(resolve, 5));
@@ -429,7 +474,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 	beforeEach(async () => {
 		const token = [
 			btoa(JSON.stringify({ alg: 'HS256' })),
-			btoa(JSON.stringify({ sub: 'user-follow', exp: 9_999_999_999 })),
+			btoa(JSON.stringify({ sub: 'user-follow', exp: 9999999999 })),
 			'sig',
 		].join('.');
 		wentOnline$ = new Subject();
@@ -437,9 +482,10 @@ describe('UnifiedReadingProgressService following the server', () => {
 		progressSynced$ = new Subject();
 		progressDeleted$ = new Subject();
 		bookProgressDeleted$ = new Subject();
-		refreshTokens = jasmine
-			.createSpy('refreshTokens')
-			.and.returnValue(of({ accessToken: 'renewed' }));
+		refreshTokens = vi
+			.fn()
+			.mockName('refreshTokens')
+			.mockReturnValue(of({ accessToken: 'renewed' }));
 		session = {
 			accessToken: token,
 			userIdSignal: signal<string | null>('user-follow'),
@@ -536,7 +582,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 			'book-1',
 			4,
 			undefined,
-			new Date(Date.now() + 1_000),
+			new Date(Date.now() + 1000),
 		);
 		sent.flush({ data: serverRow(3, T1) });
 		await saved;
@@ -569,7 +615,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 		const uploaded = service.syncLocalHistoryToServer();
 		const upload = await request('POST', `${API}/sync`);
 		expect(upload.request.body.progress).toEqual([
-			jasmine.objectContaining({
+			expect.objectContaining({
 				pageIndex: 30,
 				baseUpdatedAt: new Date(T1),
 			}),
@@ -633,8 +679,10 @@ describe('UnifiedReadingProgressService following the server', () => {
 		Object.assign(TestBed.inject(ReadingProgressSyncService), {
 			OPENING_WAIT_MS: 30,
 		});
-		const renewed = new Subject<{ accessToken: string }>();
-		refreshTokens.and.returnValue(renewed);
+		const renewed = new Subject<{
+			accessToken: string;
+		}>();
+		refreshTokens.mockReturnValue(renewed);
 		const expire = async (url: string) =>
 			(await request('GET', url)).flush(null, {
 				status: 401,
@@ -670,7 +718,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 		const uploaded = service.syncLocalHistoryToServer();
 		const upload = await request('POST', `${API}/sync`);
 		expect(upload.request.body.progress).toEqual([
-			jasmine.objectContaining({
+			expect.objectContaining({
 				pageIndex: 9,
 				totalPages: 10,
 				completed: true,
@@ -681,8 +729,8 @@ describe('UnifiedReadingProgressService following the server', () => {
 	});
 
 	it('should stop the login upload when the account changes between batches', async () => {
-		spyOn(service, 'onUserLogin').and.resolveTo();
-		spyOn(local, 'getAllProgress').and.resolveTo(
+		vi.spyOn(service, 'onUserLogin').mockResolvedValue(undefined);
+		vi.spyOn(local, 'getAllProgress').mockResolvedValue(
 			Array.from({ length: 501 }, (_, i) => ({
 				id: `user-follow_bulk-${i}`,
 				chapterId: `bulk-${i}`,
@@ -707,7 +755,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 	});
 
 	it('should not send the last page of an account with the session of the next one', async () => {
-		spyOn(service, 'onUserLogin').and.resolveTo();
+		vi.spyOn(service, 'onUserLogin').mockResolvedValue(undefined);
 		TestBed.tick();
 		await service.saveProgress('follow-1', 'book-1', 7);
 
@@ -718,7 +766,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 
 		http.expectNone(API);
 		expect(await local.getUnsentProgress('user-follow')).toEqual([
-			jasmine.objectContaining({ pageIndex: 7 }),
+			expect.objectContaining({ pageIndex: 7 }),
 		]);
 	});
 
@@ -848,7 +896,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 			pageIndex: 1,
 			updatedAt: new Date(T1),
 		}));
-		spyOn(local, 'getAllProgress').and.resolveTo(rows);
+		vi.spyOn(local, 'getAllProgress').mockResolvedValue(rows);
 
 		const uploaded = service.syncLocalHistoryToServer();
 		for (let batch = 0; batch < 2; batch++) {
@@ -901,7 +949,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 		const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 
 		beforeEach(() => {
-			spyOn(service, 'onUserLogin').and.callFake(async () =>
+			vi.spyOn(service, 'onUserLogin').mockImplementation(async () =>
 				local.setCurrentUser('user-other'),
 			);
 			TestBed.tick();
@@ -930,7 +978,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 
 			http.expectNone(API);
 			expect(await local.getUnsentProgress('user-follow')).toEqual([
-				jasmine.objectContaining({ pageIndex: 9, completed: true }),
+				expect.objectContaining({ pageIndex: 9, completed: true }),
 			]);
 		});
 
@@ -990,7 +1038,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 			const flushed = flush();
 			const sent = await request('POST', API);
 			expect(sent.request.body).toEqual(
-				jasmine.objectContaining({
+				expect.objectContaining({
 					pageIndex: 3,
 					totalPages: 10,
 					completed: true,
@@ -1001,10 +1049,17 @@ describe('UnifiedReadingProgressService following the server', () => {
 			expect(await local.getUnsentProgress('user-follow')).toEqual([]);
 		});
 
-		type Row = { page: number; completed?: boolean };
+		type Row = {
+			page: number;
+			completed?: boolean;
+		};
 		const done = (page: number): Row => ({ page, completed: true });
 		const open = (page: number): Row => ({ page });
-		const migrations: { guest: Row; account?: Row; expected: Row }[] = [
+		const migrations: {
+			guest: Row;
+			account?: Row;
+			expected: Row;
+		}[] = [
 			{ guest: open(5), expected: open(5) },
 			{ guest: done(5), expected: done(5) },
 			{ guest: open(2), account: open(5), expected: open(5) },
@@ -1072,7 +1127,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 	});
 
 	it('should not send a page waiting for its turn with the session of another account', async () => {
-		spyOn(service, 'onUserLogin').and.resolveTo();
+		vi.spyOn(service, 'onUserLogin').mockResolvedValue(undefined);
 		const first = service.saveProgressImmediate('follow-1', 'book-1', 1);
 		const sentFirst = await request('POST', API);
 		await new Promise((resolve) => setTimeout(resolve, 5));
@@ -1085,7 +1140,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 
 		http.expectNone(API);
 		expect(await local.getUnsentProgress('user-follow')).toEqual([
-			jasmine.objectContaining({ pageIndex: 2 }),
+			expect.objectContaining({ pageIndex: 2 }),
 		]);
 		expect((await local.getSyncQueue())[0].accessToken).toBeUndefined();
 	});
@@ -1226,12 +1281,12 @@ describe('UnifiedReadingProgressService following the server', () => {
 		});
 
 		it('should know its own save when the note of the closing tab was never written', async () => {
-			spyOn(local, 'prepareSend').and.returnValue(neverStored());
+			vi.spyOn(local, 'prepareSend').mockReturnValue(neverStored());
 			void service.saveProgress('follow-1', 'book-1', 6);
 			window.dispatchEvent(new Event('pagehide'));
 			http.match({ method: 'POST', url: API });
 			await settled();
-			(local.prepareSend as jasmine.Spy).and.callThrough();
+			(local.prepareSend as Mock).mockReset();
 			await readOffline(30);
 
 			wentOnline$.next();
@@ -1272,7 +1327,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 			refuse(await request('POST', API), serverRow(9, T1));
 
 			const resent = await request('POST', API);
-			expect(resent.request.body.completed).toBeTrue();
+			expect(resent.request.body.completed).toBe(true);
 			resent.flush({ data: serverRow(9, T2) });
 			await settled();
 		});
@@ -1359,11 +1414,19 @@ describe('UnifiedReadingProgressService following the server', () => {
 			type Sent = {
 				request: {
 					method: string;
-					body: { pageIndex: number; baseUpdatedAt?: Date | string };
+					body: {
+						pageIndex: number;
+						baseUpdatedAt?: Date | string;
+					};
 				};
 				flush: (
-					body: { data: ServerProgress | null } | null,
-					options?: { status: number; statusText: string },
+					body: {
+						data: ServerProgress | null;
+					} | null,
+					options?: {
+						status: number;
+						statusText: string;
+					},
 				) => void;
 				error: (event: ProgressEvent) => void;
 			};
@@ -1387,7 +1450,14 @@ describe('UnifiedReadingProgressService following the server', () => {
 						clients: { matchAll: async () => [] },
 					},
 					() => {},
-					(_url: string, { body }: { body: string }) =>
+					(
+						_url: string,
+						{
+							body,
+						}: {
+							body: string;
+						},
+					) =>
 						new Promise((resolve, reject) => {
 							sentByWorker.push({
 								request: {
@@ -1423,7 +1493,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 				sender === 'page' ? wentOnline$.next() : runWorker();
 			const nextSentBy = async (sender: Sender): Promise<Sent> => {
 				if (sender === 'page') return request('POST', API);
-				for (let attempt = 0; attempt < 100; attempt++) {
+				for (let attempt = 0; attempt < 1000; attempt++) {
 					const sent = sentByWorker.shift();
 					if (sent) return sent;
 					await new Promise((resolve) => setTimeout(resolve, 5));
@@ -1432,7 +1502,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 			};
 
 			const write = (pageIndex: number) => {
-				clock += 60_000;
+				clock += 60000;
 				server = serverRow(pageIndex, new Date(clock).toISOString());
 			};
 			const answer = (sent: Sent) => {
@@ -1454,8 +1524,30 @@ describe('UnifiedReadingProgressService following the server', () => {
 				if (pageIndex !== server.pageIndex) write(pageIndex);
 				sent.flush({ data: server });
 			};
-			const answerAll = async () => {
-				for (let quiet = 0; quiet < 3; quiet++) {
+			const isAllSent = async () =>
+				(await local.getUnsentProgress('user-follow')).length === 0;
+			/**
+			 * Responde aos envios até que tudo esteja enviado e `work` termine: um
+			 * envio pode demorar a sair, e sem resposta prende a trava do capítulo.
+			 */
+			const answerAll = async (
+				work?: Promise<unknown>,
+				isPageLeftUnsent = false,
+			) => {
+				let isWorking = !!work;
+				const finish = () => {
+					isWorking = false;
+				};
+				work?.then(finish, finish);
+				const limit = performance.now() + 5000;
+				for (
+					let quiet = 0;
+					quiet < 3 ||
+					isWorking ||
+					!(isPageLeftUnsent || (await isAllSent()));
+					quiet++
+				) {
+					if (performance.now() > limit) return;
 					await new Promise((resolve) => setTimeout(resolve, 10));
 					for (const sent of [
 						...http.match(() => true),
@@ -1485,13 +1577,18 @@ describe('UnifiedReadingProgressService following the server', () => {
 			) => {
 				local.setCurrentUser(null);
 				local.setCurrentUser('user-follow');
-				let opened: Promise<{ pageIndex: number } | undefined>;
+				let opened: Promise<
+					| {
+							pageIndex: number;
+					  }
+					| undefined
+				>;
 				let upload: Sent | undefined;
 				if (order === 'send first') {
 					send(sender);
 					await answerAll();
 					opened = service.getProgress('follow-1');
-					await answerAll();
+					await answerAll(opened);
 				} else {
 					opened = service.getProgress('follow-1');
 					const opening = await request(
@@ -1516,7 +1613,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 				const turned = save(page + 1);
 				await new Promise((resolve) => setTimeout(resolve, 20));
 				if (upload && isTurnedFirst) answer(upload);
-				await answerAll();
+				await answerAll(turned);
 				await turned;
 				return page;
 			};
@@ -1599,9 +1696,9 @@ describe('UnifiedReadingProgressService following the server', () => {
 								);
 							}
 							answer(sent);
-							await answerAll();
+							await answerAll(undefined, isTurnedMeanwhile);
 							const next = save(5);
-							await answerAll();
+							await answerAll(next);
 							await next;
 
 							expect(server.pageIndex).toBe(50);
@@ -1669,14 +1766,13 @@ describe('UnifiedReadingProgressService following the server', () => {
 									await settled();
 
 									// Fora do fechamento, o que a página grava ao sair se perde.
-									const prepareSend = spyOn(
-										local,
-										'prepareSend',
-									);
+									const prepareSend = vi
+										.spyOn(local, 'prepareSend')
+										.mockReturnValue(undefined as never);
 									if (leaving === 'close')
-										prepareSend.and.callThrough();
+										prepareSend.mockReset();
 									else
-										prepareSend.and.returnValue(
+										prepareSend.mockReturnValue(
 											neverStored(),
 										);
 									window.dispatchEvent(new Event('pagehide'));
@@ -1696,7 +1792,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 										write(last);
 									}
 									await settled();
-									prepareSend.and.callThrough();
+									prepareSend.mockReset();
 									local.setCurrentUser(null);
 									local.setCurrentUser('user-follow');
 
@@ -1760,14 +1856,14 @@ describe('UnifiedReadingProgressService following the server', () => {
 				isOffline = true;
 				await service.saveProgress('follow-1', 'book-1', 10);
 				isOffline = false;
-				spyOn(local, 'prepareSend').and.returnValue(neverStored());
+				vi.spyOn(local, 'prepareSend').mockReturnValue(neverStored());
 
 				window.dispatchEvent(new Event('pagehide'));
 				await settled();
 
 				http.expectNone(API);
 				expect(await local.getUnsentProgress('user-follow')).toEqual([
-					jasmine.objectContaining({ pageIndex: 10 }),
+					expect.objectContaining({ pageIndex: 10 }),
 				]);
 			});
 
@@ -1817,7 +1913,9 @@ describe('UnifiedReadingProgressService following the server', () => {
 			it('should do the same when the answer arrives after the chapter opened', async () => {
 				const sync = TestBed.inject(ReadingProgressSyncService);
 				(
-					sync as unknown as { OPENING_WAIT_MS: number }
+					sync as unknown as {
+						OPENING_WAIT_MS: number;
+					}
 				).OPENING_WAIT_MS = 10;
 				const opened = service.getProgress('follow-1');
 				const late = await request('GET', `${API}/chapter/follow-1`);
@@ -1996,20 +2094,24 @@ describe('UnifiedReadingProgressService following the server', () => {
 			const internals = local as unknown as Internals;
 			await internals.dbPromise;
 			const working = internals.dbPromise;
-			spyOn(indexedDB, 'open').and.throwError('denied');
+			vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+				throw new Error('denied');
+			});
 			internals.dbPromise = internals.initDB();
 
 			await readOnline();
 
 			internals.dbPromise = working;
-			(indexedDB.open as jasmine.Spy).and.callThrough();
+			(indexedDB.open as Mock).mockReset();
 		});
 
 		it('should not replace the server page without IndexedDB, when the opening failed', async () => {
 			const internals = local as unknown as Internals;
 			await internals.dbPromise;
 			const working = internals.dbPromise;
-			spyOn(indexedDB, 'open').and.throwError('denied');
+			vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+				throw new Error('denied');
+			});
 			internals.dbPromise = internals.initDB();
 
 			const opened = service.getProgress('follow-1');
@@ -2029,7 +2131,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 			http.expectNone(API);
 
 			internals.dbPromise = working;
-			(indexedDB.open as jasmine.Spy).and.callThrough();
+			(indexedDB.open as Mock).mockReset();
 		});
 
 		it('should read online while a tab of the old site holds the database, and store again once it closes', async () => {
@@ -2156,7 +2258,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 		};
 
 		const untilSent = async (chapterId: string) => {
-			for (let attempt = 0; attempt < 100; attempt++) {
+			for (let attempt = 0; attempt < 1000; attempt++) {
 				const row = await local.getProgress(chapterId);
 				if (row?.syncedAt) return;
 				await new Promise((resolve) => setTimeout(resolve, 5));
@@ -2178,7 +2280,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 				'Bearer renewed',
 			);
 			expect(retried.request.body).toEqual(
-				jasmine.objectContaining({ pageIndex: 9, completed: true }),
+				expect.objectContaining({ pageIndex: 9, completed: true }),
 			);
 			retried.flush({ data: serverRow(9, T1) });
 			await untilSent('follow-1');
@@ -2303,7 +2405,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 			wentOnline$.next();
 			const retried = await request('POST', API);
 			expect(retried.request.body).toEqual(
-				jasmine.objectContaining({ pageIndex: 9, completed: true }),
+				expect.objectContaining({ pageIndex: 9, completed: true }),
 			);
 			retried.flush({ data: serverRow(9, T1) });
 			await untilSent('follow-1');
@@ -2316,7 +2418,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 				chapterId: 'follow-1',
 				bookId: 'book-1',
 				pageIndex: 5,
-				timestamp: now + 3_600_000,
+				timestamp: now + 3600000,
 				userId: 'user-follow',
 			});
 
@@ -2348,7 +2450,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 			await saved;
 
 			expect(await local.getUnsentProgress('user-follow')).toEqual([
-				jasmine.objectContaining({ pageIndex: 8 }),
+				expect.objectContaining({ pageIndex: 8 }),
 			]);
 		});
 
@@ -2399,7 +2501,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 
 			const sent = await request('POST', API);
 			expect(sent.request.body).toEqual(
-				jasmine.objectContaining({ pageIndex: 4, completed: true }),
+				expect.objectContaining({ pageIndex: 4, completed: true }),
 			);
 			sent.flush({ data: serverRow(4, T1) });
 			await untilSent('follow-1');

@@ -5,34 +5,41 @@ import { NotificationService } from '@core/services/notification/notification.se
 import { SensitiveContentService } from '@features/books/services/sensitive-content.service';
 import { TagsService } from '@features/books/services/tags.service';
 import { of } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { BookFilterComponent } from './book-filter.component';
 
 describe('BookFilterComponent', () => {
 	let component: BookFilterComponent;
 	let fixture: ComponentFixture<BookFilterComponent>;
-	let _tagsServiceSpy: jasmine.SpyObj<TagsService>;
-	let _sensitiveContentServiceSpy: jasmine.SpyObj<SensitiveContentService>;
+	let _tagsServiceSpy: MockedObject<TagsService>;
+	let _sensitiveContentServiceSpy: MockedObject<SensitiveContentService>;
 
 	beforeEach(async () => {
-		const tagsSpy = jasmine.createSpyObj('TagsService', ['getTags']);
-		tagsSpy.excludedTagsSignal = signal([]);
+		const tagsSpy = {
+			getTags: vi.fn().mockName('TagsService.getTags'),
+			excludedTagsSignal: signal([]),
+		};
 
-		const sensitiveSpy = jasmine.createSpyObj('SensitiveContentService', [
-			'getSensitiveContent',
-			'getContentAllow',
-		]);
-		sensitiveSpy.allowContentSignal = signal([]);
+		const sensitiveSpy = {
+			getSensitiveContent: vi
+				.fn()
+				.mockName('SensitiveContentService.getSensitiveContent'),
+			getContentAllow: vi
+				.fn()
+				.mockName('SensitiveContentService.getContentAllow'),
+			allowContentSignal: signal([]),
+		};
 
-		const notificationSpy = jasmine.createSpyObj('NotificationService', [
-			'notify',
-		]);
-		const modalSpy = jasmine.createSpyObj('ModalNotificationService', [
-			'close',
-		]);
+		const notificationSpy = {
+			notify: vi.fn().mockName('NotificationService.notify'),
+		};
+		const modalSpy = {
+			close: vi.fn().mockName('ModalNotificationService.close'),
+		};
 
-		tagsSpy.getTags.and.returnValue(of([]));
-		sensitiveSpy.getSensitiveContent.and.returnValue(of([]));
-		sensitiveSpy.getContentAllow.and.returnValue([]);
+		tagsSpy.getTags.mockReturnValue(of([]));
+		sensitiveSpy.getSensitiveContent.mockReturnValue(of([]));
+		sensitiveSpy.getContentAllow.mockReturnValue([]);
 
 		await TestBed.configureTestingModule({
 			imports: [BookFilterComponent],
@@ -48,10 +55,10 @@ describe('BookFilterComponent', () => {
 		component = fixture.componentInstance;
 		_tagsServiceSpy = TestBed.inject(
 			TagsService,
-		) as jasmine.SpyObj<TagsService>;
+		) as MockedObject<TagsService>;
 		_sensitiveContentServiceSpy = TestBed.inject(
 			SensitiveContentService,
-		) as jasmine.SpyObj<SensitiveContentService>;
+		) as MockedObject<SensitiveContentService>;
 		fixture.detectChanges();
 	});
 
@@ -84,14 +91,14 @@ describe('BookFilterComponent', () => {
 				{ id: 'tag1', name: 'Tag 1', description: '' },
 			]; // tag2 is gone
 
-			_tagsServiceSpy.getTags.and.returnValue(of(initialTags));
+			_tagsServiceSpy.getTags.mockReturnValue(of(initialTags));
 			(component as any).fetchTags(); // Initial load
 
 			component.selectedTags.set(['tag1', 'tag2']);
 			component.excludedTags.set(['tag2']);
 
 			// Act
-			_tagsServiceSpy.getTags.and.returnValue(of(updatedTags));
+			_tagsServiceSpy.getTags.mockReturnValue(of(updatedTags));
 			component.onSensitiveContentChange(['new-sensitive-id']);
 
 			// Assert

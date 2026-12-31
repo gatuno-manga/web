@@ -77,6 +77,7 @@ We live in an era where access to digital information is essential, yet volatile
 
    ```sh
    npm ci
+   npx lefthook install # checks secrets, style and message on each commit
    npm start
    ```
 

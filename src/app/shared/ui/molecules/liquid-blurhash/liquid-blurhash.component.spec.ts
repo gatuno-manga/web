@@ -1,10 +1,11 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import type { Mock } from 'vitest';
 import { LiquidBlurhashComponent } from './liquid-blurhash.component';
 
 describe('LiquidBlurhashComponent', () => {
 	const HASH = 'LEHV6nWB2yk8pyo0adR*.7kCMdnj';
 	let fixture: ComponentFixture<LiquidBlurhashComponent>;
-	let revealed: jasmine.Spy;
+	let revealed: Mock;
 	let image: HTMLImageElement;
 
 	const wait = (ms: number) =>
@@ -42,7 +43,7 @@ describe('LiquidBlurhashComponent', () => {
 	});
 
 	beforeEach(() => {
-		revealed = jasmine.createSpy('revealed');
+		revealed = vi.fn().mockName('revealed');
 	});
 
 	afterEach(() => fixture.nativeElement.remove());

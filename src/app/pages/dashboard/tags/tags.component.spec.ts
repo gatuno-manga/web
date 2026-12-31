@@ -4,6 +4,7 @@ import { TagsService } from '@features/books/services/tags.service';
 import { Tag } from '@models/tags.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { Observable, of } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { TagsComponent } from './tags.component';
 
 const tags = ['Ação', 'Action', 'Drama'].map(
@@ -12,7 +13,7 @@ const tags = ['Ação', 'Action', 'Drama'].map(
 
 describe('TagsComponent', () => {
 	let fixture: ComponentFixture<TagsComponent>;
-	let service: jasmine.SpyObj<TagsService>;
+	let service: MockedObject<TagsService>;
 
 	const names = () =>
 		Array.from(
@@ -21,12 +22,12 @@ describe('TagsComponent', () => {
 		);
 
 	beforeEach(() => {
-		service = jasmine.createSpyObj<TagsService>('TagsService', [
-			'getTags',
-			'mergeTags',
-		]);
-		service.getTags.and.returnValue(of(tags));
-		service.mergeTags.and.returnValue(of({}));
+		service = {
+			getTags: vi.fn().mockName('TagsService.getTags'),
+			mergeTags: vi.fn().mockName('TagsService.mergeTags'),
+		} as unknown as MockedObject<TagsService>;
+		service.getTags.mockReturnValue(of(tags));
+		service.mergeTags.mockReturnValue(of({}));
 		TestBed.configureTestingModule({
 			imports: [TagsComponent, SharedTestingModule],
 			providers: [{ provide: TagsService, useValue: service }],
@@ -43,13 +44,10 @@ describe('TagsComponent', () => {
 	});
 
 	it('offers the other tags to merge and drops the merged ones', () => {
-		const notify = spyOn(
-			TestBed.inject(NotificationService),
-			'notify',
-		).and.callThrough();
+		const notify = vi.spyOn(TestBed.inject(NotificationService), 'notify');
 		fixture.componentInstance.openMerge(tags[0]);
 
-		const { items, merge } = notify.calls.mostRecent().args[0]
+		const { items, merge } = vi.mocked(notify).mock.lastCall![0]
 			.componentData as unknown as {
 			items: Tag[];
 			merge: (ids: string[]) => Observable<unknown>;
@@ -59,7 +57,9 @@ describe('TagsComponent', () => {
 		merge(['Action']).subscribe();
 		fixture.detectChanges();
 
-		expect(service.mergeTags).toHaveBeenCalledOnceWith('Ação', ['Action']);
+		expect(service.mergeTags).toHaveBeenCalledTimes(1);
+
+		expect(service.mergeTags).toHaveBeenCalledWith('Ação', ['Action']);
 		expect(names()).toEqual(['Ação', 'Drama']);
 	});
 });

@@ -85,7 +85,7 @@ describe('MfaInputComponent', () => {
 		fixture.componentInstance.writeValue('');
 		await fixture.whenStable();
 
-		expect(boxes.every((box) => box.value === '')).toBeTrue();
+		expect(boxes.every((box) => box.value === '')).toBe(true);
 	});
 
 	it('follows the disabled state of the form control', async () => {

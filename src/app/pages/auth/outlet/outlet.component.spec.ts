@@ -54,12 +54,12 @@ describe('Auth OutletComponent', () => {
 		).componentInstance as StepsPage;
 		page.canGoBack.set(true);
 		await harness.fixture.whenStable();
-		expect(back()?.hasAttribute('href')).toBeFalse();
+		expect(back()?.hasAttribute('href')).toBe(false);
 
 		back()?.click();
 		await harness.fixture.whenStable();
 
-		expect(page.canGoBack()).toBeFalse();
+		expect(page.canGoBack()).toBe(false);
 		expect(back()?.getAttribute('href')).toBe('/');
 	});
 
@@ -72,9 +72,9 @@ describe('Auth OutletComponent', () => {
 			return host.querySelector('.cat--eyes-closed') !== null;
 		};
 
-		expect(await eyesClosed('[type=email]', 'focusin')).toBeFalse();
-		expect(await eyesClosed('[type=password]', 'focusin')).toBeTrue();
-		expect(await eyesClosed('[type=password]', 'focusout')).toBeFalse();
+		expect(await eyesClosed('[type=email]', 'focusin')).toBe(false);
+		expect(await eyesClosed('[type=password]', 'focusin')).toBe(true);
+		expect(await eyesClosed('[type=password]', 'focusout')).toBe(false);
 	});
 
 	it('hides the scenery from assistive technology', () => {

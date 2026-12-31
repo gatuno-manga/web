@@ -6,13 +6,13 @@ describe('ThemeService', () => {
 	let service: ThemeService;
 	const mockRendererFactory = {
 		createRenderer: () => ({
-			setAttribute: jasmine.createSpy('setAttribute'),
+			setAttribute: vi.fn().mockName('setAttribute'),
 		}),
 	} as any;
-	const mockCookie = { set: jasmine.createSpy('set') } as any;
+	const mockCookie = { set: vi.fn().mockName('set') } as any;
 	const mockLocal = {
-		set: jasmine.createSpy('set'),
-		get: jasmine.createSpy('get'),
+		set: vi.fn().mockName('set'),
+		get: vi.fn().mockName('get'),
 	} as any;
 
 	beforeEach(() => {
@@ -39,7 +39,7 @@ describe('ThemeService', () => {
 		service.hasUserSelectedTheme.set(false);
 		service.setTheme('true-dark');
 		expect(service.currentTheme()).toBe('true-dark');
-		expect(service.hasUserSelectedTheme()).toBeFalse();
+		expect(service.hasUserSelectedTheme()).toBe(false);
 	});
 
 	it('setThemeFromServer should set theme in non-browser', () => {
@@ -48,7 +48,7 @@ describe('ThemeService', () => {
 	});
 
 	it('should initialize hasUserSelectedTheme as false in browser if no theme is saved', () => {
-		mockLocal.get.and.returnValue(null);
+		mockLocal.get.mockReturnValue(null);
 		TestBed.runInInjectionContext(() => {
 			const browserService = new ThemeService(
 				'browser' as any,
@@ -56,7 +56,7 @@ describe('ThemeService', () => {
 				mockCookie as any,
 				mockLocal as any,
 			);
-			expect(browserService.hasUserSelectedTheme()).toBeFalse();
+			expect(browserService.hasUserSelectedTheme()).toBe(false);
 		});
 	});
 });

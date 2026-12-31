@@ -23,37 +23,37 @@ describe('RandomFilterModalComponent', () => {
 	});
 
 	it('should initialize with default values', () => {
-		expect(component.randomizeTags()).toBeTrue();
-		expect(component.randomizeTypes()).toBeTrue();
-		expect(component.randomizeSensitive()).toBeFalse();
+		expect(component.randomizeTags()).toBe(true);
+		expect(component.randomizeTypes()).toBe(true);
+		expect(component.randomizeSensitive()).toBe(false);
 	});
 
 	it('should toggle randomizeTags signal', () => {
 		component.randomizeTags.set(false);
-		expect(component.randomizeTags()).toBeFalse();
+		expect(component.randomizeTags()).toBe(false);
 
 		component.randomizeTags.set(true);
-		expect(component.randomizeTags()).toBeTrue();
+		expect(component.randomizeTags()).toBe(true);
 	});
 
 	it('should toggle randomizeTypes signal', () => {
 		component.randomizeTypes.set(true);
-		expect(component.randomizeTypes()).toBeTrue();
+		expect(component.randomizeTypes()).toBe(true);
 
 		component.randomizeTypes.set(false);
-		expect(component.randomizeTypes()).toBeFalse();
+		expect(component.randomizeTypes()).toBe(false);
 	});
 
 	it('should toggle randomizeSensitive signal', () => {
 		component.randomizeSensitive.set(true);
-		expect(component.randomizeSensitive()).toBeTrue();
+		expect(component.randomizeSensitive()).toBe(true);
 
 		component.randomizeSensitive.set(false);
-		expect(component.randomizeSensitive()).toBeFalse();
+		expect(component.randomizeSensitive()).toBe(false);
 	});
 
 	it('should call close with result on confirm', () => {
-		const closeSpy = jasmine.createSpy('close');
+		const closeSpy = vi.fn().mockName('close');
 		fixture.componentRef.setInput('close', closeSpy);
 
 		component.randomizeTags.set(true);
@@ -70,7 +70,7 @@ describe('RandomFilterModalComponent', () => {
 	});
 
 	it('should call close with null on cancel', () => {
-		const closeSpy = jasmine.createSpy('close');
+		const closeSpy = vi.fn().mockName('close');
 		fixture.componentRef.setInput('close', closeSpy);
 
 		component.cancel();

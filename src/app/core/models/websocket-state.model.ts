@@ -62,7 +62,7 @@ export enum WebSocketConnectionState {
  * }
  * ```
  */
-export const STATE_TRANSITIONS: Record<
+const STATE_TRANSITIONS: Record<
 	WebSocketConnectionState,
 	WebSocketConnectionState[]
 > = {

@@ -56,7 +56,7 @@ describe('ContextMenuComponent', () => {
 	});
 
 	it('should call action and close on item click', () => {
-		const spy = jasmine.createSpy('action');
+		const spy = vi.fn().mockName('action');
 		service.open(new MouseEvent('contextmenu'), [
 			{ label: 'Action', action: spy },
 		]);
@@ -66,11 +66,11 @@ describe('ContextMenuComponent', () => {
 		item.nativeElement.click();
 
 		expect(spy).toHaveBeenCalled();
-		expect(service.state().visible).toBeFalse();
+		expect(service.state().visible).toBe(false);
 	});
 
 	it('does not run a disabled item, and stays open', () => {
-		const spy = jasmine.createSpy('action');
+		const spy = vi.fn().mockName('action');
 		service.open(new MouseEvent('contextmenu'), [
 			{ label: 'Action', action: spy, disabled: true },
 		]);
@@ -79,7 +79,7 @@ describe('ContextMenuComponent', () => {
 		fixture.debugElement.query(By.css('.menu-item')).nativeElement.click();
 
 		expect(spy).not.toHaveBeenCalled();
-		expect(service.state().visible).toBeTrue();
+		expect(service.state().visible).toBe(true);
 	});
 
 	it('should close on outside click', () => {
@@ -89,7 +89,7 @@ describe('ContextMenuComponent', () => {
 		document.dispatchEvent(new MouseEvent('click'));
 		fixture.detectChanges();
 
-		expect(service.state().visible).toBeFalse();
+		expect(service.state().visible).toBe(false);
 	});
 
 	it('does not open, nor lock the page scroll, without items', () => {
@@ -197,11 +197,11 @@ describe('ContextMenuComponent', () => {
 		});
 
 		it('keeps its keys from the shortcuts of the page', async () => {
-			const shortcut = jasmine.createSpy('shortcut');
+			const shortcut = vi.fn().mockName('shortcut');
 			window.addEventListener('keydown', shortcut);
 			await open();
 
-			expect(press('ArrowDown').defaultPrevented).toBeTrue();
+			expect(press('ArrowDown').defaultPrevented).toBe(true);
 			press('Escape');
 			window.removeEventListener('keydown', shortcut);
 
@@ -212,7 +212,7 @@ describe('ContextMenuComponent', () => {
 			await open();
 			press('Escape');
 
-			expect(service.state().visible).toBeFalse();
+			expect(service.state().visible).toBe(false);
 			expect(document.activeElement).toBe(opener);
 		});
 
@@ -246,8 +246,8 @@ describe('ContextMenuComponent', () => {
 			await open();
 			const tab = press('Tab');
 
-			expect(service.state().visible).toBeFalse();
-			expect(tab.defaultPrevented).toBeFalse();
+			expect(service.state().visible).toBe(false);
+			expect(tab.defaultPrevented).toBe(false);
 			expect(document.activeElement).toBe(opener);
 		});
 
@@ -270,7 +270,7 @@ describe('ContextMenuComponent', () => {
 			const focused = document.activeElement;
 			other.remove();
 
-			expect(service.state().visible).toBeFalse();
+			expect(service.state().visible).toBe(false);
 			expect(focused).toBe(other);
 		});
 	});

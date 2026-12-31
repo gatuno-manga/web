@@ -31,7 +31,7 @@ describe('ScrollRestorationService', () => {
 
 	describe('save()', () => {
 		it('should store scrollY in sessionStorage', () => {
-			spyOnProperty(window, 'scrollY').and.returnValue(500);
+			vi.spyOn(window, 'scrollY', 'get').mockReturnValue(500);
 
 			service.save('test-key');
 
@@ -42,7 +42,7 @@ describe('ScrollRestorationService', () => {
 		});
 
 		it('should include extra data when provided', () => {
-			spyOnProperty(window, 'scrollY').and.returnValue(200);
+			vi.spyOn(window, 'scrollY', 'get').mockReturnValue(200);
 
 			service.save('test-key', { infiniteScrollPage: 3 });
 
@@ -112,32 +112,33 @@ describe('ScrollRestorationService', () => {
 
 	describe('restoreAfterRender()', () => {
 		beforeEach(() => {
-			jasmine.clock().install();
+			vi.useFakeTimers();
 		});
 
 		afterEach(() => {
-			jasmine.clock().uninstall();
+			vi.useRealTimers();
 		});
 
 		it('should not call scrollTo when scrollY is 0', () => {
-			const scrollSpy = spyOn(window, 'scrollTo');
+			const scrollSpy = vi
+				.spyOn(window, 'scrollTo')
+				.mockReturnValue(undefined);
 			service.restoreAfterRender(0);
-			jasmine.clock().tick(500);
+			vi.advanceTimersByTime(500);
 			expect(scrollSpy).not.toHaveBeenCalled();
 		});
 
-		it('should call window.scrollTo after the initial delay', (done) => {
-			const scrollSpy = spyOn(window, 'scrollTo');
-			spyOnProperty(window, 'scrollY').and.returnValue(1000);
+		it('should call window.scrollTo after the initial delay', () => {
+			const scrollSpy = vi
+				.spyOn(window, 'scrollTo')
+				.mockReturnValue(undefined);
+			vi.spyOn(window, 'scrollY', 'get').mockReturnValue(1000);
 
 			service.restoreAfterRender(1000);
 
-			// Advance past the 250ms initial delay then wait for rAF
-			jasmine.clock().tick(300);
-			requestAnimationFrame(() => {
-				expect(scrollSpy).toHaveBeenCalled();
-				done();
-			});
+			// Past the 250ms initial delay and the frame that follows it.
+			vi.advanceTimersByTime(300);
+			expect(scrollSpy).toHaveBeenCalled();
 		});
 	});
 });

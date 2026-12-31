@@ -14,17 +14,18 @@ import {
 } from '@angular/router';
 import { WINDOW } from '@core/tokens/window.token';
 import { filter, firstValueFrom, take } from 'rxjs';
+import type { Mock } from 'vitest';
 import { scrollToTopOnNewPage } from './scroll-to-top';
 
 @Component({ template: '' })
 class PageComponent {}
 
 describe('scrollToTopOnNewPage', () => {
-	let scrollTo: jasmine.Spy;
+	let scrollTo: Mock;
 	let router: Router;
 
 	beforeEach(async () => {
-		scrollTo = jasmine.createSpy('scrollTo');
+		scrollTo = vi.fn().mockName('scrollTo');
 		TestBed.configureTestingModule({
 			providers: [
 				provideRouter(
@@ -70,7 +71,9 @@ describe('scrollToTopOnNewPage', () => {
 	it('should start another page from the top', async () => {
 		await open('/books/b1');
 
-		expect(scrollTo).toHaveBeenCalledOnceWith({
+		expect(scrollTo).toHaveBeenCalledTimes(1);
+
+		expect(scrollTo).toHaveBeenCalledWith({
 			top: 0,
 			behavior: 'instant',
 		});
@@ -79,7 +82,7 @@ describe('scrollToTopOnNewPage', () => {
 	it('should leave Back to the browser, which returns to where the reader was', async () => {
 		await open('/home');
 		await open('/books/b1');
-		scrollTo.calls.reset();
+		scrollTo.mockClear();
 
 		await afterScroll(() => TestBed.inject(Location).back());
 
@@ -89,7 +92,7 @@ describe('scrollToTopOnNewPage', () => {
 
 	it('should not move when only the query changes', async () => {
 		await open('/books');
-		scrollTo.calls.reset();
+		scrollTo.mockClear();
 		await open('/books?page=2');
 
 		expect(scrollTo).not.toHaveBeenCalled();

@@ -71,7 +71,7 @@ describe('ReaderSettingsFormComponent', () => {
 		flipSwitch('Régua de leitura');
 
 		expect(settingsService.getSettings()).toEqual(
-			jasmine.objectContaining({
+			expect.objectContaining({
 				grayScale: true,
 				showPageNumbers: true,
 				keepAwake: true,
@@ -108,7 +108,7 @@ describe('ReaderSettingsFormComponent', () => {
 		button('Aumentar tamanho')?.click();
 		fixture.detectChanges();
 		expect(settingsService.getSettings().fontSize).toBe(40);
-		expect(button('Aumentar tamanho')?.disabled).toBeTrue();
+		expect(button('Aumentar tamanho')?.disabled).toBe(true);
 	});
 
 	it('should give the own typography back when the dyslexia mode is turned off', () => {
@@ -123,9 +123,9 @@ describe('ReaderSettingsFormComponent', () => {
 
 		flipSwitch('Modo dislexia');
 		expect(settingsService.getSettings()).toEqual(
-			jasmine.objectContaining({
+			expect.objectContaining({
 				dyslexiaMode: true,
-				fontFamily: jasmine.stringContaining('Lexend'),
+				fontFamily: expect.stringContaining('Lexend'),
 				readingTheme: 'cream',
 				textAlign: 'left',
 			}),
@@ -133,7 +133,7 @@ describe('ReaderSettingsFormComponent', () => {
 
 		flipSwitch('Modo dislexia');
 		expect(settingsService.getSettings()).toEqual(
-			jasmine.objectContaining({ ...own, dyslexiaMode: false }),
+			expect.objectContaining({ ...own, dyslexiaMode: false }),
 		);
 	});
 

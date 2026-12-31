@@ -12,7 +12,7 @@ describe('CollectionCardComponent', () => {
 		for (const [name, value] of Object.entries(values)) {
 			fixture.componentRef.setInput(name, value);
 		}
-		const opened = jasmine.createSpy('openMenu');
+		const opened = vi.fn().mockName('openMenu');
 		fixture.componentInstance.openMenu.subscribe(opened);
 		fixture.detectChanges();
 		const element = fixture.nativeElement as HTMLElement;

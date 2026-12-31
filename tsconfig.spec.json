@@ -4,10 +4,10 @@
 	"extends": "./tsconfig.json",
 	"compilerOptions": {
 		"outDir": "./out-tsc/spec",
-		"types": ["jasmine", "node"]
+		"types": ["node", "vitest/globals"]
 	},
 	"include": [
-		"src/testing/test-main.ts",
+		"src/testing/test-setup.ts",
 		"src/**/*.spec.ts",
 		"src/**/*.d.ts"
 	],

@@ -5,9 +5,9 @@ import { CookieService as AppCookieService } from './cookie.service';
 describe('CookieService', () => {
 	let service: AppCookieService;
 	const mockNgx = {
-		set: jasmine.createSpy('set'),
-		get: jasmine.createSpy('get').and.returnValue('v'),
-		delete: jasmine.createSpy('delete'),
+		set: vi.fn().mockName('set'),
+		get: vi.fn().mockName('get').mockReturnValue('v'),
+		delete: vi.fn().mockName('delete'),
 	} as any;
 
 	beforeEach(() => {
@@ -23,7 +23,7 @@ describe('CookieService', () => {
 	});
 
 	it('should get cookie with prefix', () => {
-		mockNgx.get.and.returnValue('vx');
+		mockNgx.get.mockReturnValue('vx');
 		expect(service.get('k1')).toBe('vx');
 	});
 

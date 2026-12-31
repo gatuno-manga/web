@@ -5,6 +5,7 @@ import { SensitiveContentService } from '@features/books/services/sensitive-cont
 import { SensitiveContentResponse } from '@models/book.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, throwError } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { SensitiveContentComponent } from './sensitive-content.component';
 
 const category = (name: string, weight: number): SensitiveContentResponse => ({
@@ -16,7 +17,7 @@ const category = (name: string, weight: number): SensitiveContentResponse => ({
 describe('SensitiveContentComponent', () => {
 	let fixture: ComponentFixture<SensitiveContentComponent>;
 	let component: SensitiveContentComponent;
-	let service: jasmine.SpyObj<SensitiveContentService>;
+	let service: MockedObject<SensitiveContentService>;
 	let notifications: NotificationService;
 
 	const root = () => fixture.nativeElement as HTMLElement;
@@ -43,24 +44,31 @@ describe('SensitiveContentComponent', () => {
 	};
 
 	beforeEach(() => {
-		service = jasmine.createSpyObj<SensitiveContentService>(
-			'SensitiveContentService',
-			[
-				'fetchSensitiveContent',
-				'createSensitiveContent',
-				'deleteSensitiveContent',
-				'updateSensitiveContentBatch',
-			],
-		);
-		service.fetchSensitiveContent.and.callFake(() =>
+		service = {
+			fetchSensitiveContent: vi
+				.fn()
+				.mockName('SensitiveContentService.fetchSensitiveContent'),
+			createSensitiveContent: vi
+				.fn()
+				.mockName('SensitiveContentService.createSensitiveContent'),
+			deleteSensitiveContent: vi
+				.fn()
+				.mockName('SensitiveContentService.deleteSensitiveContent'),
+			updateSensitiveContentBatch: vi
+				.fn()
+				.mockName(
+					'SensitiveContentService.updateSensitiveContentBatch',
+				),
+		} as unknown as MockedObject<SensitiveContentService>;
+		service.fetchSensitiveContent.mockImplementation(() =>
 			of([
 				category('Violência', 1),
 				category('Nudez', 2),
 				category('Gore', 5),
 			]),
 		);
-		service.updateSensitiveContentBatch.and.returnValue(of(undefined));
-		service.deleteSensitiveContent.and.returnValue(of(undefined));
+		service.updateSensitiveContentBatch.mockReturnValue(of(undefined));
+		service.deleteSensitiveContent.mockReturnValue(of(undefined));
 		TestBed.configureTestingModule({
 			imports: [SensitiveContentComponent, SharedTestingModule],
 			providers: [
@@ -83,7 +91,9 @@ describe('SensitiveContentComponent', () => {
 
 		click('Salvar');
 
-		expect(service.updateSensitiveContentBatch).toHaveBeenCalledOnceWith([
+		expect(service.updateSensitiveContentBatch).toHaveBeenCalledTimes(1);
+
+		expect(service.updateSensitiveContentBatch).toHaveBeenCalledWith([
 			{ id: 'Gore', name: 'Gore extremo', weight: 5 },
 		]);
 		expect(names()).toEqual(['Gore extremo', 'Nudez', 'Violência']);
@@ -96,7 +106,8 @@ describe('SensitiveContentComponent', () => {
 		click('Salvar');
 
 		expect(names()).toEqual(['Violência', 'Gore', 'Nudez']);
-		expect(service.updateSensitiveContentBatch).toHaveBeenCalledOnceWith([
+		expect(service.updateSensitiveContentBatch).toHaveBeenCalledTimes(1);
+		expect(service.updateSensitiveContentBatch).toHaveBeenCalledWith([
 			{ id: 'Violência', name: 'Violência', weight: 3 },
 			{ id: 'Gore', name: 'Gore', weight: 2 },
 			{ id: 'Nudez', name: 'Nudez', weight: 1 },
@@ -104,10 +115,12 @@ describe('SensitiveContentComponent', () => {
 	});
 
 	it('goes back to the order of the API when a drag is not saved', () => {
-		service.updateSensitiveContentBatch.and.returnValue(
+		service.updateSensitiveContentBatch.mockReturnValue(
 			throwError(() => new Error('offline')),
 		);
-		const error = spyOn(notifications, 'error');
+		const error = vi
+			.spyOn(notifications, 'error')
+			.mockReturnValue(undefined as never);
 
 		drop(0, 2);
 
@@ -116,7 +129,7 @@ describe('SensitiveContentComponent', () => {
 	});
 
 	it('creates a category above every weight in use', () => {
-		service.createSensitiveContent.and.returnValue(
+		service.createSensitiveContent.mockReturnValue(
 			of(category('Drogas', 6)),
 		);
 		click('Nova categoria');
@@ -124,7 +137,9 @@ describe('SensitiveContentComponent', () => {
 
 		click('Salvar');
 
-		expect(service.createSensitiveContent).toHaveBeenCalledOnceWith(
+		expect(service.createSensitiveContent).toHaveBeenCalledTimes(1);
+
+		expect(service.createSensitiveContent).toHaveBeenCalledWith(
 			'Drogas',
 			6,
 		);
@@ -132,15 +147,18 @@ describe('SensitiveContentComponent', () => {
 	});
 
 	it('does not repeat a category that the API already had under that name', () => {
-		service.createSensitiveContent.and.returnValue(of(category('Gore', 5)));
-		const info = spyOn(notifications, 'info');
+		service.createSensitiveContent.mockReturnValue(of(category('Gore', 5)));
+		const info = vi
+			.spyOn(notifications, 'info')
+			.mockReturnValue(undefined as never);
 		click('Nova categoria');
 		component.form.controls.name.setValue('Sangue');
 
 		click('Salvar');
 
 		expect(names()).toEqual(['Gore', 'Nudez', 'Violência']);
-		expect(info).toHaveBeenCalledOnceWith('“Sangue” já existe em “Gore”.');
+		expect(info).toHaveBeenCalledTimes(1);
+		expect(info).toHaveBeenCalledWith('“Sangue” já existe em “Gore”.');
 	});
 
 	it('deletes only after the confirmation', () => {
@@ -153,9 +171,9 @@ describe('SensitiveContentComponent', () => {
 			?.callback?.();
 		fixture.detectChanges();
 
-		expect(service.deleteSensitiveContent).toHaveBeenCalledOnceWith(
-			'Nudez',
-		);
+		expect(service.deleteSensitiveContent).toHaveBeenCalledTimes(1);
+
+		expect(service.deleteSensitiveContent).toHaveBeenCalledWith('Nudez');
 		expect(names()).toEqual(['Gore', 'Violência']);
 	});
 });

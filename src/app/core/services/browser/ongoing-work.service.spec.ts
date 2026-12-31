@@ -17,20 +17,20 @@ describe('OngoingWorkService', () => {
 
 		first.next();
 		await firstTracked;
-		expect(service.isWorking()).toBeTrue();
+		expect(service.isWorking()).toBe(true);
 
 		second.next();
 		await secondTracked;
-		expect(service.isWorking()).toBeFalse();
+		expect(service.isWorking()).toBe(false);
 	});
 
 	it('should not hold updates forever after a work fails', async () => {
 		const failure = new Error('sem rede');
 
-		await expectAsync(
+		await expect(
 			service.track(() => Promise.reject(failure)),
-		).toBeRejectedWith(failure);
+		).rejects.toEqual(failure);
 
-		expect(service.isWorking()).toBeFalse();
+		expect(service.isWorking()).toBe(false);
 	});
 });

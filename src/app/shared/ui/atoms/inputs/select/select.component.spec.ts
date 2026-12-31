@@ -29,11 +29,11 @@ describe('SelectComponent', () => {
 	it('should toggle dropdown on toggleDropdown()', () => {
 		const fixture = TestBed.createComponent(SelectComponent);
 		const comp = fixture.componentInstance;
-		expect(comp.isOpen()).toBeFalse();
+		expect(comp.isOpen()).toBe(false);
 		comp.toggleDropdown();
-		expect(comp.isOpen()).toBeTrue();
+		expect(comp.isOpen()).toBe(true);
 		comp.toggleDropdown();
-		expect(comp.isOpen()).toBeFalse();
+		expect(comp.isOpen()).toBe(false);
 	});
 
 	it('should not open when disabled', () => {
@@ -41,24 +41,24 @@ describe('SelectComponent', () => {
 		const comp = fixture.componentInstance;
 		comp.setDisabledState(true);
 		comp.toggleDropdown();
-		expect(comp.isOpen()).toBeFalse();
+		expect(comp.isOpen()).toBe(false);
 	});
 
 	it('should select an option and update value signal', () => {
 		const fixture = TestBed.createComponent(SelectComponent);
 		const comp = fixture.componentInstance;
-		const spy = jasmine.createSpy('onChange');
+		const spy = vi.fn().mockName('onChange');
 		comp.registerOnChange(spy);
 		comp.selectOption(MOCK_OPTIONS[0]);
 		expect(comp.value()).toBe('a');
 		expect(spy).toHaveBeenCalledWith('a');
-		expect(comp.isOpen()).toBeFalse();
+		expect(comp.isOpen()).toBe(false);
 	});
 
 	it('should not select a disabled option', () => {
 		const fixture = TestBed.createComponent(SelectComponent);
 		const comp = fixture.componentInstance;
-		const spy = jasmine.createSpy('onChange');
+		const spy = vi.fn().mockName('onChange');
 		comp.registerOnChange(spy);
 		comp.selectOption(MOCK_OPTIONS[2]); // disabled
 		expect(comp.value()).toBe('');
@@ -77,8 +77,8 @@ describe('SelectComponent', () => {
 		const fixture = TestBed.createComponent(SelectComponent);
 		const comp = fixture.componentInstance;
 		comp.writeValue('a');
-		expect(comp.isSelected(MOCK_OPTIONS[0])).toBeTrue();
-		expect(comp.isSelected(MOCK_OPTIONS[1])).toBeFalse();
+		expect(comp.isSelected(MOCK_OPTIONS[0])).toBe(true);
+		expect(comp.isSelected(MOCK_OPTIONS[1])).toBe(false);
 	});
 
 	it('filteredOptions() should filter by label case-insensitively', () => {
@@ -106,7 +106,7 @@ describe('SelectComponent', () => {
 		const comp = fixture.componentInstance;
 		comp.toggleDropdown();
 		comp.closeDropdown();
-		expect(comp.isOpen()).toBeFalse();
+		expect(comp.isOpen()).toBe(false);
 	});
 
 	describe('with the keyboard', () => {
@@ -151,7 +151,7 @@ describe('SelectComponent', () => {
 		it('walks through the options, skips the disabled one and selects', () => {
 			const { comp, press, activeText } = setup();
 			press('ArrowDown');
-			expect(comp.isOpen()).toBeTrue();
+			expect(comp.isOpen()).toBe(true);
 
 			press('ArrowDown');
 			expect(activeText()).toBe('Option A');
@@ -160,7 +160,7 @@ describe('SelectComponent', () => {
 
 			press('Enter');
 			expect(comp.value()).toBe('b');
-			expect(comp.isOpen()).toBeFalse();
+			expect(comp.isOpen()).toBe(false);
 		});
 
 		it('starts from the selected option', () => {
@@ -179,12 +179,12 @@ describe('SelectComponent', () => {
 			press('ArrowDown');
 			press('Escape');
 
-			expect(comp.isOpen()).toBeFalse();
+			expect(comp.isOpen()).toBe(false);
 			expect(comp.value()).toBe('');
 		});
 
 		it('leaves Escape to the dialog when it is closed', () => {
-			expect(setup().press('Escape').defaultPrevented).toBeFalse();
+			expect(setup().press('Escape').defaultPrevented).toBe(false);
 		});
 	});
 });

@@ -41,36 +41,36 @@ describe('BookDownloadModalComponent', () => {
 
 	it('should toggle select all chapters', () => {
 		component.ngOnInit();
-		expect(component.allSelected()).toBeTrue();
+		expect(component.allSelected()).toBe(true);
 
 		component.toggleSelectAll();
 		expect(component.selectedChapters().size).toBe(0);
-		expect(component.allSelected()).toBeFalse();
+		expect(component.allSelected()).toBe(false);
 
 		component.toggleSelectAll();
 		expect(component.selectedChapters().size).toBe(mockChapters.length);
-		expect(component.allSelected()).toBeTrue();
+		expect(component.allSelected()).toBe(true);
 	});
 
 	it('should toggle individual chapter selection', () => {
 		component.ngOnInit();
 		const chapterId = '1';
 
-		expect(component.isChapterSelected(chapterId)).toBeTrue();
+		expect(component.isChapterSelected(chapterId)).toBe(true);
 
 		component.toggleChapter(chapterId);
-		expect(component.isChapterSelected(chapterId)).toBeFalse();
+		expect(component.isChapterSelected(chapterId)).toBe(false);
 
 		component.toggleChapter(chapterId);
-		expect(component.isChapterSelected(chapterId)).toBeTrue();
+		expect(component.isChapterSelected(chapterId)).toBe(true);
 	});
 
 	it('should report someSelected when partially selected', () => {
 		component.ngOnInit();
 		component.toggleChapter('1');
 
-		expect(component.someSelected()).toBeTrue();
-		expect(component.allSelected()).toBeFalse();
+		expect(component.someSelected()).toBe(true);
+		expect(component.allSelected()).toBe(false);
 	});
 
 	it('should change format', () => {
@@ -82,7 +82,7 @@ describe('BookDownloadModalComponent', () => {
 	});
 
 	it('should call close with result on confirm', () => {
-		const closeSpy = jasmine.createSpy('close');
+		const closeSpy = vi.fn().mockName('close');
 		fixture.componentRef.setInput('close', closeSpy);
 		component.ngOnInit();
 
@@ -90,12 +90,12 @@ describe('BookDownloadModalComponent', () => {
 
 		expect(closeSpy).toHaveBeenCalledWith({
 			format: 'images',
-			chapterIds: jasmine.arrayContaining(['1', '2', '3']),
+			chapterIds: expect.arrayContaining(['1', '2', '3']),
 		});
 	});
 
 	it('should not call close on confirm when no chapters selected', () => {
-		const closeSpy = jasmine.createSpy('close');
+		const closeSpy = vi.fn().mockName('close');
 		fixture.componentRef.setInput('close', closeSpy);
 		component.selectedChapters.set(new Set());
 
@@ -105,7 +105,7 @@ describe('BookDownloadModalComponent', () => {
 	});
 
 	it('should call close with null on cancel', () => {
-		const closeSpy = jasmine.createSpy('close');
+		const closeSpy = vi.fn().mockName('close');
 		fixture.componentRef.setInput('close', closeSpy);
 
 		component.cancel();

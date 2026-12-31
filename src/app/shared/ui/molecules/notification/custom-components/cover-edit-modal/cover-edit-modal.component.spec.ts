@@ -70,21 +70,21 @@ describe('CoverEditModalComponent', () => {
 
 	it('should compute hasImage correctly', () => {
 		component.previewUrl.set('https://example.com/image.jpg');
-		expect(component.hasImage()).toBeTrue();
+		expect(component.hasImage()).toBe(true);
 
 		component.previewUrl.set(null);
-		expect(component.hasImage()).toBeFalse();
+		expect(component.hasImage()).toBe(false);
 	});
 
 	it('should call close with save data on save', () => {
-		const closeSpy = jasmine.createSpy('close');
+		const closeSpy = vi.fn().mockName('close');
 		fixture.componentRef.setInput('close', closeSpy);
 		component.editedTitle.set('Updated Title');
 
 		component.onSave();
 
 		expect(closeSpy).toHaveBeenCalledWith(
-			jasmine.objectContaining({
+			expect.objectContaining({
 				id: mockCover.id,
 				title: 'Updated Title',
 				file: undefined,
@@ -107,7 +107,7 @@ describe('CoverEditModalComponent', () => {
 	});
 
 	it('should call close with null on cancel', () => {
-		const closeSpy = jasmine.createSpy('close');
+		const closeSpy = vi.fn().mockName('close');
 		fixture.componentRef.setInput('close', closeSpy);
 
 		component.onCancel();
@@ -123,7 +123,7 @@ describe('CoverEditModalComponent', () => {
 			},
 		} as unknown as Event;
 
-		spyOn(URL, 'createObjectURL').and.returnValue('blob:test-url');
+		vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test-url');
 
 		component.onFileSelected(mockEvent);
 
@@ -139,12 +139,12 @@ describe('CoverEditModalComponent', () => {
 
 		beforeEach(() => {
 			live = new Set();
-			spyOn(URL, 'createObjectURL').and.callFake(() => {
+			vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
 				const url = `blob:preview-${live.size}-${Math.random()}`;
 				live.add(url);
 				return url;
 			});
-			spyOn(URL, 'revokeObjectURL').and.callFake((url) => {
+			vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url) => {
 				live.delete(url);
 			});
 		});
@@ -194,7 +194,7 @@ describe('CoverEditModalComponent', () => {
 
 	it('should trigger file input click', () => {
 		const mockInput = {
-			click: jasmine.createSpy('click'),
+			click: vi.fn().mockName('click'),
 		} as unknown as HTMLInputElement;
 
 		component.triggerFileInput(mockInput);

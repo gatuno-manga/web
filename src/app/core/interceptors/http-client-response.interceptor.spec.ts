@@ -14,24 +14,27 @@ import { AuthQueueService } from '@core/services/auth/auth-queue.service';
 import { REFRESH_ERROR_CODES } from '@core/services/auth/refresh-error.util';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { Subject as RxSubject } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { httpClientResponseInterceptor } from './http-client-response.interceptor';
 
 describe('httpClientResponseInterceptor', () => {
 	let httpClient: HttpClient;
 	let httpMock: HttpTestingController;
-	let tokenServiceSpy: jasmine.SpyObj<UserTokenService>;
+	let tokenServiceSpy: MockedObject<UserTokenService>;
 	let authQueue: AuthQueueService;
-	let refreshSubject: RxSubject<{ accessToken: string }>;
+	let refreshSubject: RxSubject<{
+		accessToken: string;
+	}>;
 
 	beforeEach(() => {
-		refreshSubject = new RxSubject<{ accessToken: string }>();
-		tokenServiceSpy = jasmine.createSpyObj(
-			'UserTokenService',
-			['refreshTokens', 'removeTokens'],
-			{
-				hasValidRefreshToken: true,
-			},
-		);
+		refreshSubject = new RxSubject<{
+			accessToken: string;
+		}>();
+		tokenServiceSpy = {
+			refreshTokens: vi.fn().mockName('UserTokenService.refreshTokens'),
+			removeTokens: vi.fn().mockName('UserTokenService.removeTokens'),
+			hasValidRefreshToken: true,
+		} as unknown as MockedObject<UserTokenService>;
 
 		TestBed.configureTestingModule({
 			providers: [
@@ -56,7 +59,7 @@ describe('httpClientResponseInterceptor', () => {
 	});
 
 	it('não deve renovar o token por um 401 do logout, que já segura a vez do refresh', () => {
-		const errorSpy = jasmine.createSpy('error');
+		const errorSpy = vi.fn().mockName('error');
 		httpClient.get('/auth/logout').subscribe({ error: errorSpy });
 
 		httpMock
@@ -77,7 +80,7 @@ describe('httpClientResponseInterceptor', () => {
 	});
 
 	it('deve interceptar erro 401 e iniciar processo de refresh se houver intenção de sessão', () => {
-		tokenServiceSpy.refreshTokens.and.returnValue(
+		tokenServiceSpy.refreshTokens.mockReturnValue(
 			refreshSubject.asObservable(),
 		);
 
@@ -100,7 +103,7 @@ describe('httpClientResponseInterceptor', () => {
 	});
 
 	it('deve informar ao refresh qual token foi recusado, para não trocar um que já é novo', () => {
-		tokenServiceSpy.refreshTokens.and.returnValue(
+		tokenServiceSpy.refreshTokens.mockReturnValue(
 			refreshSubject.asObservable(),
 		);
 
@@ -113,7 +116,9 @@ describe('httpClientResponseInterceptor', () => {
 			.expectOne('/protected')
 			.flush('Unauthorized', { status: 401, statusText: 'Unauthorized' });
 
-		expect(tokenServiceSpy.refreshTokens).toHaveBeenCalledOnceWith(
+		expect(tokenServiceSpy.refreshTokens).toHaveBeenCalledTimes(1);
+
+		expect(tokenServiceSpy.refreshTokens).toHaveBeenCalledWith(
 			'sent-token',
 		);
 	});
@@ -136,7 +141,7 @@ describe('httpClientResponseInterceptor', () => {
 	});
 
 	it('deve enfileirar requisições enquanto o refresh está em andamento', () => {
-		tokenServiceSpy.refreshTokens.and.returnValue(
+		tokenServiceSpy.refreshTokens.mockReturnValue(
 			refreshSubject.asObservable(),
 		);
 
@@ -177,10 +182,12 @@ describe('httpClientResponseInterceptor', () => {
 		];
 
 		for (const code of deadCodes) {
-			tokenServiceSpy.removeTokens.calls.reset();
+			tokenServiceSpy.removeTokens.mockClear();
 			authQueue.reset();
-			const subject = new RxSubject<{ accessToken: string }>();
-			tokenServiceSpy.refreshTokens.and.returnValue(
+			const subject = new RxSubject<{
+				accessToken: string;
+			}>();
+			tokenServiceSpy.refreshTokens.mockReturnValue(
 				subject.asObservable(),
 			);
 
@@ -204,9 +211,10 @@ describe('httpClientResponseInterceptor', () => {
 				}),
 			);
 
-			expect(tokenServiceSpy.removeTokens)
-				.withContext(`401 with ${code} should sign out`)
-				.toHaveBeenCalledWith(true);
+			expect(
+				tokenServiceSpy.removeTokens,
+				`401 with ${code} should sign out`,
+			).toHaveBeenCalledWith(true);
 		}
 	});
 
@@ -227,10 +235,12 @@ describe('httpClientResponseInterceptor', () => {
 		];
 
 		for (const refreshError of nonFatalErrors) {
-			tokenServiceSpy.removeTokens.calls.reset();
+			tokenServiceSpy.removeTokens.mockClear();
 			authQueue.reset();
-			const subject = new RxSubject<{ accessToken: string }>();
-			tokenServiceSpy.refreshTokens.and.returnValue(
+			const subject = new RxSubject<{
+				accessToken: string;
+			}>();
+			tokenServiceSpy.refreshTokens.mockReturnValue(
 				subject.asObservable(),
 			);
 
@@ -248,11 +258,10 @@ describe('httpClientResponseInterceptor', () => {
 
 			subject.error(refreshError);
 
-			expect(tokenServiceSpy.removeTokens)
-				.withContext(
-					`status ${refreshError.status} should NOT sign out`,
-				)
-				.not.toHaveBeenCalled();
+			expect(
+				tokenServiceSpy.removeTokens,
+				`status ${refreshError.status} should NOT sign out`,
+			).not.toHaveBeenCalled();
 		}
 	});
 
@@ -273,7 +282,7 @@ describe('httpClientResponseInterceptor', () => {
 	});
 
 	it('deve falhar requisições na fila se o refresh falhar', () => {
-		tokenServiceSpy.refreshTokens.and.returnValue(
+		tokenServiceSpy.refreshTokens.mockReturnValue(
 			refreshSubject.asObservable(),
 		);
 

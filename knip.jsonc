@@ -1,0 +1,10 @@
+{
+	"$schema": "https://unpkg.com/knip@latest/schema.json",
+	"project": ["src/**/*.ts"],
+	"entry": ["src/testing/test-setup.ts"],
+	"ignoreDependencies": [
+		// Loaded by name from .secretlintrc.json and .releaserc.json.
+		"@secretlint/secretlint-rule-preset-recommend",
+		"@semantic-release/*"
+	]
+}

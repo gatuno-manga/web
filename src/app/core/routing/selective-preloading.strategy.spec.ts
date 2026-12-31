@@ -51,7 +51,7 @@ describe('SelectivePreloadingStrategy', () => {
 	it('should wait until the open page has loaded', async () => {
 		const strategy = TestBed.inject(SelectivePreloadingStrategy);
 		const pageLoaded = TestBed.inject(PendingTasks).add();
-		const load = jasmine.createSpy('load').and.returnValue(of(null));
+		const load = vi.fn().mockName('load').mockReturnValue(of(null));
 
 		const preloaded = firstValueFrom(
 			strategy.preload({ data: { preload: true } }, load),

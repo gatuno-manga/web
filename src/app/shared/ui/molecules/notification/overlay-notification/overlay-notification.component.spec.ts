@@ -46,7 +46,7 @@ describe('OverlayNotificationComponent', () => {
 	});
 
 	it('should close modal and execute callback when action button is clicked', () => {
-		const callback = jasmine.createSpy('callback');
+		const callback = vi.fn().mockName('callback');
 
 		notificationService.notify({
 			message: 'Tem certeza que deseja continuar?',
@@ -78,7 +78,7 @@ describe('OverlayNotificationComponent', () => {
 	});
 
 	it('should cancel a confirmation on a click outside, without confirming it', () => {
-		const confirm = jasmine.createSpy('confirm');
+		const confirm = vi.fn().mockName('confirm');
 		notificationService.notify({
 			message: '',
 			level: 'warning',
@@ -160,7 +160,7 @@ describe('OverlayNotificationComponent', () => {
 				fixture.nativeElement
 					.querySelector('.modal-content')
 					.contains(document.activeElement),
-			).toBeTrue();
+			).toBe(true);
 
 			pressEscape();
 			fixture.detectChanges();
@@ -185,16 +185,16 @@ describe('OverlayNotificationComponent', () => {
 			),
 		];
 		const wait = (time: number) => {
-			jasmine.clock().tick(time);
+			vi.advanceTimersByTime(time);
 			fixture.detectChanges();
 		};
 
 		beforeEach(() => {
-			jasmine.clock().install();
+			vi.useFakeTimers();
 			document.body.append(fixture.nativeElement);
 		});
 
-		afterEach(() => jasmine.clock().uninstall());
+		afterEach(() => vi.useRealTimers());
 
 		it('should close alone, and later when it tells about a failure', () => {
 			notificationService.success('Salvo');

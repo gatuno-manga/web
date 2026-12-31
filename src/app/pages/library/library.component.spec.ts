@@ -10,6 +10,7 @@ import { NotificationService } from '@core/services/notification/notification.se
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { CollectionEditData } from '@ui/molecules/notification/custom-components/collection-edit-modal/collection-edit-modal.component';
 import { ContextMenuService } from '@ui/organisms/context-menu/context-menu.service';
+import type { Mock } from 'vitest';
 import { LibraryComponent } from './library.component';
 
 const cover = (thumbnailUrl: string) => ({ thumbnailUrl, isMain: true });
@@ -187,7 +188,9 @@ describe('LibraryComponent', () => {
 			.click();
 		await settle();
 		expect(heading()).toBe('Terror');
-		const back = spyOn(TestBed.inject(Location), 'back');
+		const back = vi
+			.spyOn(TestBed.inject(Location), 'back')
+			.mockReturnValue(undefined);
 
 		page().querySelector<HTMLElement>('[aria-label="Voltar"]')?.click();
 
@@ -196,7 +199,9 @@ describe('LibraryComponent', () => {
 
 	it('goes back to the library even when the collection was opened by its address', async () => {
 		await open('/library?collection=terror');
-		const back = spyOn(TestBed.inject(Location), 'back');
+		const back = vi
+			.spyOn(TestBed.inject(Location), 'back')
+			.mockReturnValue(undefined);
 
 		page().querySelector<HTMLElement>('[aria-label="Voltar"]')?.click();
 		await settle();
@@ -293,7 +298,9 @@ describe('LibraryComponent', () => {
 
 		it('still tells about the failure when the dialog was dismissed', async () => {
 			await open('/library');
-			const error = spyOn(notifications, 'error');
+			const error = vi
+				.spyOn(notifications, 'error')
+				.mockReturnValue(undefined as never);
 			const saved = save();
 			notifications.dismissModal();
 			http.expectOne('collections/romance').flush(null, failure);
@@ -304,10 +311,12 @@ describe('LibraryComponent', () => {
 	});
 
 	describe('sharing', () => {
-		let copy: jasmine.Spy;
+		let copy: Mock;
 
 		beforeEach(() => {
-			copy = spyOn(navigator.clipboard, 'writeText').and.resolveTo();
+			copy = vi
+				.spyOn(navigator.clipboard, 'writeText')
+				.mockResolvedValue(undefined);
 		});
 
 		it('copies an address with the owner, which the API needs', async () => {

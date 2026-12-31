@@ -13,10 +13,11 @@ describe('routes', () => {
 			providers: [provideRouter(routes)],
 		});
 		if (hasValidAccessToken) {
-			spyOnProperty(
+			vi.spyOn(
 				TestBed.inject(UserTokenService),
 				'hasValidAccessToken',
-			).and.returnValue(true);
+				'get',
+			).mockReturnValue(true);
 		}
 		const harness = await RouterTestingHarness.create(url);
 		return {

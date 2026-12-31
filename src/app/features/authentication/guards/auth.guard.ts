@@ -58,17 +58,6 @@ export const isLoggedGuard: CanActivateFn = (_route, state) =>
 		state.url,
 	);
 
-export const isNotLoggedGuard: CanActivateFn = () => {
-	const tokenService = inject(UserTokenService);
-	const router = inject(Router);
-
-	if (tokenService.hasValidAccessToken) {
-		return router.createUrlTree(['']);
-	}
-
-	return true;
-};
-
 export const isLoggedMatchGuard: CanMatchFn = (_route, _segments) =>
 	tryRefreshOrRedirect(
 		inject(UserTokenService),

@@ -53,19 +53,17 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		this.flushPendingSyncOnPageExit();
 		this.initializeUser();
 
-		if (typeof this.userTokenService?.userIdSignal === 'function') {
-			let previousUserId = this.userTokenService.userIdSignal();
-			effect(() => {
-				const currentUserId = this.userTokenService.userIdSignal();
-				if (currentUserId !== previousUserId) {
-					if (previousUserId) this.onUserLogout();
-					previousUserId = currentUserId;
-					if (currentUserId) {
-						this.ongoingWork.track(() => this.onUserLogin());
-					}
+		let previousUserId = this.userTokenService.userIdSignal();
+		effect(() => {
+			const currentUserId = this.userTokenService.userIdSignal();
+			if (currentUserId !== previousUserId) {
+				if (previousUserId) this.onUserLogout();
+				previousUserId = currentUserId;
+				if (currentUserId) {
+					this.ongoingWork.track(() => this.onUserLogin());
 				}
-			});
-		}
+			}
+		});
 	}
 
 	/**

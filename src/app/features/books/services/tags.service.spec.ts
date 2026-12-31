@@ -3,9 +3,10 @@ import {
 	HttpTestingController,
 } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { OfflineBook } from '@models/offline.models';
+import type { MockedObject } from 'vitest';
 import { DownloadService } from './download.service';
 import { SensitiveContentService } from './sensitive-content.service';
 import { TagsService } from './tags.service';
@@ -13,9 +14,9 @@ import { TagsService } from './tags.service';
 describe('TagsService', () => {
 	let service: TagsService;
 	let httpMock: HttpTestingController;
-	let downloadServiceSpy: jasmine.SpyObj<DownloadService>;
-	let sensitiveContentServiceSpy: jasmine.SpyObj<SensitiveContentService>;
-	let _userTokenServiceSpy: jasmine.SpyObj<UserTokenService>;
+	let downloadServiceSpy: MockedObject<DownloadService>;
+	let sensitiveContentServiceSpy: MockedObject<SensitiveContentService>;
+	let _userTokenServiceSpy: MockedObject<UserTokenService>;
 
 	const mockBlob = new Blob([''], { type: 'image/jpeg' });
 
@@ -65,16 +66,18 @@ describe('TagsService', () => {
 	];
 
 	beforeEach(() => {
-		const downloadSpy = jasmine.createSpyObj('DownloadService', [
-			'getAllBooks',
-		]);
-		const sensitiveSpy = jasmine.createSpyObj('SensitiveContentService', [
-			'getContentAllow',
-		]);
-		sensitiveSpy.allowContentSignal = signal([]);
-		const userTokenSpy = jasmine.createSpyObj('UserTokenService', [], {
+		const downloadSpy = {
+			getAllBooks: vi.fn().mockName('DownloadService.getAllBooks'),
+		};
+		const sensitiveSpy = {
+			getContentAllow: vi
+				.fn()
+				.mockName('SensitiveContentService.getContentAllow'),
+			allowContentSignal: signal([]),
+		};
+		const userTokenSpy = {
 			hasValidAccessToken: false,
-		});
+		};
 
 		TestBed.configureTestingModule({
 			imports: [HttpClientTestingModule],
@@ -90,17 +93,15 @@ describe('TagsService', () => {
 		httpMock = TestBed.inject(HttpTestingController);
 		downloadServiceSpy = TestBed.inject(
 			DownloadService,
-		) as jasmine.SpyObj<DownloadService>;
+		) as MockedObject<DownloadService>;
 		sensitiveContentServiceSpy = TestBed.inject(
 			SensitiveContentService,
-		) as jasmine.SpyObj<SensitiveContentService>;
+		) as MockedObject<SensitiveContentService>;
 		_userTokenServiceSpy = TestBed.inject(
 			UserTokenService,
-		) as jasmine.SpyObj<UserTokenService>;
+		) as MockedObject<UserTokenService>;
 
-		downloadServiceSpy.getAllBooks.and.returnValue(
-			Promise.resolve(mockOfflineBooks),
-		);
+		downloadServiceSpy.getAllBooks.mockResolvedValue(mockOfflineBooks);
 	});
 
 	afterEach(() => {
@@ -108,9 +109,10 @@ describe('TagsService', () => {
 	});
 
 	describe('getTags', () => {
-		it('should return tags from visible books only (Offline Fallback)', fakeAsync(() => {
+		it('should return tags from visible books only (Offline Fallback)', async () => {
+			vi.useFakeTimers();
 			// Arrange: Block Gore, so Book B is hidden. Tags from Book B should not appear unless also in Book A.
-			sensitiveContentServiceSpy.getContentAllow.and.returnValue([]); // Block all sensitive
+			sensitiveContentServiceSpy.getContentAllow.mockReturnValue([]); // Block all sensitive
 
 			let resultTags: any[] = [];
 
@@ -122,7 +124,7 @@ describe('TagsService', () => {
 			const req = httpMock.expectOne((req) => req.url.includes('tags'));
 			req.flush('Error', { status: 500, statusText: 'Server Error' });
 
-			tick(); // Resolve Promise from DownloadService
+			await vi.advanceTimersByTimeAsync(0); // Resolve Promise from DownloadService
 
 			// Assert
 			// Book A is visible: tags t1(Action), t2(Comedy)
@@ -134,11 +136,12 @@ describe('TagsService', () => {
 			expect(resultTags.find((t) => t.name === 'Action')).toBeTruthy();
 			expect(resultTags.find((t) => t.name === 'Comedy')).toBeTruthy();
 			expect(resultTags.find((t) => t.name === 'Drama')).toBeUndefined();
-		}));
+		});
 
-		it('should include tags from allowed sensitive books (Offline Fallback)', fakeAsync(() => {
+		it('should include tags from allowed sensitive books (Offline Fallback)', async () => {
+			vi.useFakeTimers();
 			// Arrange: Allow Gore. Book B becomes visible.
-			sensitiveContentServiceSpy.getContentAllow.and.returnValue([
+			sensitiveContentServiceSpy.getContentAllow.mockReturnValue([
 				'Gore',
 			]);
 
@@ -152,7 +155,7 @@ describe('TagsService', () => {
 			const req = httpMock.expectOne((req) => req.url.includes('tags'));
 			req.flush('Error', { status: 500, statusText: 'Server Error' });
 
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 
 			// Assert
 			// All books visible.
@@ -160,10 +163,11 @@ describe('TagsService', () => {
 
 			expect(resultTags.length).toBe(3);
 			expect(resultTags.find((t) => t.name === 'Drama')).toBeTruthy();
-		}));
+		});
 
-		it('should handle undefined tags safely (Offline Fallback)', fakeAsync(() => {
-			sensitiveContentServiceSpy.getContentAllow.and.returnValue([]);
+		it('should handle undefined tags safely (Offline Fallback)', async () => {
+			vi.useFakeTimers();
+			sensitiveContentServiceSpy.getContentAllow.mockReturnValue([]);
 
 			let resultTags: any[] = [];
 
@@ -174,9 +178,9 @@ describe('TagsService', () => {
 			const req = httpMock.expectOne((req) => req.url.includes('tags'));
 			req.flush('Error', { status: 500, statusText: 'Server Error' });
 
-			tick();
+			await vi.advanceTimersByTimeAsync(0);
 
 			expect(resultTags.length).toBe(2); // Should not crash on Book C
-		}));
+		});
 	});
 });

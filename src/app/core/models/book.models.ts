@@ -246,7 +246,7 @@ export interface Chapter {
 	scanGroups?: ScanGroup[];
 }
 
-export interface ScanGroup {
+interface ScanGroup {
 	id: string;
 	name: string;
 	url: string | null;

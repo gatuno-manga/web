@@ -31,16 +31,16 @@ describe('DefaultOutletComponent', () => {
 
 	it('should open side nav', () => {
 		component.openSideNav();
-		expect(component.sidebarOpen()).toBeTrue();
+		expect(component.sidebarOpen()).toBe(true);
 	});
 
 	it('should keep the closed side nav out of the tab order', () => {
 		const sidebar = fixture.nativeElement.querySelector('#side-menu');
-		expect(sidebar.hasAttribute('inert')).toBeTrue();
+		expect(sidebar.hasAttribute('inert')).toBe(true);
 
 		component.openSideNav();
 		fixture.detectChanges();
-		expect(sidebar.hasAttribute('inert')).toBeFalse();
+		expect(sidebar.hasAttribute('inert')).toBe(false);
 	});
 
 	it('should make the header solid only over scrolled content', () => {
@@ -57,7 +57,9 @@ describe('DefaultOutletComponent', () => {
 	it('should move the page along with the side nav only on large screens', () => {
 		const content: HTMLElement =
 			fixture.nativeElement.querySelector('.content-wrapper');
-		const animate = spyOn(content, 'animate');
+		const animate = vi
+			.spyOn(content, 'animate')
+			.mockReturnValue(undefined as never);
 
 		component.isLargeScreen.set(false);
 		component.openSideNav();
@@ -80,9 +82,9 @@ describe('DefaultOutletComponent', () => {
 		const host: HTMLElement = fixture.nativeElement;
 		expect(host.querySelector('app-header')).toBeNull();
 		expect(host.querySelector('.sidebar-open')).toBeNull();
-		expect(
-			host.querySelector('#side-menu')?.hasAttribute('inert'),
-		).toBeTrue();
+		expect(host.querySelector('#side-menu')?.hasAttribute('inert')).toBe(
+			true,
+		);
 
 		mockHeaderState.isHiddenSignal.set(false);
 		fixture.detectChanges();

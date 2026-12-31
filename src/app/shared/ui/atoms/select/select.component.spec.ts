@@ -1,12 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { SharedTestingModule } from '@testing/shared-testing.module';
+import type { Mock } from 'vitest';
 
 import { SelectCycleComponent } from './select-cycle.component';
 
 describe('SelectCycleComponent', () => {
 	let fixture: ComponentFixture<SelectCycleComponent>;
-	let first: jasmine.Spy;
-	let second: jasmine.Spy;
+	let first: Mock;
+	let second: Mock;
 
 	const buttons = () => [
 		...(fixture.nativeElement as HTMLElement).querySelectorAll('button'),
@@ -17,8 +18,8 @@ describe('SelectCycleComponent', () => {
 			imports: [SelectCycleComponent, SharedTestingModule],
 		}).compileComponents();
 
-		first = jasmine.createSpy('first');
-		second = jasmine.createSpy('second');
+		first = vi.fn().mockName('first');
+		second = vi.fn().mockName('second');
 		fixture = TestBed.createComponent(SelectCycleComponent);
 		fixture.componentRef.setInput('label', 'Modo de exibição');
 		fixture.componentRef.setInput('items', [

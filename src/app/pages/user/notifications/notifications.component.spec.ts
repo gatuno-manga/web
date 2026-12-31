@@ -12,8 +12,8 @@ describe('NotificationsSettingsComponent', () => {
 		isPushDenied: signal(false),
 		isPushEnabled: signal(false),
 		enableAllNotifications: signal(true),
-		toggleAllNotifications: jasmine.createSpy('toggleAllNotifications'),
-		togglePushSubscription: jasmine.createSpy('togglePushSubscription'),
+		toggleAllNotifications: vi.fn().mockName('toggleAllNotifications'),
+		togglePushSubscription: vi.fn().mockName('togglePushSubscription'),
 	};
 
 	const text = () => fixture.nativeElement.textContent as string;
@@ -27,7 +27,7 @@ describe('NotificationsSettingsComponent', () => {
 		service.isPushSupported.set(true);
 		service.isPushDenied.set(false);
 		service.isPushEnabled.set(false);
-		service.togglePushSubscription.calls.reset();
+		service.togglePushSubscription.mockClear();
 		TestBed.configureTestingModule({
 			providers: [
 				provideZonelessChangeDetection(),
@@ -43,34 +43,36 @@ describe('NotificationsSettingsComponent', () => {
 	});
 
 	it('asks the browser when the switch is turned on', async () => {
-		service.togglePushSubscription.and.callFake(async () =>
+		service.togglePushSubscription.mockImplementation(async () =>
 			service.isPushEnabled.set(true),
 		);
 		push().click();
 		await fixture.whenStable();
 
-		expect(service.togglePushSubscription).toHaveBeenCalledOnceWith(true);
-		expect(push().checked).toBeTrue();
-		expect(push().disabled).toBeFalse();
+		expect(service.togglePushSubscription).toHaveBeenCalledTimes(1);
+
+		expect(service.togglePushSubscription).toHaveBeenCalledWith(true);
+		expect(push().checked).toBe(true);
+		expect(push().disabled).toBe(false);
 	});
 
 	it('goes back and explains when the browser does not accept', async () => {
 		let refuse = (_error: Error) => {};
-		service.togglePushSubscription.and.returnValue(
+		service.togglePushSubscription.mockReturnValue(
 			new Promise<void>((_, reject) => {
 				refuse = reject;
 			}),
 		);
 		push().click();
 		await fixture.whenStable();
-		expect(push().checked).toBeTrue();
-		expect(push().disabled).toBeTrue();
+		expect(push().checked).toBe(true);
+		expect(push().disabled).toBe(true);
 
 		refuse(new Error('no'));
 		await new Promise((resolve) => setTimeout(resolve));
 		await fixture.whenStable();
 
-		expect(push().checked).toBeFalse();
+		expect(push().checked).toBe(false);
 		expect(text()).toContain('Não foi possível mudar os avisos');
 	});
 
@@ -78,7 +80,7 @@ describe('NotificationsSettingsComponent', () => {
 		service.isPushDenied.set(true);
 		await fixture.whenStable();
 
-		expect(push().disabled).toBeTrue();
+		expect(push().disabled).toBe(true);
 		expect(text()).toContain('O navegador bloqueou');
 	});
 
@@ -86,10 +88,10 @@ describe('NotificationsSettingsComponent', () => {
 		signedIn.set(false);
 		await fixture.whenStable();
 
-		expect(push().disabled).toBeTrue();
+		expect(push().disabled).toBe(true);
 		expect(text()).toContain('Entre na sua conta');
 		expect(
 			fixture.nativeElement.querySelector('app-switch input').disabled,
-		).toBeFalse();
+		).toBe(false);
 	});
 });
