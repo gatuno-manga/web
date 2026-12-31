@@ -237,6 +237,11 @@ $bottom-bar-mobile: 108px;
 		position: absolute;
 		inset: -10px 0;
 	}
+
+	&:focus-visible {
+		outline: 2px solid var(--primary-color);
+		outline-offset: 4px;
+	}
 }
 
 .progress-track {

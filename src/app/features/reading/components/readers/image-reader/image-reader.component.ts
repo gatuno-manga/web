@@ -18,6 +18,7 @@ import {
 	ViewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ReadingPosition } from '@features/reading/utils/reading-position';
 import { SettingsService } from '@features/user/services/settings.service';
 import { ImageMetadata, Page } from '@models/book.models';
 import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
@@ -59,8 +60,16 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 		effect(() => {
 			this.pages();
 			this.loadedPages.clear();
+			this.loadedRatios.clear();
+			this.position?.reset();
+			this.currentPageIndex = 0;
+			this.maxReadPageIndex = 0;
 			this.shouldLoadPages.clear();
 			this.cdr.markForCheck();
+			// The page elements are reused, so nothing else would observe them again.
+			if (this.pageRefs?.length) {
+				setTimeout(() => this.setupIntersectionObserver(), 100);
+			}
 		});
 	}
 
@@ -70,20 +79,28 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	private settingsService = inject(SettingsService);
 	private cdr = inject(ChangeDetectorRef);
 	private ngZone = inject(NgZone);
+	private elRef = inject(ElementRef);
 
 	private intersectionObserver: IntersectionObserver | null = null;
 	private lazyLoadObserver: IntersectionObserver | null = null;
 	private maxReadPageIndex = 0;
 	private currentPageIndex = 0;
+	private position: ReadingPosition | null = null;
 
 	settings = toSignal(this.settingsService.settings$, {
 		initialValue: this.settingsService.getSettings(),
 	});
 
 	loadedPages = new Set<number>();
+	/** Kept after an image is released, when nothing else holds the height. */
+	private loadedRatios = new Map<number, string>();
 	shouldLoadPages = new Set<number>();
 
-	onImageLoad(index: number) {
+	onImageLoad(index: number, image: HTMLImageElement) {
+		this.loadedRatios.set(
+			index,
+			`${image.naturalWidth} / ${image.naturalHeight}`,
+		);
 		this.loadedPages.add(index);
 		this.cdr.markForCheck();
 	}
@@ -96,6 +113,11 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 
 	private setupScrollListener() {
 		this.ngZone.runOutsideAngular(() => {
+			this.position = new ReadingPosition(
+				this.elRef.nativeElement,
+				() => this.pageRefs?.map((page) => page.nativeElement) ?? [],
+				(pageIndex) => this.scrollToPage(pageIndex),
+			);
 			fromEvent(window, 'scroll', { capture: true })
 				.pipe(
 					throttleTime(100, undefined, {
@@ -105,6 +127,7 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 					takeUntilDestroyed(this.destroyRef),
 				)
 				.subscribe(() => {
+					this.position?.sync();
 					const scrollTop =
 						window.scrollY || document.documentElement.scrollTop;
 					const windowHeight = window.innerHeight;
@@ -151,12 +174,14 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	}
 
 	ngOnDestroy() {
-		if (this.intersectionObserver) {
-			this.intersectionObserver.disconnect();
-		}
+		this.position?.destroy();
+		this.intersectionObserver?.disconnect();
+		this.lazyLoadObserver?.disconnect();
 	}
 
 	private setupIntersectionObserver() {
+		if (this.destroyRef.destroyed) return;
+
 		if (this.intersectionObserver) {
 			this.intersectionObserver.disconnect();
 		}
@@ -181,11 +206,12 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 						10,
 					);
 
-					this.currentPageIndex = index;
-
-					// Emite apenas para atualizar a persistência se necessário
 					if (index > this.maxReadPageIndex) {
 						this.maxReadPageIndex = index;
+					}
+					// After a jump, the scroll event came before the new page was known.
+					if (index !== this.currentPageIndex) {
+						this.currentPageIndex = index;
 						this.progressChange.emit({
 							pageIndex: index,
 							totalPages: this.pages().length,
@@ -238,14 +264,13 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 		if (height === 0 || bottom >= window.innerHeight / 2) return;
 
 		const index = this.pages().length - 1;
+		if (index === this.currentPageIndex) return;
 		this.currentPageIndex = index;
-		if (index > this.maxReadPageIndex) {
-			this.maxReadPageIndex = index;
-			this.progressChange.emit({
-				pageIndex: index,
-				totalPages: this.pages().length,
-			});
-		}
+		this.maxReadPageIndex = index;
+		this.progressChange.emit({
+			pageIndex: index,
+			totalPages: this.pages().length,
+		});
 	}
 
 	onContextMenu(event: MouseEvent, page: Page, index: number) {
@@ -254,13 +279,15 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	}
 
 	scrollToPage(pageIndex: number) {
-		const targetElement = this.pageRefs.get(pageIndex);
-		if (targetElement) {
-			targetElement.nativeElement.scrollIntoView({
-				behavior: 'auto',
-				block: 'start',
-			});
-		}
+		const page: HTMLElement | undefined =
+			this.pageRefs.get(pageIndex)?.nativeElement;
+		// A short page at the top would leave another one as the page being read.
+		const isShort = !!page && page.offsetHeight < window.innerHeight / 2;
+		page?.scrollIntoView({
+			behavior: 'auto',
+			block: isShort ? 'center' : 'start',
+		});
+		if (page) this.position?.jumped(pageIndex);
 	}
 
 	getPageRefs(): QueryList<ElementRef> {
@@ -275,9 +302,8 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 		if (page.metadata?.width && page.metadata?.height) {
 			return `${page.metadata.width} / ${page.metadata.height}`;
 		}
-		if (this.loadedPages.has(index)) {
-			return 'auto';
-		}
+		const loadedRatio = this.loadedRatios.get(index);
+		if (loadedRatio) return loadedRatio;
 		if (this.bookMetadata()?.width && this.bookMetadata()?.height) {
 			return `${this.bookMetadata()?.width} / ${this.bookMetadata()?.height}`;
 		}

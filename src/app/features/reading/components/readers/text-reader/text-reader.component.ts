@@ -21,6 +21,7 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { HighlightService } from '@features/reading/services/highlight.service';
+import { ReadingPosition } from '@features/reading/utils/reading-position';
 import {
 	countWords,
 	readingMinutes,
@@ -69,7 +70,8 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 	private highlightService = inject(HighlightService);
 	private sanitizer = inject(DomSanitizer);
 	private ngZone = inject(NgZone);
-	private intersectionObserver: IntersectionObserver | null = null;
+	private elRef = inject(ElementRef);
+	private position: ReadingPosition | null = null;
 
 	settings = toSignal(this.settingsService.settings$, {
 		initialValue: this.settingsService.getSettings(),
@@ -142,7 +144,6 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 			this.setupScrollListener();
 			this.setupSelectionListener();
 			this.setupRulerListeners();
-			setTimeout(() => this.setupIntersectionObserver(), 500);
 		}
 	}
 
@@ -178,20 +179,21 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 		}
 	}
 
-	ngOnDestroy() {
-		if (this.intersectionObserver) {
-			this.intersectionObserver.disconnect();
-		}
-	}
-
 	private calculateWordCount() {
 		const words = countWords(this.content());
 		this.wordCount.set(words);
 		this.virtualPages.set(Math.max(1, Math.ceil(words / WORDS_PER_PAGE)));
 	}
 
+	ngOnDestroy() {
+		this.position?.destroy();
+	}
+
 	private setupScrollListener() {
 		this.ngZone.runOutsideAngular(() => {
+			this.position = new ReadingPosition(this.elRef.nativeElement, () =>
+				this.textBlocks(),
+			);
 			fromEvent(window, 'scroll', { capture: true })
 				.pipe(
 					throttleTime(20, undefined, {
@@ -288,48 +290,18 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 		return letter.getClientRects()[0];
 	}
 
-	private setupIntersectionObserver() {
-		if (!isPlatformBrowser(this.platformId)) return;
-
-		const container = this.contentRef()?.nativeElement;
-		if (!container) return;
-
-		const elements = container.querySelectorAll(
-			'p, h1, h2, h3, h4, h5, h6, li, pre',
+	private textBlocks(): HTMLElement[] {
+		const content: HTMLElement | undefined =
+			this.contentRef()?.nativeElement;
+		if (!content) return [];
+		const blocks = content.querySelectorAll<HTMLElement>(
+			'p, h1, h2, h3, h4, h5, h6, li, pre, img',
 		);
-		if (elements.length === 0) return;
-
-		const options = {
-			root: null,
-			rootMargin: '-10% 0px -10% 0px',
-			threshold: 0.1,
-		};
-
-		this.intersectionObserver = new IntersectionObserver((entries) => {
-			let bestEntry: IntersectionObserverEntry | null = null;
-
-			for (const entry of entries) {
-				if (entry.isIntersecting) {
-					if (
-						!bestEntry ||
-						entry.intersectionRatio > bestEntry.intersectionRatio
-					) {
-						bestEntry = entry;
-					}
-				}
-			}
-
-			if (bestEntry) {
-				// No logic needed here yet, just identifying best entry
-			}
-		}, options);
-
-		for (const el of Array.from(elements) as Element[]) {
-			this.intersectionObserver?.observe(el);
-		}
+		return blocks.length > 0 ? [...blocks] : [content];
 	}
 
 	private onScroll() {
+		this.position?.sync();
 		const container = this.contentRef()?.nativeElement;
 		if (!container || !isPlatformBrowser(this.platformId)) return;
 
@@ -398,6 +370,7 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 			top: containerTop + targetScrollInside,
 			behavior: 'auto',
 		});
+		this.position?.jumped();
 	}
 
 	scrollToPage(pageIndex: number) {

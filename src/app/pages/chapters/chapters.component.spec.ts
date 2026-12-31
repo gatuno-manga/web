@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
@@ -8,6 +8,7 @@ import { ModalNotificationService } from '@core/services/notification/modal-noti
 import { NotificationService } from '@core/services/notification/notification.service';
 import { BookService } from '@features/books/services/book.service';
 import { DownloadService } from '@features/books/services/download.service';
+import { DocumentReaderComponent } from '@features/reading/components/readers';
 import { ChapterService } from '@features/reading/services/chapter.service';
 import { ReadingProgressService } from '@features/reading/services/reading-progress.service';
 import { UnifiedReadingProgressService } from '@features/reading/services/unified-reading-progress.service';
@@ -371,6 +372,103 @@ describe('ChaptersComponent', () => {
 		});
 	});
 
+	describe('saved position of a PDF', () => {
+		@Component({ template: '' })
+		class EmptyPage {
+			src = input<unknown>();
+			page = input<unknown>();
+			zoom = input<unknown>();
+			onLoadComplete = input<unknown>();
+			onError = input<unknown>();
+		}
+		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+		const loadPdf = async () => {
+			component.documentReader?.pdfPageComponent.set(EmptyPage);
+			component.documentReader?.onPdfLoaded({
+				numPages: 10,
+				getPage: async () => ({
+					getViewport: () => ({ width: 600, height: 800 }),
+				}),
+			} as any);
+			await wait(500);
+		};
+		let saveSpy: jasmine.Spy;
+		let readSpy: jasmine.Spy;
+		let answerProgress: (pageIndex?: number) => void;
+
+		beforeEach(async () => {
+			spyOn<any>(
+				DocumentReaderComponent.prototype,
+				'loadPdfComponent',
+			).and.resolveTo();
+			spyOn<any>(component, 'resolveChapterData').and.callFake(
+				async (id: unknown) => {
+					// Long enough for the reader of the last chapter to go away.
+					await wait(50);
+					return {
+						id,
+						bookId: 'b',
+						index: 1,
+						contentType: 'document',
+						documentFormat: 'pdf',
+						documentPath: `/${id}.pdf`,
+						pages: [],
+					};
+				},
+			);
+			const progress = TestBed.inject(UnifiedReadingProgressService);
+			saveSpy = spyOn(progress, 'saveProgress');
+			readSpy = spyOn(progress, 'markChapterRead').and.resolveTo();
+			spyOn(progress, 'getProgress').and.callFake((id) =>
+				id === 'A'
+					? Promise.resolve({ pageIndex: 8 } as any)
+					: new Promise((resolve) => {
+							answerProgress = (pageIndex) =>
+								resolve(
+									pageIndex === undefined
+										? undefined
+										: ({ pageIndex } as any),
+								);
+						}),
+			);
+			fixture.autoDetectChanges();
+			await component.loadChapter('A');
+			await wait(50);
+			void component.loadChapter('B');
+			await wait(150);
+			component['cdr'].markForCheck();
+			await wait(50);
+			expect(component.documentReader?.src()).toBe('/B.pdf');
+		});
+
+		afterEach(() => window.scrollTo(0, 0));
+
+		it('should not be passed on to the next chapter', async () => {
+			answerProgress();
+			await loadPdf();
+			expect(saveSpy).not.toHaveBeenCalledWith('B', 'b', 8);
+			expect(readSpy).not.toHaveBeenCalled();
+			expect(component.currentPage()).toBe(0);
+		});
+
+		it('should be restored when it arrives after the PDF', async () => {
+			await loadPdf();
+			expect(saveSpy).not.toHaveBeenCalled();
+			answerProgress(4);
+			await wait(500);
+			expect(component.currentPage()).toBe(4);
+			expect(readSpy).not.toHaveBeenCalled();
+		});
+
+		it('should be restored when it arrives before the PDF', async () => {
+			answerProgress(4);
+			await wait(300);
+			await loadPdf();
+			expect(component.currentPage()).toBe(4);
+			expect(readSpy).not.toHaveBeenCalled();
+		});
+	});
+
 	describe('double click on the pages', () => {
 		const doubleClick = (contentType: string, selection: string) => {
 			component.chapter.set({ contentType } as any);
@@ -697,6 +795,89 @@ describe('ChaptersComponent', () => {
 		});
 	});
 
+	describe('object URLs of an offline chapter', () => {
+		let live: Set<string>;
+
+		beforeEach(() => {
+			live = new Set();
+			const create = URL.createObjectURL.bind(URL);
+			spyOn(URL, 'createObjectURL').and.callFake((blob) => {
+				const url = create(blob);
+				live.add(url);
+				return url;
+			});
+			spyOn(URL, 'revokeObjectURL').and.callFake((url) => {
+				live.delete(url);
+			});
+			spyOn<any>(component, 'restoreReadingProgress').and.resolveTo();
+			const downloads = TestBed.inject(DownloadService);
+			spyOn(downloads, 'isChapterDownloaded').and.callFake(
+				async (id) => id !== 'online',
+			);
+			spyOn(downloads, 'getBook').and.resolveTo(undefined);
+			spyOn(downloads, 'getChapter').and.callFake(
+				async (id) =>
+					({
+						id,
+						bookId: 'b1',
+						index: 1,
+						title: id,
+						contentType: 'document',
+						pages: [new Blob(['page'])],
+						document: new Blob(['pdf']),
+					}) as any,
+			);
+			spyOn(TestBed.inject(ChapterService), 'getChapter').and.returnValue(
+				of({ id: 'online', index: 2, pages: [] } as any),
+			);
+		});
+
+		it('should be freed when another chapter opens, downloaded or not', async () => {
+			await component.loadChapter('first');
+			const first = [...live];
+			expect(first).toContain(component.chapter()?.documentPath ?? '');
+			expect(first.length).toBe(2);
+
+			await component.loadChapter('second');
+			expect(live.size).toBe(2);
+			expect(first.some((url) => live.has(url))).toBeFalse();
+
+			await component.loadChapter('online');
+			expect(live.size).toBe(0);
+		});
+
+		it('should be freed when the reader closes, even while the chapter loads', async () => {
+			await component.loadChapter('first');
+			const loading = component.loadChapter('second');
+			fixture.destroy();
+			await loading;
+			expect(live.size).toBe(0);
+		});
+
+		it('should keep the URLs of the open chapter when an older load ends late', async () => {
+			const downloads = TestBed.inject(DownloadService);
+			const getChapter = downloads.getChapter as jasmine.Spy;
+			const chapter = await downloads.getChapter('slow');
+			let finish: (value: unknown) => void = () => {};
+			getChapter.and.returnValues(
+				new Promise((resolve) => {
+					finish = resolve;
+				}),
+				Promise.resolve({ ...chapter, id: 'second' }),
+			);
+
+			const slow = component.loadChapter('slow');
+			await component.loadChapter('second');
+			finish(chapter);
+			await slow;
+
+			const shown = component.chapter();
+			expect(shown?.id).toBe('second');
+			expect(live).toContain(shown?.documentPath ?? '');
+			expect(live).toContain(shown?.pages[0].path ?? '');
+		});
+	});
+
 	describe('reader screen', () => {
 		const settle = async () => {
 			await fixture.whenStable();
@@ -770,6 +951,16 @@ describe('ChaptersComponent', () => {
 			expect(text('.where')).toContain('Página 5 de 19');
 		});
 
+		it('should ignore the last event of the reader of a chapter that closed', async () => {
+			await open({ contentType: 'image' });
+			component.chapter.set(null);
+			component.totalPages.set(0);
+			component.currentPage.set(0);
+			component.onImageProgress({ pageIndex: 6, totalPages: 12 });
+			expect(component.currentPage()).toBe(0);
+			expect(component.totalPages()).toBe(0);
+		});
+
 		it('should tell how much of a text is read and how long is left', async () => {
 			await open();
 			component.onTextProgress({
@@ -803,6 +994,125 @@ describe('ChaptersComponent', () => {
 			component.listOpen.set(true);
 			press('ArrowRight');
 			expect(next).toHaveBeenCalledTimes(1);
+		});
+
+		describe('position slider', () => {
+			const slider = () =>
+				host().querySelector('[role="slider"]') as HTMLElement;
+			const value = (name: string) =>
+				slider().getAttribute(`aria-value${name}`);
+			const pressOnSlider = (
+				key: string,
+				init: KeyboardEventInit = {},
+			) => {
+				const event = new KeyboardEvent('keydown', {
+					key,
+					bubbles: true,
+					cancelable: true,
+					...init,
+				});
+				slider().dispatchEvent(event);
+				fixture.detectChanges();
+				return event;
+			};
+			const useReader = (name: string) => {
+				const reader = jasmine.createSpyObj(name, [
+					'scrollToPage',
+					'scrollToPercentage',
+				]);
+				Object.defineProperty(component, name, {
+					get: () => reader,
+					set: () => {},
+				});
+				return reader;
+			};
+			let changeChapter: jasmine.Spy;
+
+			beforeEach(() => {
+				changeChapter = spyOn<any>(
+					component,
+					'handleChapterTransition',
+				).and.resolveTo();
+			});
+
+			for (const { contentType, name } of [
+				{ contentType: 'image', name: 'imageReader' },
+				{ contentType: 'document', name: 'documentReader' },
+			]) {
+				it(`should move by page in a chapter of type ${contentType}`, async () => {
+					const reader = useReader(name);
+					await open({ contentType });
+					(component as any).handlePagedProgress({
+						pageIndex: 3,
+						totalPages: 10,
+					});
+					fixture.detectChanges();
+					expect(slider().tabIndex).toBe(0);
+					expect(value('min')).toBe('1');
+					expect(value('max')).toBe('10');
+					expect(value('now')).toBe('4');
+					expect(value('text')).toBe('Página 4 de 10');
+
+					for (const [key, page] of [
+						['ArrowRight', 5],
+						['ArrowLeft', 4],
+						['ArrowUp', 5],
+						['ArrowDown', 4],
+						['Home', 1],
+						['ArrowLeft', 1],
+						['End', 10],
+						['ArrowRight', 10],
+					] as const) {
+						expect(pressOnSlider(key).defaultPrevented)
+							.withContext(key)
+							.toBeTrue();
+						expect(value('now')).withContext(key).toBe(`${page}`);
+						expect(reader.scrollToPage)
+							.withContext(key)
+							.toHaveBeenCalledWith(page - 1);
+						reader.scrollToPage.calls.reset();
+					}
+					expect(changeChapter).not.toHaveBeenCalled();
+				});
+			}
+
+			it('should move by percentage in a text chapter', async () => {
+				const reader = useReader('textReader');
+				await open();
+				component.onTextProgress({
+					pageIndex: 1,
+					totalPages: 4,
+					scrollPercentage: 40.4,
+				});
+				fixture.detectChanges();
+				expect(value('min')).toBe('0');
+				expect(value('max')).toBe('100');
+				expect(value('now')).toBe('40');
+				expect(value('text')).toBe('40%');
+
+				pressOnSlider('ArrowRight');
+				expect(reader.scrollToPercentage).toHaveBeenCalledWith(45);
+				expect(value('now')).toBe('45');
+				pressOnSlider('End');
+				expect(reader.scrollToPercentage).toHaveBeenCalledWith(100);
+				pressOnSlider('ArrowRight');
+				expect(value('now')).toBe('100');
+				pressOnSlider('Home');
+				expect(reader.scrollToPercentage).toHaveBeenCalledWith(0);
+				expect(changeChapter).not.toHaveBeenCalled();
+			});
+
+			it('should leave the other keys to the page and to the browser', async () => {
+				useReader('textReader');
+				await open();
+				expect(
+					pressOnSlider('ArrowLeft', { altKey: true })
+						.defaultPrevented,
+				).toBeFalse();
+				expect(pressOnSlider('Tab').defaultPrevented).toBeFalse();
+				pressOnSlider('s');
+				expect(component.settingsOpen()).toBeTrue();
+			});
 		});
 
 		it('should change the font size only in text chapters', async () => {

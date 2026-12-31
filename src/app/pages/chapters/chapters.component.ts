@@ -74,6 +74,7 @@ import { resolveResumePageIndex } from './resume-position';
 
 const MAX_PAGE_MARKS = 60;
 const MIN_SCROLL_TO_TOGGLE_BARS = 4;
+const TEXT_SLIDER_STEP = 5;
 const MIN_PDF_ZOOM = 50;
 const MAX_PDF_ZOOM = 150;
 
@@ -189,7 +190,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	private currentLoadRequestId = 0;
 	private readonly READER_WAIT_LIMIT_MS = 20_000;
 
-	private pageObjectUrls: string[] = [];
+	private objectUrls: string[] = [];
 	private destroyRef = inject(DestroyRef);
 	private maxReadPageIndex = 0;
 	private hasMarkedCurrentChapterRead = false;
@@ -263,6 +264,23 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		this.isTextReader()
 			? `${Math.round(this.progress())}%`
 			: `${this.currentPage() + 1} de ${this.totalPages()}`,
+	);
+
+	/** Pages count from 1; a text, which has none, goes from 0 to 100%. */
+	protected slider = computed(() =>
+		this.isTextReader()
+			? {
+					min: 0,
+					max: 100,
+					now: Math.round(this.progress()),
+					text: this.positionLabel(),
+				}
+			: {
+					min: 1,
+					max: this.totalPages(),
+					now: this.currentPage() + 1,
+					text: `Página ${this.positionLabel()}`,
+				},
 	);
 
 	private textMinutes = computed(() =>
@@ -424,9 +442,22 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	ngOnDestroy() {
 		this.cleanupDragListeners();
 		this.headerStateService.setHidden(false);
-		for (const url of this.pageObjectUrls) {
+		// Drops a load still under way, which would report a failure.
+		this.currentLoadRequestId++;
+		this.revokeObjectUrls();
+	}
+
+	private createObjectUrl(blob: Blob): string {
+		const url = URL.createObjectURL(blob);
+		this.objectUrls.push(url);
+		return url;
+	}
+
+	private revokeObjectUrls() {
+		for (const url of this.objectUrls) {
 			URL.revokeObjectURL(url);
 		}
+		this.objectUrls = [];
 	}
 
 	private setupWebSocket(chapterId: string, bookId: string) {
@@ -475,7 +506,9 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		this.chapterRead.set(false);
 		this.barsVisible.set(true);
 		this.pdfZoom.set(100);
+		this.savedPageIndex.set(0);
 		this.chapter.set(null);
+		this.revokeObjectUrls();
 		try {
 			const chapter = await this.resolveChapterData(id, forceOnline);
 			if (this.currentLoadRequestId !== requestId) return;
@@ -677,20 +710,15 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			const offlineChapter = await this.downloadService.getChapter(id);
 			if (!offlineChapter) return null;
 
-			for (const url of this.pageObjectUrls) {
-				URL.revokeObjectURL(url);
-			}
-			this.pageObjectUrls = [];
-
-			const pages = offlineChapter.pages.map((blob, index) => {
-				const url = URL.createObjectURL(blob);
-				this.pageObjectUrls.push(url);
-				return { index: index.toString(), path: url };
-			});
-
 			const offlineBook = await this.downloadService.getBook(
 				offlineChapter.bookId,
 			);
+			if (this.destroyRef.destroyed) return null;
+
+			const pages = offlineChapter.pages.map((blob, index) => ({
+				index: index.toString(),
+				path: this.createObjectUrl(blob),
+			}));
 
 			return {
 				id: offlineChapter.id,
@@ -707,7 +735,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 				content: offlineChapter.content,
 				contentFormat: offlineChapter.contentFormat,
 				documentPath: offlineChapter.document
-					? URL.createObjectURL(offlineChapter.document)
+					? this.createObjectUrl(offlineChapter.document)
 					: undefined,
 				documentFormat: offlineChapter.documentFormat,
 			};
@@ -767,7 +795,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		totalPages: number;
 		scrollPercentage?: number;
 	}): void {
-		if (event.totalPages <= 0) return;
+		if (event.totalPages <= 0 || !this.chapter()) return;
 		this.totalPages.set(event.totalPages);
 		if (!this.isDragging) this.currentPage.set(event.pageIndex);
 		const percent =
@@ -829,6 +857,38 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		}
 	}
 
+	private seekToPage(pageIndex: number) {
+		this.currentPage.set(pageIndex);
+		(this.imageReader ?? this.documentReader)?.scrollToPage(pageIndex);
+	}
+
+	onSliderKeydown(event: KeyboardEvent) {
+		if (event.altKey || event.ctrlKey || event.metaKey) return;
+
+		const { min, max, now } = this.slider();
+		const step = this.isTextReader() ? TEXT_SLIDER_STEP : 1;
+		const targets: Record<string, number | undefined> = {
+			ArrowRight: now + step,
+			ArrowUp: now + step,
+			ArrowLeft: now - step,
+			ArrowDown: now - step,
+			Home: min,
+			End: max,
+		};
+		const target = targets[event.key];
+		if (target === undefined) return;
+
+		// Also tells onKeydown() not to change the chapter.
+		event.preventDefault();
+		const value = Math.min(max, Math.max(min, target));
+		if (this.isTextReader()) {
+			this.readingProgress.set(value);
+			this.textReader?.scrollToPercentage(value);
+		} else {
+			this.seekToPage(value - 1);
+		}
+	}
+
 	startDrag(event: MouseEvent | TouchEvent) {
 		const progressBar = this.progressBarRef()?.nativeElement;
 		if (!progressBar) return;
@@ -857,8 +917,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 					Math.floor((percentage / 100) * total),
 					total - 1,
 				);
-				this.currentPage.set(pageIndex);
-				this.documentReader.scrollToPage(pageIndex);
+				this.seekToPage(pageIndex);
 			} else if (this.imageReader) {
 				const total = chapter.pages?.length || 0;
 				if (total > 0) {
@@ -866,8 +925,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 						Math.floor((percentage / 100) * total),
 						total - 1,
 					);
-					this.currentPage.set(pageIndex);
-					this.imageReader.scrollToPage(pageIndex);
+					this.seekToPage(pageIndex);
 				}
 			}
 		};

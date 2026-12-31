@@ -230,15 +230,19 @@
 			<div
 				class="progress"
 				#progressBarRef
-				role="progressbar"
-				aria-label="Progresso do capítulo"
-				aria-valuemin="0"
-				aria-valuemax="100"
-				[attr.aria-valuenow]="announcedProgress()"
+				role="slider"
+				tabindex="0"
+				aria-label="Posição no capítulo"
+				[attr.aria-valuemin]="slider().min"
+				[attr.aria-valuemax]="slider().max"
+				[attr.aria-valuenow]="slider().now"
+				[attr.aria-valuetext]="slider().text"
 				[class.with-pages]="pageMarks()"
 				[style.--pages]="pageMarks()"
 				(mousedown)="startDrag($event)"
 				(touchstart)="startDrag($event)"
+				(focusin)="barsVisible.set(true)"
+				(keydown)="onSliderKeydown($event)"
 			>
 				<div class="progress-track">
 					<div

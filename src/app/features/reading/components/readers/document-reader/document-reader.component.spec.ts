@@ -1,6 +1,21 @@
 import { provideHttpClient, withXhr } from '@angular/common/http';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Component, input } from '@angular/core';
+import {
+	ComponentFixture,
+	fakeAsync,
+	TestBed,
+	tick,
+} from '@angular/core/testing';
 import { DocumentReaderComponent } from './document-reader.component';
+
+@Component({ template: '' })
+class EmptyPage {
+	src = input<unknown>();
+	page = input<unknown>();
+	zoom = input<unknown>();
+	onLoadComplete = input<unknown>();
+	onError = input<unknown>();
+}
 
 describe('DocumentReaderComponent', () => {
 	let component: DocumentReaderComponent;
@@ -61,5 +76,248 @@ describe('DocumentReaderComponent', () => {
 		component.ngOnInit();
 
 		expect(component.getCurrentPage()).toBe(5);
+	});
+
+	it('should leave no observer behind, even when closed before they start', fakeAsync(() => {
+		const active = new Set<unknown>();
+		class FakeObserver {
+			observe = () => active.add(this);
+			disconnect = () => active.delete(this);
+		}
+		const original = window.IntersectionObserver;
+		window.IntersectionObserver = FakeObserver as never;
+		const open = () => {
+			const reader = TestBed.createComponent(DocumentReaderComponent);
+			spyOn<any>(
+				reader.componentInstance,
+				'loadPdfComponent',
+			).and.resolveTo();
+			reader.detectChanges();
+			reader.componentInstance.pdfPageComponent.set(EmptyPage);
+			reader.componentInstance.onPdfLoaded({ numPages: 2 } as any);
+			reader.detectChanges();
+			return reader;
+		};
+
+		const early = open();
+		early.destroy();
+		tick(1000);
+		expect(active.size).toBe(0);
+
+		const late = open();
+		tick(1000);
+		expect(active.size).toBe(1);
+		late.destroy();
+		expect(active.size).toBe(0);
+		window.IntersectionObserver = original;
+	}));
+
+	it('should not look for the pages to draw after it closes', fakeAsync(() => {
+		fixture.detectChanges();
+		const update = spyOn<any>(component, 'updateVisiblePages');
+		component.onScroll();
+		fixture.destroy();
+		update.calls.reset();
+		tick(1000);
+		expect(update).not.toHaveBeenCalled();
+	}));
+
+	describe('pages of different sizes', () => {
+		// Two portrait pages, wide ones, and a last one taller than the first.
+		const sizes = [
+			[600, 800],
+			[600, 800],
+			...Array.from({ length: 16 }, () => [1200, 400]),
+			[600, 1600],
+		];
+		const page = (number: number): HTMLElement =>
+			fixture.nativeElement.querySelector(`#page-${number - 1}`);
+
+		beforeEach(async () => {
+			fixture.nativeElement.style.width = '600px';
+			fixture.componentRef.setInput('src', '/test.pdf');
+			spyOn<any>(component, 'loadPdfComponent').and.resolveTo();
+			fixture.detectChanges();
+			component.pdfPageComponent.set(EmptyPage);
+			component.onPdfLoaded({
+				numPages: sizes.length,
+				getPage: async (number: number) => ({
+					getViewport: () => ({
+						width: sizes[number - 1][0],
+						height: sizes[number - 1][1],
+					}),
+				}),
+			} as any);
+			await fixture.whenStable();
+			fixture.detectChanges();
+		});
+
+		afterEach(() => window.scrollTo(0, 0));
+
+		it('should reserve the height of each page before it is drawn', () => {
+			expect(component.isPageVisible(19)).toBeFalse();
+			expect(page(1).offsetHeight).toBe(800);
+			expect(page(5).offsetHeight).toBe(200);
+			expect(page(19).offsetHeight).toBe(1600);
+		});
+
+		it('should not let what a page shows change its height', () => {
+			const content = document.createElement('div');
+			content.style.height = '900px';
+			page(1).append(content);
+			expect(page(1).offsetHeight).toBe(800);
+		});
+
+		it('should draw the pages on the screen, whatever the size of the others', () => {
+			page(17).scrollIntoView();
+			(component as any).updateVisiblePages();
+			expect(component.isPageVisible(17)).toBeTrue();
+			expect(component.isPageVisible(19)).toBeTrue();
+			expect(component.isPageVisible(5)).toBeFalse();
+
+			page(4).scrollIntoView();
+			(component as any).updateVisiblePages();
+			expect(component.isPageVisible(4)).toBeTrue();
+			expect(component.isPageVisible(1)).toBeTrue();
+			expect(component.isPageVisible(19)).toBeFalse();
+		});
+	});
+
+	describe('page sizes that arrive after the reader moved', () => {
+		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+		const page = (index: number): HTMLElement =>
+			fixture.nativeElement.querySelector(`#page-${index}`);
+		let reported: number[];
+		let sendSizes: () => void;
+
+		// A portrait cover, then pages with half of the height guessed from it.
+		const open = async (initialPage: number, otherHeight = 400) => {
+			fixture.nativeElement.style.width = '390px';
+			document.body.style.paddingBottom = '100vh';
+			fixture.componentRef.setInput('src', '/test.pdf');
+			fixture.componentRef.setInput('initialPage', initialPage);
+			spyOn<any>(component, 'loadPdfComponent').and.resolveTo();
+			reported = [];
+			component.pageChange.subscribe((e) => reported.push(e.pageIndex));
+			fixture.autoDetectChanges();
+			component.pdfPageComponent.set(EmptyPage);
+			const sizesSent = new Promise<void>((resolve) => {
+				sendSizes = resolve;
+			});
+			component.onPdfLoaded({
+				numPages: 20,
+				getPage: async (number: number) => {
+					if (number > 1) await sizesSent;
+					return {
+						getViewport: () => ({
+							width: 600,
+							height: number === 1 ? 800 : otherHeight,
+						}),
+					};
+				},
+			} as any);
+			await wait(300);
+		};
+
+		afterEach(() => {
+			document.documentElement.style.overflowAnchor = '';
+			document.body.style.paddingBottom = '';
+			window.scrollTo(0, 0);
+		});
+
+		// Safari has no scroll anchoring; with it, the move must not count twice.
+		for (const anchoring of ['none', 'auto']) {
+			describe(`with overflow-anchor: ${anchoring}`, () => {
+				beforeEach(() => {
+					document.documentElement.style.overflowAnchor = anchoring;
+				});
+
+				it('should stay on the restored page and report no other', async () => {
+					await open(10);
+					expect(reported.at(-1)).toBe(9);
+					sendSizes();
+					await wait(300);
+					expect(page(9).offsetHeight).toBe(260);
+					expect(reported.at(-1)).toBe(9);
+					expect(Math.max(...reported)).toBe(9);
+				});
+
+				it('should start a restored page at its top when it is tall', async () => {
+					await open(10, 3000);
+					sendSizes();
+					await wait(300);
+					expect(page(9).offsetHeight).toBe(1950);
+					expect(
+						Math.abs(page(9).getBoundingClientRect().top),
+					).toBeLessThan(2);
+				});
+
+				// As on paper: the page keeps its top, and only its end moves.
+				it('should keep the distance scrolled by hand into the page', async () => {
+					await open(10, 3000);
+					window.scrollBy(0, -60);
+					await wait(200);
+					sendSizes();
+					await wait(300);
+					expect(page(9).offsetHeight).toBe(1950);
+					expect(page(9).getBoundingClientRect().top).toBeCloseTo(
+						60,
+						0,
+					);
+				});
+
+				it('should stay at the end of a page that gets shorter than what was read of it', async () => {
+					await open(10);
+					const middle = window.innerHeight / 2;
+					const { top, height } = page(5).getBoundingClientRect();
+					window.scrollBy(0, top + height * 0.75 - middle);
+					await wait(200);
+					reported = [];
+					sendSizes();
+					await wait(300);
+					const { bottom } = page(5).getBoundingClientRect();
+					expect(Math.abs(bottom - middle)).toBeLessThan(2);
+					expect(component.getCurrentPage()).toBe(6);
+					expect(reported.every((index) => index === 5)).toBeTrue();
+				});
+			});
+		}
+
+		for (const zoom of [50, 75, 150]) {
+			it(`should stay on the page being read when the zoom goes to ${zoom}%`, async () => {
+				await open(10, 800);
+				sendSizes();
+				await wait(300);
+				window.scrollBy(0, 150);
+				await wait(200);
+				reported = [];
+				fixture.componentRef.setInput('zoom', zoom);
+				await wait(400);
+				expect(page(9).offsetHeight).toBeCloseTo(5.2 * zoom, -1);
+				expect(component.getCurrentPage()).toBe(10);
+				expect(reported.every((index) => index === 9)).toBeTrue();
+			});
+		}
+
+		it('should stay on the page being read when the screen gets narrower', async () => {
+			await open(10, 800);
+			sendSizes();
+			await wait(300);
+			reported = [];
+			fixture.nativeElement.style.width = '180px';
+			await wait(400);
+			expect(page(9).offsetHeight).toBe(240);
+			expect(component.getCurrentPage()).toBe(10);
+			expect(reported.every((index) => index === 9)).toBeTrue();
+		});
+
+		it('should show the first page without waiting for the sizes', async () => {
+			await open(1);
+			expect(component.isPageVisible(1)).toBeTrue();
+			expect(page(0).offsetHeight).toBe(520);
+			sendSizes();
+			await wait(200);
+			expect(window.scrollY).toBe(0);
+		});
 	});
 });

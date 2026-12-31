@@ -37,7 +37,7 @@
 							id="page-{{ pageNum - 1 }}"
 							#pageRef
 							[attr.data-index]="pageNum - 1"
-							[style.aspect-ratio]="pageRatio()"
+							[style.aspect-ratio]="pageRatio(pageNum)"
 							(contextmenu)="onContextMenu($event, pageNum)"
 						>
 							@if (isPageVisible(pageNum)) {
