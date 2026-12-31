@@ -42,6 +42,13 @@ describe('IconButtonComponent', () => {
 		componentRef.setInput('aria-pressed', true);
 		fixture.detectChanges();
 		expect(animate).toHaveBeenCalledTimes(1);
+
+		fixture.nativeElement.querySelector('button').click();
+		componentRef.setInput('aria-pressed', false);
+		fixture.detectChanges();
+		componentRef.setInput('aria-pressed', true);
+		fixture.detectChanges();
+		expect(animate).toHaveBeenCalledTimes(1);
 	});
 
 	it('should apply overlay variant when specified', () => {

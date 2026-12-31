@@ -128,6 +128,12 @@ export class BookComponent implements OnInit, OnDestroy {
 		string | null | undefined,
 		HTMLImageElement | undefined
 	>({ source: this.coverAddress, computation: () => undefined });
+	/** Reducing the animations in the middle of the reveal leaves it unfinished. */
+	protected isCoverShown = computed(
+		() =>
+			this.isImageLoaded() ||
+			(this.motion.reduced() && !!this.loadedCover()),
+	);
 	protected coverFailed = linkedSignal({
 		source: this.coverAddress,
 		computation: () => false,

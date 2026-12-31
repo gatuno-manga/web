@@ -26,10 +26,12 @@ export class TravellingCoverService {
 	choose(bookId: string, element: HTMLElement): void {
 		const image = element.querySelector<HTMLImageElement>('.cover-image');
 		const hasLoaded = !!image?.complete && image.naturalWidth > 0;
+		// The list of downloads revokes its addresses when it is left.
+		const outlivesList = !image?.currentSrc.startsWith('blob:');
 		this.chosen = {
 			bookId,
 			element,
-			image: hasLoaded ? image.currentSrc : null,
+			image: hasLoaded && outlivesList ? image.currentSrc : null,
 		};
 	}
 

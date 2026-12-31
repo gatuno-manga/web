@@ -35,7 +35,7 @@
 							@if (coverPreview(); as preview) {
 								<img class="cover-preview" [src]="preview" alt="" />
 							} @else if (b.blurHash || b.coverMetadata?.blurHash; as hash) {
-								@if (!isImageLoaded()) {
+								@if (!isCoverShown()) {
 									<div class="cover-blur" animate.leave="placeholder-leave">
 										@if (motion.reduced()) {
 											<app-blurhash
@@ -58,7 +58,7 @@
 								class="cover-image"
 								[src]="b.cover"
 								alt="Capa do livro {{ b.title }}"
-								[class.loaded]="isImageLoaded()"
+								[class.loaded]="isCoverShown()"
 								#cover
 								(load)="onCoverLoad(cover)"
 								(error)="coverFailed.set(true)"

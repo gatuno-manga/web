@@ -42,6 +42,29 @@ describe('TravellingCoverService', () => {
 		expect(service.moving()).toBeFalse();
 	});
 
+	it('takes the picture of the card, unless its address dies with the list', async () => {
+		const picture = document.createElement('canvas');
+		picture.width = picture.height = 1;
+		const blob = await new Promise<Blob | null>((r) => picture.toBlob(r));
+		const temporary = URL.createObjectURL(blob as Blob);
+		const image = document.createElement('img');
+		image.className = 'cover-image';
+		card.append(image);
+
+		image.src = picture.toDataURL();
+		await image.decode();
+		service.choose('b1', card);
+		service.travel(['books', 'b1'], finished);
+		expect(service.arrived()?.image).toBe(image.src);
+
+		image.src = temporary;
+		await image.decode();
+		service.choose('b1', card);
+		service.travel(['books', 'b1'], finished);
+		expect(service.arrived()?.image).toBeNull();
+		URL.revokeObjectURL(temporary);
+	});
+
 	it('does not reuse the cover of an earlier visit', () => {
 		service.choose('b1', card);
 		service.travel(['books', 'b1'], finished);

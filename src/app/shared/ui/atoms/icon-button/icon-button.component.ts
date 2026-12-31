@@ -74,8 +74,9 @@ export class IconButtonComponent {
 	constructor() {
 		afterRenderEffect(() => {
 			const isOn = this.ariaPressed();
-			if (!isOn || !this.wasClicked) return;
+			const isAnswer = this.wasClicked;
 			this.wasClicked = false;
+			if (!isOn || !isAnswer) return;
 			if (untracked(this.motion.reduced)) return;
 			this.icon().nativeElement.animate(
 				{ translate: ['0 0', '0 -5px', '0 0'] },

@@ -60,7 +60,7 @@ export class UploadPreviewComponent {
 			if (src !== paintedSrc) {
 				paintedSrc = src;
 				shown = 0;
-				painter = prepare(canvas, host, src);
+				painter = prepare(canvas, host, src, () => src === paintedSrc);
 			}
 
 			let frame = 0;
@@ -89,6 +89,7 @@ async function prepare(
 	canvas: HTMLCanvasElement,
 	host: HTMLElement,
 	src: string,
+	isCurrent: () => boolean,
 ): Promise<UploadPainter | null> {
 	const image = new Image();
 	image.src = src;
@@ -97,6 +98,7 @@ async function prepare(
 	} catch {
 		return null;
 	}
+	if (!isCurrent()) return null;
 	const { width, height } = host.getBoundingClientRect();
 	if (!width || !height) return null;
 	const density = Math.min(window.devicePixelRatio, MAX_WIDTH / width);
