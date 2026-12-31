@@ -88,7 +88,8 @@ export class DocumentReaderComponent
 	loadError = signal<string | null>(null);
 	pdfPageComponent = signal<Type<unknown> | null>(null);
 
-	pageRatio = signal(DEFAULT_PAGE_RATIO);
+	/** Width / height of each page; only the first one until all are measured. */
+	private pageRatios = signal<number[]>([]);
 
 	isBrowser = false;
 
@@ -148,6 +149,7 @@ export class DocumentReaderComponent
 			this.inputsCache.clear();
 			this.pdfDocument.set(null);
 			this.pagesArray.set([]);
+			this.pageRatios.set([]);
 			this.visiblePages.set(new Set());
 			this.isLoading.set(true);
 			this.loadError.set(null);
@@ -224,24 +226,21 @@ export class DocumentReaderComponent
 	private updateVisiblePages() {
 		if (!this.isBrowser || this.pagesArray().length === 0) return;
 
-		const container = this.pageRefs?.first?.nativeElement.parentElement;
-		if (!container) return;
-
-		const rect = container.getBoundingClientRect();
-		const scrollOffset = -rect.top;
-		const windowHeight = window.innerHeight;
-		const pageHeight = rect.height / this.totalPages();
-		if (pageHeight <= 0) return;
-
-		// Calculate which pages should be visible based on scroll position relative to container
-		const startPage = Math.max(
-			1,
-			Math.floor(scrollOffset / pageHeight) - PAGE_BUFFER,
+		const rects = (this.pageRefs?.toArray() ?? []).map((page) =>
+			(page.nativeElement as HTMLElement).getBoundingClientRect(),
 		);
-		const endPage = Math.min(
-			this.totalPages(),
-			Math.ceil((scrollOffset + windowHeight) / pageHeight) + PAGE_BUFFER,
-		);
+		if (!rects[0]?.height) return;
+
+		const lastIndex = rects.length - 1;
+		const firstOnScreen = rects.findIndex(({ bottom }) => bottom > 0);
+		const first = firstOnScreen === -1 ? lastIndex : firstOnScreen;
+		let last = first;
+		while (last < lastIndex && rects[last + 1].top < window.innerHeight) {
+			last++;
+		}
+
+		const startPage = Math.max(1, first + 1 - PAGE_BUFFER);
+		const endPage = Math.min(this.totalPages(), last + 1 + PAGE_BUFFER);
 
 		const newVisiblePages = new Set<number>();
 		for (let i = startPage; i <= endPage; i++) {
@@ -350,8 +349,8 @@ export class DocumentReaderComponent
 	onPdfLoaded(pdf: PDFDocumentProxy) {
 		this.pdfDocument.set(pdf);
 		this.totalPages.set(pdf.numPages);
-		this.measurePage(pdf).catch(() => {
-			// The default ratio only makes the scroll position less exact.
+		this.measurePages(pdf).catch(() => {
+			// A guessed ratio only makes the scroll position less exact.
 		});
 		this.pagesArray.set(
 			Array.from({ length: pdf.numPages }, (_, i) => i + 1),
@@ -379,11 +378,28 @@ export class DocumentReaderComponent
 		this.emitProgress();
 	}
 
-	private async measurePage(pdf: PDFDocumentProxy) {
-		const { width, height } = (await pdf.getPage(1)).getViewport({
-			scale: 1,
-		});
-		this.pageRatio.set(width / height);
+	private async measurePages(pdf: PDFDocumentProxy) {
+		const measure = async (pageNum: number) => {
+			const { width, height } = (await pdf.getPage(pageNum)).getViewport({
+				scale: 1,
+			});
+			return width / height;
+		};
+		const setRatios = (ratios: number[]) => {
+			if (this.pdfDocument() === pdf) this.pageRatios.set(ratios);
+		};
+
+		setRatios([await measure(1)]);
+		setRatios(
+			await Promise.all(
+				Array.from({ length: pdf.numPages }, (_, i) => measure(i + 1)),
+			),
+		);
+	}
+
+	protected pageRatio(pageNum: number): number {
+		const ratios = this.pageRatios();
+		return ratios[pageNum - 1] ?? ratios[0] ?? DEFAULT_PAGE_RATIO;
 	}
 
 	onPdfError(error: unknown) {
