@@ -40,40 +40,41 @@
 	</div>
 }
 
-<div class="toasts-container">
-    @for (toast of toasts(); track toast.id) {
-        <div class="toast-notification slide-in" [class]="toast.type">
-            <div class="toast-content">
-                @if (toast.component) {
-                    <ng-container *ngComponentOutlet="toast.component; inputs: toast.componentData" />
-                } @else {
-                    <p>{{ toast.message }}</p>
-                }
-            </div>
-            <button type="button" class="close-btn" aria-label="Fechar notificação" (click)="notificationService.dismissToast(toast.id)">×</button>
-        </div>
-    }
-</div>
-
-<div class="overlays-container">
-  @for (overlay of overlays(); track overlay.id) {
-      <div class="overlay-notification slide-in" [class]="overlay.type">
-          <div class="overlay-content">
-              @if (overlay.component) {
-                  <ng-container *ngComponentOutlet="overlay.component; inputs: overlay.componentData" />
-              } @else {
-                  <div class="overlay-header">
-                      @if (overlay.title) {
-                          <strong>{{ overlay.title }}</strong>
-                      }
-                      <p>{{ overlay.message }}</p>
-                  </div>
-              }
-          </div>
-          
-          @if (overlay.dismissible) {
-              <button type="button" class="close-btn" aria-label="Fechar notificação" (click)="notificationService.dismissOverlay(overlay.id)">×</button>
-          }
-      </div>
-  }
+<div class="toasts">
+	@for (toast of notices(); track toast.id) {
+		<div
+			#card
+			class="toast"
+			[class]="toast.type"
+			[attr.role]="toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'"
+			animate.enter="toast-enter"
+			animate.leave="toast-leave"
+			(pointerenter)="notificationService.holdDismiss(toast.id)"
+			(focusin)="notificationService.holdDismiss(toast.id)"
+			(pointerleave)="resumeDismiss(toast.id, card)"
+			(focusout)="resumeDismiss(toast.id, card)"
+		>
+			@if (toast.component) {
+				<ng-container *ngComponentOutlet="toast.component; inputs: toast.componentData" />
+			} @else {
+				<app-icons class="toast-icon" [name]="toastIcons[toast.type]" size="20px" />
+				<div class="toast-text">
+					@if (toast.title) {
+						<strong>{{ toast.title }}</strong>
+					}
+					<p>{{ toast.message }}</p>
+				</div>
+			}
+			@if (toast.dismissible) {
+				<button
+					type="button"
+					class="toast-close"
+					aria-label="Fechar notificação"
+					(click)="dismissNotice(toast.id)"
+				>
+					<app-icons name="close" size="18px" />
+				</button>
+			}
+		</div>
+	}
 </div>

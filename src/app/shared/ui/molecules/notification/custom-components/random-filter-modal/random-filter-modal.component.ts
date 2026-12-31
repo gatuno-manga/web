@@ -4,7 +4,6 @@ import {
 	input,
 	signal,
 } from '@angular/core';
-import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
 import { SwitchComponent } from '@ui/atoms/inputs/switch/switch.component';
 
@@ -17,7 +16,7 @@ export interface RandomFilterResult {
 @Component({
 	selector: 'app-random-filter-modal',
 	standalone: true,
-	imports: [ButtonComponent, SwitchComponent, IconsComponent],
+	imports: [ButtonComponent, SwitchComponent],
 	templateUrl: './random-filter-modal.component.html',
 	styleUrls: ['./random-filter-modal.component.scss'],
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -26,7 +25,7 @@ export class RandomFilterModalComponent {
 	close = input<(result: RandomFilterResult | null) => void>();
 
 	randomizeTags = signal<boolean>(true);
-	randomizeTypes = signal<boolean>(false);
+	randomizeTypes = signal<boolean>(true);
 	randomizeSensitive = signal<boolean>(false);
 
 	confirm(): void {

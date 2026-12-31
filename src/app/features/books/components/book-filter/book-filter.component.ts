@@ -612,8 +612,9 @@ export class BookFilterComponent implements OnInit {
 		this.notificationService.notify({
 			message: '',
 			level: 'critical',
-			title: 'Filtros Aleatórios',
+			title: 'Sortear filtros',
 			component: RandomFilterModalComponent,
+			closeButton: false,
 			componentData: {
 				close: (result: RandomFilterResult | null) => {
 					this.modalService.close();

@@ -91,6 +91,7 @@ export class NotificationFactory {
 	): NotificationResult {
 		const toast: ToastNotification = {
 			id: crypto.randomUUID(),
+			title: config.title,
 			message: config.message,
 			type: this.mapLevelToVisualType(config.level),
 			timeout:
@@ -153,8 +154,8 @@ export class NotificationFactory {
 		const isWarning = config.level === 'warning';
 		const notDismissible = config.dismissible === false;
 
-		// Erros com título ou avisos não canceláveis são Alta
-		if ((isError && config.title) || (isWarning && notDismissible)) {
+		// Avisos não canceláveis são Alta
+		if (isWarning && notDismissible) {
 			return NotificationSeverity.HIGH;
 		}
 
