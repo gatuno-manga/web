@@ -3,7 +3,7 @@ import localePt from '@angular/common/locales/pt';
 import { LOCALE_ID, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { EMPTY, firstValueFrom, of, Subject } from 'rxjs';
+import { EMPTY, firstValueFrom, of, Subject, throwError } from 'rxjs';
 
 import { InfoBookComponent } from './info-book.component';
 
@@ -122,6 +122,7 @@ describe('InfoBookComponent', () => {
 		mockNotificationService = {
 			success: jasmine.createSpy('success'),
 			error: jasmine.createSpy('error'),
+			info: jasmine.createSpy('info'),
 			notify: jasmine.createSpy('notify'),
 		};
 

@@ -28,7 +28,10 @@ describe('AddToCollectionModalComponent', () => {
 			element().querySelectorAll<HTMLButtonElement>('.collection'),
 		);
 	const text = (row: HTMLElement) =>
-		row.textContent?.replace(/\s+/g, ' ').trim();
+		Array.from(
+			row.querySelectorAll('.name, .count, .status-label'),
+			(part) => part.textContent,
+		).join(' ');
 	const click = (row: HTMLElement) => {
 		row.click();
 		fixture.detectChanges();
@@ -128,9 +131,11 @@ describe('AddToCollectionModalComponent', () => {
 
 	it('leaves the new collection on the first Escape and the dialog on the next', () => {
 		const pressEscape = () => {
-			document.activeElement?.dispatchEvent(
-				new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-			);
+			element()
+				.querySelector('.dialog')
+				?.dispatchEvent(
+					new KeyboardEvent('keydown', { key: 'Escape' }),
+				);
 			fixture.detectChanges();
 		};
 		component.startCreating();
