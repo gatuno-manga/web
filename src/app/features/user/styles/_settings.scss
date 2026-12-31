@@ -1,3 +1,5 @@
+@use 'motion';
+
 @mixin title($size, $weight, $line-height) {
 	font-family: var(--font-display);
 	font-size: $size;
@@ -53,8 +55,8 @@
 	font-weight: 600;
 	line-height: 1.2;
 	cursor: pointer;
-	transition: background-color 0.2s ease;
 
+	@include motion.feedback;
 	@include focus-ring;
 
 	&:hover:not(:disabled) {
@@ -99,6 +101,7 @@
 	border: 1px solid var(--border-color);
 	border-radius: 8px;
 	background-color: var(--secondary-color);
+	transition: border-color var(--motion-feedback) var(--motion-ease);
 
 	&:focus-within {
 		border-color: var(--primary-color);
