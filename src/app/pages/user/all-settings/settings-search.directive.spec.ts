@@ -108,10 +108,10 @@ describe('SettingsSearchDirective', () => {
 		const action: HTMLElement =
 			fixture.nativeElement.querySelector('.page-action');
 		await search('idioma');
-		expect(action.checkVisibility()).toBeFalse();
+		expect(action.checkVisibility()).toBe(false);
 
 		await search('');
-		expect(action.checkVisibility()).toBeTrue();
+		expect(action.checkVisibility()).toBe(true);
 	});
 
 	it('tells when nothing matches and brings everything back when cleared', async () => {

@@ -14,6 +14,7 @@ import {
 } from '@models/book.models';
 import { OfflineBook } from '@models/offline.models';
 import { firstValueFrom } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { BookService } from './book.service';
 import { DownloadService } from './download.service';
 import { SensitiveContentService } from './sensitive-content.service';
@@ -21,10 +22,10 @@ import { TagsService } from './tags.service';
 
 describe('BookService', () => {
 	let service: BookService;
-	let downloadServiceSpy: jasmine.SpyObj<DownloadService>;
-	let sensitiveContentServiceSpy: jasmine.SpyObj<SensitiveContentService>;
-	let _userTokenServiceSpy: jasmine.SpyObj<UserTokenService>;
-	let _websocketServiceSpy: jasmine.SpyObj<MqttService>;
+	let downloadServiceSpy: MockedObject<DownloadService>;
+	let sensitiveContentServiceSpy: MockedObject<SensitiveContentService>;
+	let _userTokenServiceSpy: MockedObject<UserTokenService>;
+	let _websocketServiceSpy: MockedObject<MqttService>;
 
 	const mockBlob = new Blob([''], { type: 'image/jpeg' });
 
@@ -95,21 +96,23 @@ describe('BookService', () => {
 	];
 
 	beforeEach(() => {
-		const downloadSpy = jasmine.createSpyObj('DownloadService', [
-			'getAllBooks',
-		]);
-		const sensitiveSpy = jasmine.createSpyObj('SensitiveContentService', [
-			'getContentAllow',
-		]);
-		sensitiveSpy.allowContentSignal = signal([]);
-		const userTokenSpy = jasmine.createSpyObj('UserTokenService', [], {
+		const downloadSpy = {
+			getAllBooks: vi.fn().mockName('DownloadService.getAllBooks'),
+		};
+		const sensitiveSpy = {
+			getContentAllow: vi
+				.fn()
+				.mockName('SensitiveContentService.getContentAllow'),
+			allowContentSignal: signal([]),
+		};
+		const userTokenSpy = {
 			hasValidAccessToken: false,
 			hasValidRefreshToken: false,
-		});
-		const websocketSpy = jasmine.createSpyObj('MqttService', [
-			'connect',
-			'disconnect',
-		]);
+		};
+		const websocketSpy = {
+			connect: vi.fn().mockName('MqttService.connect'),
+			disconnect: vi.fn().mockName('MqttService.disconnect'),
+		};
 
 		TestBed.configureTestingModule({
 			imports: [HttpClientTestingModule],
@@ -125,24 +128,22 @@ describe('BookService', () => {
 		service = TestBed.inject(BookService);
 		downloadServiceSpy = TestBed.inject(
 			DownloadService,
-		) as jasmine.SpyObj<DownloadService>;
+		) as MockedObject<DownloadService>;
 		sensitiveContentServiceSpy = TestBed.inject(
 			SensitiveContentService,
-		) as jasmine.SpyObj<SensitiveContentService>;
+		) as MockedObject<SensitiveContentService>;
 		_userTokenServiceSpy = TestBed.inject(
 			UserTokenService,
-		) as jasmine.SpyObj<UserTokenService>;
+		) as MockedObject<UserTokenService>;
 		_websocketServiceSpy = TestBed.inject(
 			MqttService,
-		) as jasmine.SpyObj<MqttService>;
+		) as MockedObject<MqttService>;
 
 		// Default mock behavior
-		downloadServiceSpy.getAllBooks.and.returnValue(
-			Promise.resolve(mockOfflineBooks),
-		);
-		sensitiveContentServiceSpy.getContentAllow.and.returnValue([]); // Default: allow nothing
+		downloadServiceSpy.getAllBooks.mockResolvedValue(mockOfflineBooks);
+		sensitiveContentServiceSpy.getContentAllow.mockReturnValue([]); // Default: allow nothing
 
-		spyOn(URL, 'createObjectURL').and.returnValue('blob:url');
+		vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:url');
 	});
 
 	describe('randomBook', () => {
@@ -169,7 +170,7 @@ describe('BookService', () => {
 		const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
 		const request = (wanted: string[]) => {
 			let result: BookBasic[] | undefined;
-			const failed = jasmine.createSpy('error');
+			const failed = vi.fn().mockName('error');
 			service.getBooksByIds(wanted).subscribe({
 				next: (books) => (result = books),
 				error: failed,
@@ -185,8 +186,8 @@ describe('BookService', () => {
 
 			expect(params.getAll('ids')).toEqual(ids);
 			expect(params.get('limit')).toBe('6');
-			expect(params.has('sensitiveContent')).toBeFalse();
-			expect(params.has('excludeTags')).toBeFalse();
+			expect(params.has('sensitiveContent')).toBe(false);
+			expect(params.has('excludeTags')).toBe(false);
 		});
 
 		it('respects the smallest page the API accepts', () => {
@@ -207,7 +208,7 @@ describe('BookService', () => {
 			});
 
 			expect(result()?.[0]).toEqual(
-				jasmine.objectContaining({
+				expect.objectContaining({
 					sensitiveContent,
 					blurHash: 'h',
 					dominantColor: '#fff',
@@ -236,7 +237,7 @@ describe('BookService', () => {
 		});
 		const request = (options: Partial<HomeBooksRequest>) => {
 			let result: HomeBooksData | undefined;
-			const failed = jasmine.createSpy('error');
+			const failed = vi.fn().mockName('error');
 			service
 				.getHomeBooksData({
 					includeShelves: true,
@@ -273,7 +274,7 @@ describe('BookService', () => {
 		it('stays out of the hydration cache, since the home transfers the shelves itself', () => {
 			const { http } = request({});
 
-			expect(http.request.transferCache).toBeFalse();
+			expect(http.request.transferCache).toBe(false);
 		});
 
 		it('uses the thumbnail of the main cover of each book', () => {
@@ -294,7 +295,7 @@ describe('BookService', () => {
 			});
 
 			expect(result()?.shelves?.latestUpdated[0]).toEqual(
-				jasmine.objectContaining({
+				expect.objectContaining({
 					cover: 'main_w300.webp',
 					blurHash: 'hash',
 					dominantColor: '#123456',
@@ -352,113 +353,98 @@ describe('BookService', () => {
 	});
 
 	describe('getOfflineBooks', () => {
-		it('should return all safe books when no sensitive content is allowed', (done) => {
-			sensitiveContentServiceSpy.getContentAllow.and.returnValue([]);
+		it('should return all safe books when no sensitive content is allowed', async () => {
+			sensitiveContentServiceSpy.getContentAllow.mockReturnValue([]);
 
-			service.getOfflineBooks({}).subscribe((page) => {
-				expect(page.data.length).toBe(2); // Safe Book + Undefined Tags Book
-				expect(page.data.find((b) => b.id === '1')).toBeTruthy();
-				expect(page.data.find((b) => b.id === '5')).toBeTruthy();
-				expect(page.data.find((b) => b.id === '2')).toBeUndefined(); // Gore
-				done();
-			});
+			const page = await firstValueFrom(service.getOfflineBooks({}));
+
+			expect(page.data.length).toBe(2); // Safe Book + Undefined Tags Book
+			expect(page.data.find((b) => b.id === '1')).toBeTruthy();
+			expect(page.data.find((b) => b.id === '5')).toBeTruthy();
+			expect(page.data.find((b) => b.id === '2')).toBeUndefined(); // Gore
 		});
 
-		it('should return safe books + allowed sensitive content (by Name)', (done) => {
-			sensitiveContentServiceSpy.getContentAllow.and.returnValue([
+		it('should return safe books + allowed sensitive content (by Name)', async () => {
+			sensitiveContentServiceSpy.getContentAllow.mockReturnValue([
 				'Gore',
 			]);
 
-			service.getOfflineBooks({}).subscribe((page) => {
-				expect(page.data.length).toBe(3); // Safe(1) + Gore(2) + Undefined(5)
-				expect(page.data.find((b) => b.id === '2')).toBeTruthy(); // Gore allowed
-				expect(page.data.find((b) => b.id === '3')).toBeUndefined(); // Nudity not allowed
-				expect(page.data.find((b) => b.id === '4')).toBeUndefined(); // Mixed (Gore ok, Nudity block)
-				done();
-			});
+			const page = await firstValueFrom(service.getOfflineBooks({}));
+
+			expect(page.data.length).toBe(3); // Safe(1) + Gore(2) + Undefined(5)
+			expect(page.data.find((b) => b.id === '2')).toBeTruthy(); // Gore allowed
+			expect(page.data.find((b) => b.id === '3')).toBeUndefined(); // Nudity not allowed
+			expect(page.data.find((b) => b.id === '4')).toBeUndefined(); // Mixed (Gore ok, Nudity block)
 		});
 
-		it('should return safe books + allowed sensitive content (by ID)', (done) => {
+		it('should return safe books + allowed sensitive content (by ID)', async () => {
 			// Simulating preference stored as IDs
-			sensitiveContentServiceSpy.getContentAllow.and.returnValue(['sc2']); // Nudity ID
+			sensitiveContentServiceSpy.getContentAllow.mockReturnValue(['sc2']); // Nudity ID
 
-			service.getOfflineBooks({}).subscribe((page) => {
-				expect(page.data.length).toBe(3); // Safe(1) + Nudity(3) + Undefined(5)
-				expect(page.data.find((b) => b.id === '3')).toBeTruthy();
-				expect(page.data.find((b) => b.id === '2')).toBeUndefined();
-				done();
-			});
+			const page = await firstValueFrom(service.getOfflineBooks({}));
+
+			expect(page.data.length).toBe(3); // Safe(1) + Nudity(3) + Undefined(5)
+			expect(page.data.find((b) => b.id === '3')).toBeTruthy();
+			expect(page.data.find((b) => b.id === '2')).toBeUndefined();
 		});
 
-		it('should handle books with multiple sensitive contents correctly', (done) => {
+		it('should handle books with multiple sensitive contents correctly', async () => {
 			// Need both 'Gore' and 'Nudity' to see book 4
-			sensitiveContentServiceSpy.getContentAllow.and.returnValue([
+			sensitiveContentServiceSpy.getContentAllow.mockReturnValue([
 				'Gore',
 				'Nudity',
 			]);
 
-			service.getOfflineBooks({}).subscribe((page) => {
-				expect(page.data.length).toBe(5); // All books visible
-				expect(page.data.find((b) => b.id === '4')).toBeTruthy();
-				done();
-			});
+			const page = await firstValueFrom(service.getOfflineBooks({}));
+
+			expect(page.data.length).toBe(5); // All books visible
+			expect(page.data.find((b) => b.id === '4')).toBeTruthy();
 		});
 
-		it('should filter by search term (case insensitive)', (done) => {
-			service.getOfflineBooks({ search: 'gore' }).subscribe((_page) => {
-				// Should find 'Sensitive Book Gore'(2) and 'Mixed Sensitive Book'(4)
-				// But first, apply sensitive filter. Let's allow all for this test to focus on search
-				sensitiveContentServiceSpy.getContentAllow.and.returnValue([
-					'Gore',
-					'Nudity',
-				]);
-			});
-
-			// Let's reset and allow Gore
-			sensitiveContentServiceSpy.getContentAllow.and.returnValue([
+		it('should filter by search term (case insensitive)', async () => {
+			sensitiveContentServiceSpy.getContentAllow.mockReturnValue([
 				'Gore',
 				'Nudity',
 			]);
 
-			service.getOfflineBooks({ search: 'safe' }).subscribe((page) => {
-				expect(page.data.length).toBe(1);
-				expect(page.data[0].id).toBe('1');
-				done();
-			});
+			const page = await firstValueFrom(
+				service.getOfflineBooks({ search: 'safe' }),
+			);
+
+			expect(page.data.length).toBe(1);
+			expect(page.data[0].id).toBe('1');
 		});
 
-		it('should filter by tags', (done) => {
-			sensitiveContentServiceSpy.getContentAllow.and.returnValue([]);
+		it('should filter by tags', async () => {
+			sensitiveContentServiceSpy.getContentAllow.mockReturnValue([]);
 
-			service
-				.getOfflineBooks({ tags: ['Adventure'] })
-				.subscribe((page) => {
-					expect(page.data.length).toBe(1);
-					expect(page.data[0].id).toBe('1');
-					done();
-				});
+			const page = await firstValueFrom(
+				service.getOfflineBooks({ tags: ['Adventure'] }),
+			);
+
+			expect(page.data.length).toBe(1);
+			expect(page.data[0].id).toBe('1');
 		});
 
-		it('should handle undefined tags safely', (done) => {
-			sensitiveContentServiceSpy.getContentAllow.and.returnValue([]);
+		it('should handle undefined tags safely', async () => {
+			sensitiveContentServiceSpy.getContentAllow.mockReturnValue([]);
 
 			// Searching for a tag that doesn't exist, should safely check book 5 (undefined tags) without crashing
-			service
-				.getOfflineBooks({ tags: ['NonExistent'] })
-				.subscribe((page) => {
-					expect(page.data.length).toBe(0);
-					done();
-				});
+			const page = await firstValueFrom(
+				service.getOfflineBooks({ tags: ['NonExistent'] }),
+			);
+
+			expect(page.data.length).toBe(0);
 		});
 
 		it('should keep the covers on screen valid after their book is deleted and another list is loaded', async () => {
 			const cover = new Blob(['capa'], { type: 'image/webp' });
-			downloadServiceSpy.getAllBooks.and.resolveTo([
+			downloadServiceSpy.getAllBooks.mockResolvedValue([
 				{ ...mockOfflineBooks[0], cover },
 			]);
 			const { data } = await firstValueFrom(service.getOfflineBooks({}));
 
-			downloadServiceSpy.getAllBooks.and.resolveTo([]);
+			downloadServiceSpy.getAllBooks.mockResolvedValue([]);
 			await firstValueFrom(service.getOfflineBooks({ search: 'x' }));
 
 			expect(data[0].cover).toBe(
@@ -507,7 +493,7 @@ describe('BookService', () => {
 	});
 
 	it('getBooksGraphQL reports the failure instead of an empty or offline list', () => {
-		const error = jasmine.createSpy('error');
+		const error = vi.fn().mockName('error');
 		service.getBooksGraphQL({ page: 1 }).subscribe({ error });
 
 		TestBed.inject(HttpTestingController)

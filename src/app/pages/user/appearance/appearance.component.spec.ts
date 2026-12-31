@@ -11,9 +11,10 @@ describe('AppearanceComponent', () => {
 	const theme = signal('dark');
 	const themeService = {
 		currentTheme: theme,
-		setTheme: jasmine
-			.createSpy('setTheme')
-			.and.callFake((value: string) => theme.set(value)),
+		setTheme: vi
+			.fn()
+			.mockName('setTheme')
+			.mockImplementation((value: string) => theme.set(value)),
 	};
 	let stored: Record<string, unknown>;
 
@@ -53,7 +54,7 @@ describe('AppearanceComponent', () => {
 		await create();
 		const radio = (value: string) =>
 			element.querySelector(`[value=${value}]`) as HTMLInputElement;
-		expect(radio('dark').checked).toBeTrue();
+		expect(radio('dark').checked).toBe(true);
 
 		radio('dracula').click();
 
@@ -78,20 +79,20 @@ describe('AppearanceComponent', () => {
 			listMode: 'pagination',
 			limit: 100,
 		});
-		expect(button('Mais livros por página').disabled).toBeTrue();
+		expect(button('Mais livros por página').disabled).toBe(true);
 	});
 
 	it('keeps changing while the button is held, and stops on release', async () => {
 		await create();
-		jasmine.clock().install();
+		vi.useFakeTimers();
 		try {
 			const less = button('Menos livros por página');
 			less.dispatchEvent(new PointerEvent('pointerdown'));
-			jasmine.clock().tick(400 + 80 * 4);
+			vi.advanceTimersByTime(400 + 80 * 4);
 			less.dispatchEvent(new PointerEvent('pointerup'));
-			jasmine.clock().tick(1000);
+			vi.advanceTimersByTime(1000);
 		} finally {
-			jasmine.clock().uninstall();
+			vi.useRealTimers();
 		}
 
 		expect(fixture.componentInstance.bookSettings().limit).toBe(94);

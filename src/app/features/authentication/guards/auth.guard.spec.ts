@@ -11,11 +11,12 @@ import { REFRESH_ERROR_CODES } from '@core/services/auth/refresh-error.util';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { firstValueFrom, isObservable, of, throwError } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { isLoggedGuard, isLoggedMatchGuard } from './auth.guard';
 
 describe('AuthGuards', () => {
-	let tokenServiceSpy: jasmine.SpyObj<UserTokenService>;
-	let notificationServiceSpy: jasmine.SpyObj<NotificationService>;
+	let tokenServiceSpy: MockedObject<UserTokenService>;
+	let notificationServiceSpy: MockedObject<NotificationService>;
 	let router: Router;
 	let hasValidAccessToken = false;
 	let hasValidRefreshToken = false;
@@ -23,13 +24,13 @@ describe('AuthGuards', () => {
 	beforeEach(() => {
 		hasValidAccessToken = false;
 		hasValidRefreshToken = false;
-		tokenServiceSpy = jasmine.createSpyObj('UserTokenService', [
-			'refreshTokens',
-			'removeTokens',
-		]);
-		notificationServiceSpy = jasmine.createSpyObj('NotificationService', [
-			'show',
-		]);
+		tokenServiceSpy = {
+			refreshTokens: vi.fn().mockName('UserTokenService.refreshTokens'),
+			removeTokens: vi.fn().mockName('UserTokenService.removeTokens'),
+		} as unknown as MockedObject<UserTokenService>;
+		notificationServiceSpy = {
+			show: vi.fn().mockName('NotificationService.show'),
+		} as unknown as MockedObject<NotificationService>;
 		Object.defineProperty(tokenServiceSpy, 'hasValidAccessToken', {
 			get: () => hasValidAccessToken,
 			configurable: true,
@@ -61,12 +62,12 @@ describe('AuthGuards', () => {
 				{ url: '/library' } as RouterStateSnapshot,
 			),
 		);
-		expect(result).toBeTrue();
+		expect(result).toBe(true);
 	});
 
 	it('isLoggedGuard should sign out and redirect to /auth/login on 401 refresh failure', async () => {
 		hasValidRefreshToken = true;
-		tokenServiceSpy.refreshTokens.and.returnValue(
+		tokenServiceSpy.refreshTokens.mockReturnValue(
 			throwError(
 				() =>
 					new HttpErrorResponse({
@@ -90,10 +91,10 @@ describe('AuthGuards', () => {
 
 		expect(tokenServiceSpy.removeTokens).toHaveBeenCalledWith(false);
 		expect(notificationServiceSpy.show).toHaveBeenCalledWith(
-			jasmine.any(String),
+			expect.any(String),
 			'warning',
 		);
-		expect(result instanceof UrlTree).toBeTrue();
+		expect(result instanceof UrlTree).toBe(true);
 		expect(router.serializeUrl(result as UrlTree)).toBe(
 			'/auth/login?sessionExpired=true&returnUrl=%2Flibrary',
 		);
@@ -115,8 +116,8 @@ describe('AuthGuards', () => {
 		];
 
 		for (const err of non401Errors) {
-			tokenServiceSpy.removeTokens.calls.reset();
-			tokenServiceSpy.refreshTokens.and.returnValue(
+			tokenServiceSpy.removeTokens.mockClear();
+			tokenServiceSpy.refreshTokens.mockReturnValue(
 				throwError(() => err),
 			);
 
@@ -131,13 +132,13 @@ describe('AuthGuards', () => {
 				: resultOrObs;
 
 			expect(tokenServiceSpy.removeTokens).not.toHaveBeenCalled();
-			expect(result).toBeTrue();
+			expect(result).toBe(true);
 		}
 	});
 
 	it('isLoggedGuard should redirect to login when the session ended in another tab during the refresh', async () => {
 		hasValidRefreshToken = true;
-		tokenServiceSpy.refreshTokens.and.returnValue(
+		tokenServiceSpy.refreshTokens.mockReturnValue(
 			throwError(() => {
 				hasValidRefreshToken = false;
 				return new Error('session ended');
@@ -162,7 +163,7 @@ describe('AuthGuards', () => {
 	it('isLoggedMatchGuard should sign out on 401 and allow navigation on non-401 refresh error', async () => {
 		hasValidRefreshToken = true;
 
-		tokenServiceSpy.refreshTokens.and.returnValue(
+		tokenServiceSpy.refreshTokens.mockReturnValue(
 			throwError(() => new HttpErrorResponse({ status: 401 })),
 		);
 		const obs401 = TestBed.runInInjectionContext(() =>
@@ -173,16 +174,16 @@ describe('AuthGuards', () => {
 			: obs401;
 		expect(tokenServiceSpy.removeTokens).toHaveBeenCalledWith(false);
 		expect(notificationServiceSpy.show).toHaveBeenCalledWith(
-			jasmine.any(String),
+			expect.any(String),
 			'warning',
 		);
-		expect(res401 instanceof UrlTree).toBeTrue();
+		expect(res401 instanceof UrlTree).toBe(true);
 		expect(router.serializeUrl(res401 as UrlTree)).toBe(
 			'/auth/login?sessionExpired=true',
 		);
 
-		tokenServiceSpy.removeTokens.calls.reset();
-		tokenServiceSpy.refreshTokens.and.returnValue(
+		tokenServiceSpy.removeTokens.mockClear();
+		tokenServiceSpy.refreshTokens.mockReturnValue(
 			throwError(() => new HttpErrorResponse({ status: 503 })),
 		);
 		const obs503 = TestBed.runInInjectionContext(() =>
@@ -192,15 +193,15 @@ describe('AuthGuards', () => {
 			? await firstValueFrom(obs503)
 			: obs503;
 		expect(tokenServiceSpy.removeTokens).not.toHaveBeenCalled();
-		expect(res503).toBeTrue();
+		expect(res503).toBe(true);
 
-		tokenServiceSpy.refreshTokens.and.returnValue(
+		tokenServiceSpy.refreshTokens.mockReturnValue(
 			of({ accessToken: 'ok' }),
 		);
 		const obsOk = TestBed.runInInjectionContext(() =>
 			isLoggedMatchGuard({} as never, [], {} as never),
 		);
 		const resOk = isObservable(obsOk) ? await firstValueFrom(obsOk) : obsOk;
-		expect(resOk).toBeTrue();
+		expect(resOk).toBe(true);
 	});
 });

@@ -9,8 +9,10 @@ import {
 	ReadingProgressService,
 } from '@features/reading/services/reading-progress.service';
 import { BookBasic, Chapter } from '@models/book.models';
+import { settle } from '@testing/settle';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, throwError } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { LatestReadsComponent } from './latest-reads.component';
 
 const read = (
@@ -23,7 +25,7 @@ const read = (
 	bookId,
 	userId: 'guest',
 	pageIndex: 0,
-	updatedAt: new Date(Date.now() - minutesAgo * 60_000),
+	updatedAt: new Date(Date.now() - minutesAgo * 60000),
 });
 
 const chapter = (id: string, data: Partial<Chapter> = {}) =>
@@ -32,13 +34,13 @@ const chapter = (id: string, data: Partial<Chapter> = {}) =>
 describe('LatestReadsComponent', () => {
 	let fixture: ComponentFixture<LatestReadsComponent>;
 	let element: HTMLElement;
-	let bookService: jasmine.SpyObj<BookService>;
-	let chapterService: jasmine.SpyObj<ChapterService>;
-	let progressService: jasmine.SpyObj<ReadingProgressService>;
+	let bookService: MockedObject<BookService>;
+	let chapterService: MockedObject<ChapterService>;
+	let progressService: MockedObject<ReadingProgressService>;
 	const userIdSignal = signal<string | null>(null);
 
 	const books = (data: Record<string, Partial<BookBasic>> = {}) =>
-		bookService.getBooksByIds.and.callFake((ids) =>
+		bookService.getBooksByIds.mockImplementation((ids) =>
 			of(
 				ids.map(
 					(id) =>
@@ -52,16 +54,12 @@ describe('LatestReadsComponent', () => {
 				),
 			),
 		);
-	const settle = async () => {
-		await fixture.whenStable();
-		fixture.detectChanges();
-	};
 	const render = async () => {
 		TestBed.inject(SensitiveContentService).allowContentSignal.set([]);
 		fixture = TestBed.createComponent(LatestReadsComponent);
 		element = fixture.nativeElement;
 		fixture.detectChanges();
-		await settle();
+		await settle(fixture);
 	};
 	const all = (selector: string) => [
 		...element.querySelectorAll<HTMLElement>(selector),
@@ -75,18 +73,24 @@ describe('LatestReadsComponent', () => {
 
 	beforeEach(() => {
 		userIdSignal.set(null);
-		bookService = jasmine.createSpyObj('BookService', ['getBooksByIds']);
+		bookService = {
+			getBooksByIds: vi.fn().mockName('BookService.getBooksByIds'),
+		} as unknown as MockedObject<BookService>;
 		books();
-		chapterService = jasmine.createSpyObj('ChapterService', [
-			'getChaptersBatch',
-		]);
-		chapterService.getChaptersBatch.and.callFake((ids) =>
+		chapterService = {
+			getChaptersBatch: vi
+				.fn()
+				.mockName('ChapterService.getChaptersBatch'),
+		} as unknown as MockedObject<ChapterService>;
+		chapterService.getChaptersBatch.mockImplementation((ids) =>
 			of(ids.map((id) => chapter(id))),
 		);
-		progressService = jasmine.createSpyObj('ReadingProgressService', [
-			'getAllProgress',
-		]);
-		progressService.getAllProgress.and.resolveTo([]);
+		progressService = {
+			getAllProgress: vi
+				.fn()
+				.mockName('ReadingProgressService.getAllProgress'),
+		} as unknown as MockedObject<ReadingProgressService>;
+		progressService.getAllProgress.mockResolvedValue([]);
 
 		TestBed.configureTestingModule({
 			imports: [LatestReadsComponent, SharedTestingModule],
@@ -100,7 +104,7 @@ describe('LatestReadsComponent', () => {
 	});
 
 	it('links chapters and "Retomar" to the route of the reader', async () => {
-		progressService.getAllProgress.and.resolveTo([
+		progressService.getAllProgress.mockResolvedValue([
 			read('b1', 'c1', 2),
 			read('b1', 'c2', 1),
 		]);
@@ -114,7 +118,7 @@ describe('LatestReadsComponent', () => {
 	});
 
 	it('gives the keyboard one link to the book, not two', async () => {
-		progressService.getAllProgress.and.resolveTo([read('b1', 'c1', 1)]);
+		progressService.getAllProgress.mockResolvedValue([read('b1', 'c1', 1)]);
 		await render();
 
 		const links = all('a[href="/books/b1"]');
@@ -125,13 +129,13 @@ describe('LatestReadsComponent', () => {
 	});
 
 	it('shows the chapter number as the API sends it', async () => {
-		progressService.getAllProgress.and.resolveTo([
+		progressService.getAllProgress.mockResolvedValue([
 			read('b1', 'c1', 1),
 			read('b1', 'c2', 2),
 		]);
 		// The API serializes the decimal column as text.
 		const index = (value: string) => value as unknown as number;
-		chapterService.getChaptersBatch.and.returnValue(
+		chapterService.getChaptersBatch.mockReturnValue(
 			of([
 				chapter('c1', { index: index('118.00000') }),
 				chapter('c2', { index: index('9.50000'), title: '' }),
@@ -146,7 +150,7 @@ describe('LatestReadsComponent', () => {
 	});
 
 	it('puts the latest reading first and highlights only it', async () => {
-		progressService.getAllProgress.and.resolveTo([
+		progressService.getAllProgress.mockResolvedValue([
 			read('b1', 'c1', 3 * 24 * 60),
 			read('b2', 'c2', 0),
 		]);
@@ -162,7 +166,7 @@ describe('LatestReadsComponent', () => {
 	});
 
 	it('downloads right away only the covers of the first screen', async () => {
-		progressService.getAllProgress.and.resolveTo(
+		progressService.getAllProgress.mockResolvedValue(
 			[1, 2, 3, 4].map((n) => read(`b${n}`, `c${n}`, 0)),
 		);
 		await render();
@@ -179,7 +183,7 @@ describe('LatestReadsComponent', () => {
 				sensitiveContent: [{ id: 's1', name: 'Gore' }],
 			},
 		});
-		progressService.getAllProgress.and.resolveTo([
+		progressService.getAllProgress.mockResolvedValue([
 			read('b1', 'c1', 1),
 			read('b2', 'c2', 2),
 		]);
@@ -206,7 +210,7 @@ describe('LatestReadsComponent', () => {
 				],
 			},
 		});
-		progressService.getAllProgress.and.resolveTo([
+		progressService.getAllProgress.mockResolvedValue([
 			read('b1', 'c1', 0),
 			read('b2', 'c2', 0),
 		]);
@@ -224,7 +228,7 @@ describe('LatestReadsComponent', () => {
 
 	it('explains that everything is hidden and offers to show it', async () => {
 		books({ b1: { sensitiveContent: [{ id: 's1', name: 'Gore' }] } });
-		progressService.getAllProgress.and.resolveTo([read('b1', 'c1', 0)]);
+		progressService.getAllProgress.mockResolvedValue([read('b1', 'c1', 0)]);
 		await render();
 
 		expect(texts('.message h2')).toEqual([
@@ -240,7 +244,7 @@ describe('LatestReadsComponent', () => {
 
 	it('tells an empty history apart from one still being read', async () => {
 		let finish: (progress: ReadingProgress[]) => void = () => {};
-		progressService.getAllProgress.and.returnValue(
+		progressService.getAllProgress.mockReturnValue(
 			new Promise((resolve) => {
 				finish = resolve;
 			}),
@@ -253,7 +257,7 @@ describe('LatestReadsComponent', () => {
 		expect(all('.message').length).toBe(0);
 
 		finish([]);
-		await settle();
+		await settle(fixture);
 
 		expect(all('.skeleton').length).toBe(0);
 		expect(texts('.message h2')).toEqual([
@@ -273,23 +277,25 @@ describe('LatestReadsComponent', () => {
 
 	for (const request of ['books', 'chapters']) {
 		it(`shows an error with a retry when the ${request} fail`, async () => {
-			spyOn(console, 'error');
-			progressService.getAllProgress.and.resolveTo([read('b1', 'c1', 0)]);
+			vi.spyOn(console, 'error').mockReturnValue(undefined);
+			progressService.getAllProgress.mockResolvedValue([
+				read('b1', 'c1', 0),
+			]);
 			const spy =
 				request === 'books'
 					? bookService.getBooksByIds
 					: chapterService.getChaptersBatch;
-			spy.and.returnValue(throwError(() => new Error('offline')));
+			spy.mockReturnValue(throwError(() => new Error('offline')));
 			await render();
 
 			expect(all('[role="alert"]').length).toBe(1);
 
 			books();
-			chapterService.getChaptersBatch.and.returnValue(
+			chapterService.getChaptersBatch.mockReturnValue(
 				of([chapter('c1')]),
 			);
 			messageButton().click();
-			await settle();
+			await settle(fixture);
 
 			expect(all('[role="alert"]').length).toBe(0);
 			expect(texts('.title-link')).toEqual(['Livro b1']);
@@ -298,7 +304,7 @@ describe('LatestReadsComponent', () => {
 
 	it('follows the session: other history, sensitive content hidden again', async () => {
 		books({ b1: { sensitiveContent: [{ id: 's1', name: 'Gore' }] } });
-		progressService.getAllProgress.and.callFake(async (userId) =>
+		progressService.getAllProgress.mockImplementation(async (userId) =>
 			userId === 'u1' ? [read('b1', 'c1', 0)] : [read('b2', 'c2', 0)],
 		);
 		userIdSignal.set('u1');
@@ -310,7 +316,7 @@ describe('LatestReadsComponent', () => {
 		userIdSignal.set(null);
 		fixture.detectChanges();
 		expect(all('.title-link').length).toBe(0);
-		await settle();
+		await settle(fixture);
 
 		expect(texts('.title-link')).toEqual(['Livro b2']);
 		expect(toggle().getAttribute('aria-pressed')).toBe('false');
@@ -318,7 +324,7 @@ describe('LatestReadsComponent', () => {
 
 	it('drops the answer of the previous session when it arrives late', async () => {
 		let finishFirst: (progress: ReadingProgress[]) => void = () => {};
-		progressService.getAllProgress.and.callFake((userId) =>
+		progressService.getAllProgress.mockImplementation((userId) =>
 			userId === 'u1'
 				? new Promise((resolve) => {
 						finishFirst = resolve;
@@ -332,9 +338,9 @@ describe('LatestReadsComponent', () => {
 
 		userIdSignal.set(null);
 		fixture.detectChanges();
-		await settle();
+		await settle(fixture);
 		finishFirst([read('b1', 'c1', 0)]);
-		await settle();
+		await settle(fixture);
 
 		expect(texts('.title-link')).toEqual(['Livro b2']);
 	});

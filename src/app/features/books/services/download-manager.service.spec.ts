@@ -11,15 +11,15 @@ describe('DownloadManagerService', () => {
 				{ provide: UserTokenService, useValue: { accessToken: null } },
 				{
 					provide: NotificationService,
-					useValue: jasmine.createSpyObj('NotificationService', [
-						'error',
-					]),
+					useValue: {
+						error: vi.fn().mockName('NotificationService.error'),
+					},
 				},
 			],
 		});
 		const ongoingWork = TestBed.inject(OngoingWorkService);
 		let failFetch!: (reason: Error) => void;
-		spyOn(window, 'fetch').and.returnValue(
+		vi.spyOn(window, 'fetch').mockReturnValue(
 			new Promise((_, reject) => {
 				failFetch = reject;
 			}),
@@ -30,10 +30,10 @@ describe('DownloadManagerService', () => {
 			'Lâmina Rubra',
 			'images',
 		);
-		expect(ongoingWork.isWorking()).toBeTrue();
+		expect(ongoingWork.isWorking()).toBe(true);
 
 		failFetch(new Error('sem rede'));
 		await new Promise((resolve) => setTimeout(resolve));
-		expect(ongoingWork.isWorking()).toBeFalse();
+		expect(ongoingWork.isWorking()).toBe(false);
 	});
 });

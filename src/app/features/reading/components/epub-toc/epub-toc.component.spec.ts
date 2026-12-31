@@ -44,7 +44,7 @@ describe('EpubTocComponent', () => {
 	});
 
 	it('is a dialog that Escape closes when it opens over the page', () => {
-		const closed = jasmine.createSpy();
+		const closed = vi.fn();
 		fixture.componentInstance.closed.subscribe(closed);
 		fixture.componentRef.setInput('dialogTitle', 'O Último Farol');
 		fixture.detectChanges();

@@ -18,18 +18,18 @@ describe('animatePageChange', () => {
 		) as ActivatedRouteSnapshot;
 
 	const isAnimated = (from: string, to: string) => {
-		const transition = jasmine.createSpyObj('ViewTransition', [
-			'skipTransition',
-		]);
-		transition.finished = Promise.resolve();
+		const transition = {
+			skipTransition: vi.fn().mockName('ViewTransition.skipTransition'),
+			finished: Promise.resolve(),
+		};
 		TestBed.runInInjectionContext(() =>
 			animatePageChange({
 				transition,
 				from: route(from),
 				to: route(to),
-			} as ViewTransitionInfo),
+			} as unknown as ViewTransitionInfo),
 		);
-		return !transition.skipTransition.calls.any();
+		return !(vi.mocked(transition.skipTransition).mock.calls.length > 0);
 	};
 
 	beforeEach(() => {
@@ -45,14 +45,14 @@ describe('animatePageChange', () => {
 	});
 
 	it('animates the change to another page', () => {
-		expect(isAnimated('books', 'books/b1')).toBeTrue();
-		expect(isAnimated('books/b1', 'books/b1/c1')).toBeTrue();
+		expect(isAnimated('books', 'books/b1')).toBe(true);
+		expect(isAnimated('books/b1', 'books/b1/c1')).toBe(true);
 	});
 
 	it('does not animate filters, chapters nor the dashboard', () => {
-		expect(isAnimated('books', 'books')).toBeFalse();
-		expect(isAnimated('books/b1/c1', 'books/b1/c2')).toBeFalse();
-		expect(isAnimated('dashboard/books', 'dashboard/users')).toBeFalse();
+		expect(isAnimated('books', 'books')).toBe(false);
+		expect(isAnimated('books/b1/c1', 'books/b1/c2')).toBe(false);
+		expect(isAnimated('dashboard/books', 'dashboard/users')).toBe(false);
 	});
 
 	it('keeps the cover when only the tab of the book changes', () => {
@@ -74,7 +74,7 @@ describe('animatePageChange', () => {
 		document.body.append(card);
 		TestBed.inject(TravellingCoverService).choose('b1', card);
 
-		expect(isAnimated('books', 'books/b1')).toBeFalse();
+		expect(isAnimated('books', 'books/b1')).toBe(false);
 		expect(card.style.viewTransitionName).toBe('');
 		card.remove();
 	});

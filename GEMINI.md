@@ -21,7 +21,7 @@
 - **Environment Management:** Automated environment variable generation via `scripts/generate-env.ts`.
 - **Branding:** Custom icon generation script (`scripts/generate-icons.sh`) from SVG assets.
 - **Quality & Maintenance:**
-  - Robust testing setup with Karma and Jasmine.
+  - Tests run with Vitest in a real Chromium (`npm run test:headless`). Set `CHROME_BIN` to use an installed Chrome, or run `npx playwright install chromium` once.
   - Modular project structure for better feature encapsulation.
 - **Deployment:** Multi-stage Docker builds optimized for production.
 

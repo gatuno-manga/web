@@ -1,10 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import type { Mock } from 'vitest';
 import { ReaderSettingsPanelComponent } from './reader-settings-panel.component';
 
 describe('ReaderSettingsPanelComponent', () => {
 	let fixture: ComponentFixture<ReaderSettingsPanelComponent>;
-	let closed: jasmine.Spy;
+	let closed: Mock;
 
 	beforeEach(() => {
 		TestBed.configureTestingModule({
@@ -12,7 +13,7 @@ describe('ReaderSettingsPanelComponent', () => {
 			providers: [provideHttpClient()],
 		});
 		fixture = TestBed.createComponent(ReaderSettingsPanelComponent);
-		closed = jasmine.createSpy('closed');
+		closed = vi.fn().mockName('closed');
 		fixture.componentInstance.closed.subscribe(closed);
 		fixture.detectChanges();
 	});

@@ -5,17 +5,20 @@ import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { AuthService } from '@core/services/auth/auth.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { NEVER, of, throwError } from 'rxjs';
+import type { Mock, MockedObject } from 'vitest';
 import { RegisterComponent } from './register.component';
 
 describe('RegisterComponent', () => {
 	let fixture: ComponentFixture<RegisterComponent>;
 	let component: RegisterComponent;
 	let host: HTMLElement;
-	let auth: jasmine.SpyObj<AuthService>;
-	let navigate: jasmine.Spy;
+	let auth: MockedObject<AuthService>;
+	let navigate: Mock;
 
 	async function create(returnUrl?: string): Promise<void> {
-		auth = jasmine.createSpyObj<AuthService>('AuthService', ['register']);
+		auth = {
+			register: vi.fn().mockName('AuthService.register'),
+		} as unknown as MockedObject<AuthService>;
 		await TestBed.configureTestingModule({
 			imports: [RegisterComponent, SharedTestingModule],
 			providers: [
@@ -34,9 +37,9 @@ describe('RegisterComponent', () => {
 			],
 		}).compileComponents();
 
-		navigate = spyOn(TestBed.inject(Router), 'navigateByUrl').and.resolveTo(
-			true,
-		);
+		navigate = vi
+			.spyOn(TestBed.inject(Router), 'navigateByUrl')
+			.mockResolvedValue(true);
 		fixture = TestBed.createComponent(RegisterComponent);
 		component = fixture.componentInstance;
 		host = fixture.nativeElement;
@@ -58,7 +61,7 @@ describe('RegisterComponent', () => {
 	}
 
 	const rejectWith = (status: number, message: string | string[]) =>
-		auth.register.and.returnValue(
+		auth.register.mockReturnValue(
 			throwError(
 				() => new HttpErrorResponse({ status, error: { message } }),
 			),
@@ -70,22 +73,27 @@ describe('RegisterComponent', () => {
 
 	it('creates the account and goes home', async () => {
 		await create();
-		auth.register.and.returnValue(of(new HttpResponse<never>()));
+		auth.register.mockReturnValue(of(new HttpResponse<never>()));
 		await submit();
 
-		expect(auth.register).toHaveBeenCalledOnceWith({
+		expect(auth.register).toHaveBeenCalledTimes(1);
+
+		expect(auth.register).toHaveBeenCalledWith({
 			email: 'luna@exemplo.com',
 			password: 'Certa123!',
 		});
-		expect(navigate).toHaveBeenCalledOnceWith('/home');
+		expect(navigate).toHaveBeenCalledTimes(1);
+		expect(navigate).toHaveBeenCalledWith('/home');
 	});
 
 	it('returns to the page the person came from', async () => {
 		await create('/library');
-		auth.register.and.returnValue(of(new HttpResponse<never>()));
+		auth.register.mockReturnValue(of(new HttpResponse<never>()));
 		await submit();
 
-		expect(navigate).toHaveBeenCalledOnceWith('/library');
+		expect(navigate).toHaveBeenCalledTimes(1);
+
+		expect(navigate).toHaveBeenCalledWith('/library');
 	});
 
 	for (const [rule, password] of [
@@ -118,7 +126,7 @@ describe('RegisterComponent', () => {
 		await submit('Certa123?', 'Certa123!');
 		component.form.controls.password.setValue('Certa123!');
 
-		expect(component.form.valid).toBeTrue();
+		expect(component.form.valid).toBe(true);
 	});
 
 	it('shows an e-mail already in use on its field', async () => {
@@ -151,7 +159,7 @@ describe('RegisterComponent', () => {
 
 	it('sends one request however often the form is submitted', async () => {
 		await create();
-		auth.register.and.returnValue(NEVER);
+		auth.register.mockReturnValue(NEVER);
 		await submit();
 		await submit();
 

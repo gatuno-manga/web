@@ -14,8 +14,11 @@ describe('NotificationSettingsService', () => {
 	const swPush = {
 		isEnabled: true,
 		subscription,
-		requestSubscription: jasmine.createSpy('requestSubscription'),
-		unsubscribe: jasmine.createSpy('unsubscribe').and.resolveTo(),
+		requestSubscription: vi.fn().mockName('requestSubscription'),
+		unsubscribe: vi
+			.fn()
+			.mockName('unsubscribe')
+			.mockResolvedValue(undefined),
 	};
 
 	const create = () => {
@@ -32,23 +35,23 @@ describe('NotificationSettingsService', () => {
 		};
 	};
 	const setPermission = (value: NotificationPermission) =>
-		spyOnProperty(Notification, 'permission').and.returnValue(value);
+		vi.spyOn(Notification, 'permission', 'get').mockReturnValue(value);
 
 	it('knows when the browser blocked the notifications', () => {
 		setPermission('denied');
 
-		expect(create().service.isPushDenied()).toBeTrue();
+		expect(create().service.isPushDenied()).toBe(true);
 	});
 
 	it('does not take a question not answered yet for a block', () => {
 		setPermission('default');
 
-		expect(create().service.isPushDenied()).toBeFalse();
+		expect(create().service.isPushDenied()).toBe(false);
 	});
 
 	it('holds site updates until the API knows the subscription the browser created', async () => {
 		let allow!: (subscription: unknown) => void;
-		swPush.requestSubscription.and.returnValue(
+		swPush.requestSubscription.mockReturnValue(
 			new Promise((resolve) => {
 				allow = resolve;
 			}),
@@ -63,13 +66,13 @@ describe('NotificationSettingsService', () => {
 		});
 		await nextStep();
 		expect(swPush.requestSubscription).toHaveBeenCalled();
-		expect(ongoingWork.isWorking()).toBeTrue();
+		expect(ongoingWork.isWorking()).toBe(true);
 
 		allow({ endpoint: 'https://push.test/1' });
 		await nextStep();
 		http.expectOne('/notifications/push/subscribe').flush({});
 		await done;
-		expect(ongoingWork.isWorking()).toBeFalse();
+		expect(ongoingWork.isWorking()).toBe(false);
 	});
 
 	it('tells the API which subscription to delete', async () => {
@@ -89,6 +92,6 @@ describe('NotificationSettingsService', () => {
 		await done;
 
 		expect(swPush.unsubscribe).toHaveBeenCalled();
-		expect(service.isPushEnabled()).toBeFalse();
+		expect(service.isPushEnabled()).toBe(false);
 	});
 });

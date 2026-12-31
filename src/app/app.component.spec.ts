@@ -6,10 +6,12 @@ import { AppComponent } from './app.component';
 
 describe('AppComponent', () => {
 	beforeEach(async () => {
-		const sensitiveSpy = jasmine.createSpyObj('SensitiveContentService', [
-			'getContentAllow',
-		]);
-		sensitiveSpy.allowContentSignal = signal([]);
+		const sensitiveSpy = {
+			getContentAllow: vi
+				.fn()
+				.mockName('SensitiveContentService.getContentAllow'),
+			allowContentSignal: signal([]),
+		};
 
 		await TestBed.configureTestingModule({
 			imports: [AppComponent, SharedTestingModule],

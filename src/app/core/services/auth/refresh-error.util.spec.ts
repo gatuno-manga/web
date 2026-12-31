@@ -45,7 +45,7 @@ describe('refresh-error.util', () => {
 					status: 401,
 					error: { code },
 				});
-				expect(isDeadSessionRefreshError(err)).toBeTrue();
+				expect(isDeadSessionRefreshError(err)).toBe(true);
 			}
 		});
 
@@ -55,7 +55,7 @@ describe('refresh-error.util', () => {
 					isDeadSessionRefreshError(
 						new HttpErrorResponse({ status }),
 					),
-				).toBeFalse();
+				).toBe(false);
 			}
 		});
 	});
@@ -71,7 +71,7 @@ describe('refresh-error.util', () => {
 						},
 					}),
 				),
-			).toBeTrue();
+			).toBe(true);
 
 			expect(
 				isRefreshInProgressError(
@@ -80,7 +80,7 @@ describe('refresh-error.util', () => {
 						error: { code: 'OTHER_CONFLICT' },
 					}),
 				),
-			).toBeFalse();
+			).toBe(false);
 		});
 	});
 
@@ -93,7 +93,7 @@ describe('refresh-error.util', () => {
 						error: { code: REFRESH_ERROR_CODES.CSRF_TOKEN_INVALID },
 					}),
 				),
-			).toBeTrue();
+			).toBe(true);
 
 			expect(
 				isCsrfTokenInvalidError(
@@ -102,7 +102,7 @@ describe('refresh-error.util', () => {
 						error: { code: 'FORBIDDEN' },
 					}),
 				),
-			).toBeFalse();
+			).toBe(false);
 		});
 	});
 

@@ -147,7 +147,7 @@ describe('Sessão com várias abas abertas', () => {
 		describe(name, () => {
 			beforeEach(() => {
 				if (!hasWebLocks) {
-					spyOnProperty(navigator, 'locks').and.returnValue(
+					vi.spyOn(navigator, 'locks', 'get').mockReturnValue(
 						undefined as unknown as LockManager,
 					);
 				}
@@ -201,10 +201,10 @@ describe('Sessão com várias abas abertas', () => {
 				await loggedOut;
 				await settle();
 
-				expect(cookies.has('accessToken')).toBeFalse();
+				expect(cookies.has('accessToken')).toBe(false);
 				for (const { tokens } of tabs) {
 					expect(tokens.accessToken).toBeNull();
-					expect(tokens.hasValidRefreshToken).toBeFalse();
+					expect(tokens.hasValidRefreshToken).toBe(false);
 				}
 			});
 
@@ -217,8 +217,8 @@ describe('Sessão com várias abas abertas', () => {
 				const waitingResult = refresh(waiting);
 
 				expect(await stuckResult).toBeInstanceOf(Error);
-				expect(stuckRequest.cancelled).toBeTrue();
-				expect(stuck.tokens.hasValidRefreshToken).toBeTrue();
+				expect(stuckRequest.cancelled).toBe(true);
+				expect(stuck.tokens.hasValidRefreshToken).toBe(true);
 
 				const renewed = createToken('novo', 900);
 				(await nextRequest('/auth/refresh')).flush({
@@ -241,11 +241,11 @@ describe('Sessão com várias abas abertas', () => {
 				await loggedOut;
 
 				expect(await stuckResult).toBeInstanceOf(Error);
-				expect(stuckRequest.cancelled).toBeTrue();
-				expect(cookies.has('accessToken')).toBeFalse();
+				expect(stuckRequest.cancelled).toBe(true);
+				expect(cookies.has('accessToken')).toBe(false);
 				for (const { tokens } of tabs) {
 					expect(tokens.accessToken).toBeNull();
-					expect(tokens.hasValidRefreshToken).toBeFalse();
+					expect(tokens.hasValidRefreshToken).toBe(false);
 				}
 			});
 		});
@@ -261,8 +261,8 @@ describe('Sessão com várias abas abertas', () => {
 		await loggedOut;
 		await settle();
 
-		expect(request.cancelled).toBeTrue();
-		expect(cookies.has('accessToken')).toBeFalse();
+		expect(request.cancelled).toBe(true);
+		expect(cookies.has('accessToken')).toBe(false);
 		expect(other.tokens.accessToken).toBeNull();
 	});
 
@@ -298,7 +298,7 @@ describe('Sessão com várias abas abertas', () => {
 		tab.tokens.setTokens(newSession, 'csrf-login');
 
 		expect(await result).toBeInstanceOf(Error);
-		expect(request.cancelled).toBeTrue();
+		expect(request.cancelled).toBe(true);
 		expect(tab.tokens.accessToken).toBe(newSession);
 	});
 
@@ -346,7 +346,7 @@ describe('Sessão com várias abas abertas', () => {
 
 		(await nextRequest('/auth/refresh')).error(new ProgressEvent('error'));
 		expect(await firstResult).toBeInstanceOf(HttpErrorResponse);
-		expect(first.tokens.hasValidRefreshToken).toBeTrue();
+		expect(first.tokens.hasValidRefreshToken).toBe(true);
 
 		(await nextRequest('/auth/refresh')).flush({ accessToken: renewed });
 		expect(await secondResult).toBe(renewed);
@@ -369,7 +369,7 @@ describe('Sessão com várias abas abertas', () => {
 		expect(pendingRequests('/auth/refresh').length).toBe(0);
 		for (const { tokens } of tabs) {
 			expect(tokens.accessToken).toBeNull();
-			expect(tokens.hasValidRefreshToken).toBeFalse();
+			expect(tokens.hasValidRefreshToken).toBe(false);
 		}
 	});
 
@@ -386,7 +386,7 @@ describe('Sessão com várias abas abertas', () => {
 		expect(await waitingResult).toBeInstanceOf(Error);
 		expect(pendingRequests('/auth/refresh').length).toBe(0);
 		expect(waiting.tokens.accessToken).toBeNull();
-		expect(waiting.tokens.hasValidRefreshToken).toBeFalse();
+		expect(waiting.tokens.hasValidRefreshToken).toBe(false);
 	});
 
 	it('deve descartar o token que chega depois que a sessão foi encerrada', async () => {
@@ -400,7 +400,7 @@ describe('Sessão com várias abas abertas', () => {
 
 		expect(await result).toBeInstanceOf(Error);
 		await settle();
-		expect(cookies.has('accessToken')).toBeFalse();
+		expect(cookies.has('accessToken')).toBe(false);
 		expect(localStorage.getItem('gatuno-session-intent')).toBeNull();
 		expect(refreshing.tokens.accessToken).toBeNull();
 		expect(leaving.tokens.accessToken).toBeNull();

@@ -24,7 +24,7 @@ describe('SideNavComponent', () => {
 	});
 
 	it('should emit close when onClose is called', () => {
-		spyOn(component.close, 'emit');
+		vi.spyOn(component.close, 'emit').mockReturnValue(undefined);
 		component.onClose();
 		expect(component.close.emit).toHaveBeenCalled();
 	});

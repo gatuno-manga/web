@@ -10,13 +10,11 @@ describe('IconsComponent', () => {
 	let component: IconsComponent;
 	let fixture: ComponentFixture<IconsComponent>;
 	const mockIconRegistry = {
-		getIcon: jasmine
-			.createSpy('getIcon')
-			.and.returnValue(of('<svg></svg>')),
+		getIcon: vi.fn().mockName('getIcon').mockReturnValue(of('<svg></svg>')),
 	};
 	const mockSanitizer = {
 		bypassSecurityTrustHtml: (v: any) => v,
-		sanitize: jasmine.createSpy('sanitize').and.returnValue(''),
+		sanitize: vi.fn().mockName('sanitize').mockReturnValue(''),
 	} as any;
 
 	beforeEach(async () => {

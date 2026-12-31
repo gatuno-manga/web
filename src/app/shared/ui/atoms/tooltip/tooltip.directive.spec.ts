@@ -3,12 +3,7 @@ import {
 	Component,
 	DebugElement,
 } from '@angular/core';
-import {
-	ComponentFixture,
-	fakeAsync,
-	TestBed,
-	tick,
-} from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { TooltipDirective } from './tooltip.directive';
 
@@ -45,9 +40,10 @@ describe('TooltipDirective', () => {
 		expect(directive).toBeTruthy();
 	});
 
-	it('should show tooltip on mouseenter', fakeAsync(() => {
+	it('should show tooltip on mouseenter', async () => {
+		vi.useFakeTimers();
 		buttonEl.triggerEventHandler('mouseenter', null);
-		tick(200); // Wait for timeout
+		await vi.advanceTimersByTimeAsync(200); // Wait for timeout
 		fixture.detectChanges();
 
 		const tooltip = document.querySelector('.gatuno-custom-tooltip');
@@ -56,17 +52,18 @@ describe('TooltipDirective', () => {
 
 		// Flush remaining timers
 		buttonEl.triggerEventHandler('mouseleave', null);
-		tick(200);
-	}));
+		await vi.advanceTimersByTimeAsync(200);
+	});
 
-	it('should leave the page once the pointer leaves', fakeAsync(() => {
+	it('should leave the page once the pointer leaves', async () => {
+		vi.useFakeTimers();
 		buttonEl.triggerEventHandler('mouseenter', null);
-		tick(200);
+		await vi.advanceTimersByTimeAsync(200);
 		expect(document.querySelector('.gatuno-custom-tooltip')).toBeTruthy();
 
 		buttonEl.triggerEventHandler('mouseleave', null);
-		tick();
+		await vi.advanceTimersByTimeAsync(0);
 
 		expect(document.querySelector('.gatuno-custom-tooltip')).toBeNull();
-	}));
+	});
 });

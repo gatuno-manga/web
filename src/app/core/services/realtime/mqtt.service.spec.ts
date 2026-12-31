@@ -12,15 +12,16 @@ import { NOTIFICATIONS_ENABLED } from '@core/tokens/notifications-enabled.token'
 import { WINDOW } from '@core/tokens/window.token';
 import type { IClientOptions, MqttClient } from 'mqtt';
 import { Subject } from 'rxjs';
+import type { Mock, MockedObject } from 'vitest';
 import { MqttService } from './mqtt.service';
 import { NetworkStatusService } from './network-status.service';
 
 describe('MqttService', () => {
 	let service: MqttService;
 	let _httpMock: HttpTestingController;
-	let userTokenServiceSpy: jasmine.SpyObj<UserTokenService>;
-	let networkStatusServiceSpy: jasmine.SpyObj<NetworkStatusService>;
-	let notificationServiceSpy: jasmine.SpyObj<NotificationService>;
+	let userTokenServiceSpy: MockedObject<UserTokenService>;
+	let networkStatusServiceSpy: MockedObject<NetworkStatusService>;
+	let notificationServiceSpy: MockedObject<NotificationService>;
 	let notificationsEnabledSignal = signal(true);
 	const accessToken = signal<string | null>('mock-jwt-token');
 
@@ -65,37 +66,31 @@ describe('MqttService', () => {
 			},
 		};
 
-		userTokenServiceSpy = jasmine.createSpyObj(
-			'UserTokenService',
-			['userIdSignal', 'refreshTokens'],
-			{
-				accessTokenSignal: accessToken,
-				hasValidAccessToken: true,
-			},
-		);
+		userTokenServiceSpy = {
+			userIdSignal: vi.fn().mockName('UserTokenService.userIdSignal'),
+			refreshTokens: vi.fn().mockName('UserTokenService.refreshTokens'),
+			accessTokenSignal: accessToken,
+			hasValidAccessToken: true,
+		} as unknown as typeof userTokenServiceSpy;
 		Object.defineProperty(userTokenServiceSpy, 'accessToken', {
 			get: () => accessToken(),
 			configurable: true,
 		});
-		userTokenServiceSpy.userIdSignal.and.returnValue('user-123');
+		userTokenServiceSpy.userIdSignal.mockReturnValue('user-123');
 
-		networkStatusServiceSpy = jasmine.createSpyObj(
-			'NetworkStatusService',
-			[],
-			{
-				wentOffline$: offline$.asObservable(),
-				wentOnline$: online$.asObservable(),
-				isOnline,
-			},
-		);
+		networkStatusServiceSpy = {
+			wentOffline$: offline$.asObservable(),
+			wentOnline$: online$.asObservable(),
+			isOnline,
+		} as unknown as typeof networkStatusServiceSpy;
 
-		notificationServiceSpy = jasmine.createSpyObj('NotificationService', [
-			'show',
-			'success',
-			'error',
-			'info',
-			'warning',
-		]);
+		notificationServiceSpy = {
+			show: vi.fn().mockName('NotificationService.show'),
+			success: vi.fn().mockName('NotificationService.success'),
+			error: vi.fn().mockName('NotificationService.error'),
+			info: vi.fn().mockName('NotificationService.info'),
+			warning: vi.fn().mockName('NotificationService.warning'),
+		} as unknown as MockedObject<NotificationService>;
 
 		notificationsEnabledSignal = signal(true);
 
@@ -123,7 +118,7 @@ describe('MqttService', () => {
 
 		_httpMock = TestBed.inject(HttpTestingController);
 		service = TestBed.inject(MqttService);
-		spyOn<any>(service, 'loadMqttLibrary').and.resolveTo({
+		vi.spyOn(service as any, 'loadMqttLibrary').mockResolvedValue({
 			connect: () => {
 				throw new Error('createMqttClient must be stubbed');
 			},
@@ -206,18 +201,18 @@ describe('MqttService', () => {
 	});
 
 	function createMockMqttClient(): {
-		client: jasmine.SpyObj<MqttClient>;
+		client: MockedObject<MqttClient>;
 		emit: (event: string, ...args: unknown[]) => void;
 	} {
 		const handlers = new Map<string, Array<(...args: unknown[]) => void>>();
-		const client = jasmine.createSpyObj<MqttClient>('MqttClient', [
-			'on',
-			'end',
-			'subscribe',
-			'unsubscribe',
-			'publish',
-		]);
-		client.on.and.callFake(((
+		const client = {
+			on: vi.fn().mockName('MqttClient.on'),
+			end: vi.fn().mockName('MqttClient.end'),
+			subscribe: vi.fn().mockName('MqttClient.subscribe'),
+			unsubscribe: vi.fn().mockName('MqttClient.unsubscribe'),
+			publish: vi.fn().mockName('MqttClient.publish'),
+		};
+		client.on.mockImplementation(((
 			event: string,
 			cb: (...args: unknown[]) => void,
 		) => {
@@ -225,12 +220,12 @@ describe('MqttService', () => {
 			list.push(cb);
 			handlers.set(event, list);
 			return client;
-		}) as MqttClient['on']);
-		client.subscribe.and.returnValue(client);
-		client.unsubscribe.and.returnValue(client);
+		}) as any);
+		client.subscribe.mockReturnValue(client);
+		client.unsubscribe.mockReturnValue(client);
 
 		return {
-			client,
+			client: client as unknown as MockedObject<MqttClient>,
 			emit: (event: string, ...args: unknown[]) => {
 				for (const cb of handlers.get(event) ?? []) {
 					cb(...args);
@@ -240,37 +235,36 @@ describe('MqttService', () => {
 	}
 
 	describe('Connection Lifecycle', () => {
-		let fakeClient: jasmine.SpyObj<MqttClient>;
+		let fakeClient: MockedObject<MqttClient>;
 
 		beforeEach(() => {
-			fakeClient = jasmine.createSpyObj('MqttClient', [
-				'on',
-				'end',
-				'subscribe',
-				'unsubscribe',
-				'publish',
-			]);
-			fakeClient.on.and.returnValue(fakeClient);
-			fakeClient.subscribe.and.returnValue(fakeClient);
-			fakeClient.unsubscribe.and.returnValue(fakeClient);
+			fakeClient = {
+				on: vi.fn().mockName('MqttClient.on'),
+				end: vi.fn().mockName('MqttClient.end'),
+				subscribe: vi.fn().mockName('MqttClient.subscribe'),
+				unsubscribe: vi.fn().mockName('MqttClient.unsubscribe'),
+				publish: vi.fn().mockName('MqttClient.publish'),
+			} as unknown as MockedObject<MqttClient>;
+			fakeClient.on.mockReturnValue(fakeClient);
+			fakeClient.subscribe.mockReturnValue(fakeClient);
+			fakeClient.unsubscribe.mockReturnValue(fakeClient);
 		});
 
 		it('should connect using resolved broker config and credentials', async () => {
 			mockWindow.location.protocol = 'https:';
 			mockEnv.mqttBrokerUrl = 'wss://gatuno.canto.internal/mqtt/';
 
-			const mqttConnectSpy = spyOn<any>(
-				service,
-				'createMqttClient',
-			).and.returnValue(fakeClient);
+			const mqttConnectSpy = vi
+				.spyOn(service as any, 'createMqttClient')
+				.mockReturnValue(fakeClient);
 
 			service.connect();
 			await settleLibraryLoad();
 
 			expect(mqttConnectSpy).toHaveBeenCalledWith(
-				jasmine.any(Function),
+				expect.any(Function),
 				'wss://gatuno.canto.internal/mqtt/',
-				jasmine.objectContaining({
+				expect.objectContaining({
 					protocol: 'wss',
 					username: 'user-123',
 					password: 'mock-jwt-token',
@@ -285,7 +279,9 @@ describe('MqttService', () => {
 			Object.defineProperty(userTokenServiceSpy, 'accessToken', {
 				get: () => null,
 			});
-			const mqttConnectSpy = spyOn<any>(service, 'createMqttClient');
+			const mqttConnectSpy = vi
+				.spyOn(service as any, 'createMqttClient')
+				.mockReturnValue(undefined);
 
 			service.connect();
 			await settleLibraryLoad();
@@ -297,7 +293,9 @@ describe('MqttService', () => {
 		});
 
 		it('should disconnect cleanly and reset state', async () => {
-			spyOn<any>(service, 'createMqttClient').and.returnValue(fakeClient);
+			vi.spyOn(service as any, 'createMqttClient').mockReturnValue(
+				fakeClient,
+			);
 			service.connect();
 			await settleLibraryLoad();
 
@@ -307,14 +305,14 @@ describe('MqttService', () => {
 			expect(service.connectionState()).toBe(
 				WebSocketConnectionState.DISCONNECTED,
 			);
-			expect(service.connected()).toBeFalse();
+			expect(service.connected()).toBe(false);
 		});
 	});
 
 	describe('Dynamic Topics & Reconnect Ref-Counting', () => {
 		it('should not inflate subscribedTopics ref-counts when connect fires multiple times', async () => {
 			const mock = createMockMqttClient();
-			spyOn<any>(service, 'createMqttClient').and.returnValue(
+			vi.spyOn(service as any, 'createMqttClient').mockReturnValue(
 				mock.client,
 			);
 
@@ -325,7 +323,7 @@ describe('MqttService', () => {
 				data: { topics: ['user/123/notifications', 'books/global'] },
 			});
 
-			expect(mock.client.subscribe.calls.count()).toBe(2);
+			expect(vi.mocked(mock.client.subscribe).mock.calls.length).toBe(2);
 			expect(
 				(service as any).subscribedTopics.get('user/123/notifications'),
 			).toBe(1);
@@ -346,7 +344,7 @@ describe('MqttService', () => {
 			});
 
 			// resubscribeAll() subscribes the 2 existing topics + 1 newly added dynamic topic = 3 new calls (5 total)
-			expect(mock.client.subscribe.calls.count()).toBe(5);
+			expect(vi.mocked(mock.client.subscribe).mock.calls.length).toBe(5);
 			expect(
 				(service as any).subscribedTopics.get('user/123/notifications'),
 			).toBe(1);
@@ -361,10 +359,10 @@ describe('MqttService', () => {
 		it('should preserve dynamicTopics without inflating ref-counts across offline/online reconnect', async () => {
 			const firstMock = createMockMqttClient();
 			const secondMock = createMockMqttClient();
-			const createSpy = spyOn<any>(
-				service,
-				'createMqttClient',
-			).and.returnValues(firstMock.client, secondMock.client);
+			const createSpy = vi
+				.spyOn(service as any, 'createMqttClient')
+				.mockReturnValueOnce(firstMock.client)
+				.mockReturnValueOnce(secondMock.client);
 
 			service.connect();
 			await settleLibraryLoad();
@@ -387,7 +385,9 @@ describe('MqttService', () => {
 			});
 
 			// Only resubscribeAll() should subscribe on the new client, not a duplicate subscribeTopic()
-			expect(secondMock.client.subscribe.calls.count()).toBe(1);
+			expect(
+				vi.mocked(secondMock.client.subscribe).mock.calls.length,
+			).toBe(1);
 			expect(
 				(service as any).subscribedTopics.get('user/123/notifications'),
 			).toBe(1);
@@ -396,10 +396,9 @@ describe('MqttService', () => {
 		it('should clear dynamicTopics on manual disconnect so a fresh connect re-subscribes', async () => {
 			const firstMock = createMockMqttClient();
 			const secondMock = createMockMqttClient();
-			spyOn<any>(service, 'createMqttClient').and.returnValues(
-				firstMock.client,
-				secondMock.client,
-			);
+			vi.spyOn(service as any, 'createMqttClient')
+				.mockReturnValueOnce(firstMock.client)
+				.mockReturnValueOnce(secondMock.client);
 
 			service.connect();
 			await settleLibraryLoad();
@@ -421,7 +420,7 @@ describe('MqttService', () => {
 			expect(secondMock.client.subscribe).toHaveBeenCalledWith(
 				'user/123/notifications',
 				{ qos: 1 },
-				jasmine.any(Function),
+				expect.any(Function),
 			);
 			expect(
 				(service as any).subscribedTopics.get('user/123/notifications'),
@@ -431,10 +430,9 @@ describe('MqttService', () => {
 		it('should ignore stale /interactions/mqtt-topics response if disconnected before it settles', async () => {
 			const firstMock = createMockMqttClient();
 			const secondMock = createMockMqttClient();
-			spyOn<any>(service, 'createMqttClient').and.returnValues(
-				firstMock.client,
-				secondMock.client,
-			);
+			vi.spyOn(service as any, 'createMqttClient')
+				.mockReturnValueOnce(firstMock.client)
+				.mockReturnValueOnce(secondMock.client);
 
 			service.connect();
 			await settleLibraryLoad();
@@ -453,17 +451,17 @@ describe('MqttService', () => {
 
 			expect(secondMock.client.subscribe).not.toHaveBeenCalledWith(
 				'user/stale/notifications',
-				jasmine.any(Object),
-				jasmine.any(Function),
+				expect.any(Object),
+				expect.any(Function),
 			);
 			expect(
 				(service as any).subscribedTopics.has(
 					'user/stale/notifications',
 				),
-			).toBeFalse();
+			).toBe(false);
 			expect(
 				(service as any).dynamicTopics.has('user/stale/notifications'),
-			).toBeFalse();
+			).toBe(false);
 
 			_httpMock.expectOne('/interactions/mqtt-topics').flush({
 				data: { topics: ['user/123/notifications'] },
@@ -472,7 +470,7 @@ describe('MqttService', () => {
 			expect(secondMock.client.subscribe).toHaveBeenCalledWith(
 				'user/123/notifications',
 				{ qos: 1 },
-				jasmine.any(Function),
+				expect.any(Function),
 			);
 			expect(
 				(service as any).subscribedTopics.get('user/123/notifications'),
@@ -482,10 +480,9 @@ describe('MqttService', () => {
 		it('should clear dynamicTopics and subscribedTopics when disconnect is called while OFFLINE_PAUSED', async () => {
 			const firstMock = createMockMqttClient();
 			const secondMock = createMockMqttClient();
-			spyOn<any>(service, 'createMqttClient').and.returnValues(
-				firstMock.client,
-				secondMock.client,
-			);
+			vi.spyOn(service as any, 'createMqttClient')
+				.mockReturnValueOnce(firstMock.client)
+				.mockReturnValueOnce(secondMock.client);
 
 			service.connect();
 			await settleLibraryLoad();
@@ -516,7 +513,7 @@ describe('MqttService', () => {
 			expect(secondMock.client.subscribe).toHaveBeenCalledWith(
 				'user/123/notifications',
 				{ qos: 1 },
-				jasmine.any(Function),
+				expect.any(Function),
 			);
 			expect(
 				(service as any).subscribedTopics.get('user/123/notifications'),
@@ -525,7 +522,7 @@ describe('MqttService', () => {
 
 		it('should allow subsequent reconnect to subscribe if /interactions/mqtt-topics fails with HTTP error', async () => {
 			const mock = createMockMqttClient();
-			spyOn<any>(service, 'createMqttClient').and.returnValue(
+			vi.spyOn(service as any, 'createMqttClient').mockReturnValue(
 				mock.client,
 			);
 
@@ -550,7 +547,7 @@ describe('MqttService', () => {
 			expect(mock.client.subscribe).toHaveBeenCalledWith(
 				'user/123/notifications',
 				{ qos: 1 },
-				jasmine.any(Function),
+				expect.any(Function),
 			);
 			expect(
 				(service as any).subscribedTopics.get('user/123/notifications'),
@@ -559,7 +556,7 @@ describe('MqttService', () => {
 
 		it('should unsubscribe both chapterTopic and bookTopic on watchChapter teardown when no other watcher is active', async () => {
 			const mock = createMockMqttClient();
-			spyOn<any>(service, 'createMqttClient').and.returnValue(
+			vi.spyOn(service as any, 'createMqttClient').mockReturnValue(
 				mock.client,
 			);
 
@@ -574,12 +571,12 @@ describe('MqttService', () => {
 			expect(mock.client.subscribe).toHaveBeenCalledWith(
 				'books/events/chapter/ch-1',
 				{ qos: 1 },
-				jasmine.any(Function),
+				expect.any(Function),
 			);
 			expect(mock.client.subscribe).toHaveBeenCalledWith(
 				'books/events/book/book-1',
 				{ qos: 1 },
-				jasmine.any(Function),
+				expect.any(Function),
 			);
 
 			sub.unsubscribe();
@@ -594,17 +591,17 @@ describe('MqttService', () => {
 				(service as any).subscribedTopics.has(
 					'books/events/chapter/ch-1',
 				),
-			).toBeFalse();
+			).toBe(false);
 			expect(
 				(service as any).subscribedTopics.has(
 					'books/events/book/book-1',
 				),
-			).toBeFalse();
+			).toBe(false);
 		});
 
 		it('should keep bookTopic subscribed while concurrent watchBook is active and unsubscribe when both tear down', async () => {
 			const mock = createMockMqttClient();
-			spyOn<any>(service, 'createMqttClient').and.returnValue(
+			vi.spyOn(service as any, 'createMqttClient').mockReturnValue(
 				mock.client,
 			);
 
@@ -654,7 +651,7 @@ describe('MqttService', () => {
 				(service as any).subscribedTopics.has(
 					'books/events/book/book-1',
 				),
-			).toBeFalse();
+			).toBe(false);
 		});
 	});
 
@@ -664,16 +661,16 @@ describe('MqttService', () => {
 			reject: (error: Error) => void;
 		}
 		let loads: PendingLoad[];
-		let createSpy: jasmine.Spy;
+		let createSpy: Mock;
 		let clients: {
-			client: jasmine.SpyObj<MqttClient>;
+			client: MockedObject<MqttClient>;
 			emit: (event: string, ...args: unknown[]) => void;
 		}[];
 
 		beforeEach(() => {
 			loads = [];
 			clients = [];
-			((service as any).loadMqttLibrary as jasmine.Spy).and.callFake(
+			((service as any).loadMqttLibrary as Mock).mockImplementation(
 				() =>
 					new Promise((resolve, reject) => {
 						loads.push({
@@ -682,13 +679,13 @@ describe('MqttService', () => {
 						});
 					}),
 			);
-			createSpy = spyOn<any>(service, 'createMqttClient').and.callFake(
-				() => {
+			createSpy = vi
+				.spyOn(service as any, 'createMqttClient')
+				.mockImplementation(() => {
 					const mock = createMockMqttClient();
 					clients.push(mock);
 					return mock.client;
-				},
-			);
+				}) as Mock;
 		});
 
 		it('should not open a connection when disconnected before the library arrives', async () => {
@@ -797,7 +794,7 @@ describe('MqttService', () => {
 			loads[0].resolve();
 			await settleLibraryLoad();
 
-			expect(createSpy.calls.mostRecent().args[2].password).toBe(
+			expect(vi.mocked(createSpy).mock.lastCall![2].password).toBe(
 				'refreshed-token',
 			);
 		});
@@ -809,10 +806,12 @@ describe('MqttService', () => {
 			await settleLibraryLoad();
 			clients[0].emit('connect');
 
-			expect(clients[0].client.subscribe).toHaveBeenCalledOnceWith(
+			expect(clients[0].client.subscribe).toHaveBeenCalledTimes(1);
+
+			expect(clients[0].client.subscribe).toHaveBeenCalledWith(
 				'books/events/book/book-1',
 				{ qos: 1 },
-				jasmine.any(Function),
+				expect.any(Function),
 			);
 		});
 
@@ -830,15 +829,17 @@ describe('MqttService', () => {
 			await settleLibraryLoad();
 			clients[1].emit('connect');
 
-			expect(service.connected()).toBeTrue();
+			expect(service.connected()).toBe(true);
 			expect(clients[1].client.end).not.toHaveBeenCalled();
 		});
 	});
 
 	describe('Token renewal while connected', () => {
-		let refresh$: Subject<{ accessToken: string }>;
+		let refresh$: Subject<{
+			accessToken: string;
+		}>;
 		let clients: {
-			client: jasmine.SpyObj<MqttClient>;
+			client: MockedObject<MqttClient>;
 			emit: (event: string, ...args: unknown[]) => void;
 			options: IClientOptions;
 		}[];
@@ -873,10 +874,10 @@ describe('MqttService', () => {
 		beforeEach(() => {
 			clients = [];
 			refresh$ = new Subject();
-			userTokenServiceSpy.refreshTokens.and.callFake(() =>
+			userTokenServiceSpy.refreshTokens.mockImplementation(() =>
 				refresh$.asObservable(),
 			);
-			spyOn<any>(service, 'createMqttClient').and.callFake(((
+			vi.spyOn(service as any, 'createMqttClient').mockImplementation(((
 				_connect: unknown,
 				_url: string,
 				options: IClientOptions,
@@ -918,11 +919,13 @@ describe('MqttService', () => {
 			await connectAndWatchBook();
 			dropAndRefuseReconnection();
 
-			expect(userTokenServiceSpy.refreshTokens).toHaveBeenCalledOnceWith(
+			expect(userTokenServiceSpy.refreshTokens).toHaveBeenCalledTimes(1);
+
+			expect(userTokenServiceSpy.refreshTokens).toHaveBeenCalledWith(
 				'mock-jwt-token',
 			);
 			expect(clients[0].client.end).toHaveBeenCalled();
-			expect(service.connected()).toBeFalse();
+			expect(service.connected()).toBe(false);
 
 			renewToken('renewed-token');
 			await settleLibraryLoad();
@@ -930,11 +933,11 @@ describe('MqttService', () => {
 			expect(lastClient().options.password).toBe('renewed-token');
 
 			lastClient().emit('connect');
-			expect(service.connected()).toBeTrue();
+			expect(service.connected()).toBe(true);
 			expect(lastClient().client.subscribe).toHaveBeenCalledWith(
 				'books/events/book/book-1',
 				{ qos: 1 },
-				jasmine.any(Function),
+				expect.any(Function),
 			);
 		});
 

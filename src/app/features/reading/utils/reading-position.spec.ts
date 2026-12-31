@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { ReadingPosition } from './reading-position';
 
 describe('ReadingPosition', () => {
@@ -7,7 +8,7 @@ describe('ReadingPosition', () => {
 		document.documentElement.scrollHeight - window.innerHeight;
 	let host: HTMLElement;
 	let position: ReadingPosition;
-	let readerMove: jasmine.Spy;
+	let readerMove: Mock;
 
 	const resizeWindow = (height: number) => {
 		frame.style.height = `${height}px`;
@@ -19,7 +20,7 @@ describe('ReadingPosition', () => {
 		host = document.createElement('div');
 		host.style.height = '3000px';
 		document.body.append(host);
-		readerMove = jasmine.createSpy('readerMove');
+		readerMove = vi.fn().mockName('readerMove');
 		position = new ReadingPosition(
 			host,
 			() => [host],
@@ -72,7 +73,7 @@ describe('ReadingPosition', () => {
 
 		window.scrollBy(0, -300);
 		await wait();
-		readerMove.calls.reset();
+		readerMove.mockClear();
 		resizeWindow(500);
 		window.scrollBy(0, 100);
 		await wait();

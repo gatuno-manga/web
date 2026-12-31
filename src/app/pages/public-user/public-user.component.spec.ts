@@ -10,6 +10,7 @@ import {
 } from '@features/user/services/public-user.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
+import type { Mock } from 'vitest';
 import { PublicUserComponent } from './public-user.component';
 
 registerLocaleData(localePt, 'pt-BR');
@@ -33,16 +34,17 @@ const bundle = (userName: string): PublicUserBundle => ({
 describe('PublicUserComponent', () => {
 	let fixture: ComponentFixture<PublicUserComponent>;
 	let element: HTMLElement;
-	let load: jasmine.Spy<PublicUserService['getPublicUserBundle']>;
-	let setMetaData: jasmine.Spy<MetaDataService['setMetaData']>;
+	let load: Mock;
+	let setMetaData: Mock;
 	const params = new BehaviorSubject(convertToParamMap({ userId: USER }));
 
 	beforeEach(() => {
 		params.next(convertToParamMap({ userId: USER }));
-		load = jasmine
-			.createSpy('getPublicUserBundle')
-			.and.returnValue(of(bundle('marina.le')));
-		setMetaData = jasmine.createSpy('setMetaData');
+		load = vi
+			.fn()
+			.mockName('getPublicUserBundle')
+			.mockReturnValue(of(bundle('marina.le')));
+		setMetaData = vi.fn().mockName('setMetaData');
 		TestBed.configureTestingModule({
 			imports: [SharedTestingModule],
 			providers: [
@@ -63,7 +65,7 @@ describe('PublicUserComponent', () => {
 	};
 	const heading = () => element.querySelector('h1')?.textContent;
 	const failWith = (status: number) =>
-		load.and.returnValue(
+		load.mockReturnValue(
 			throwError(() => new HttpErrorResponse({ status })),
 		);
 
@@ -81,7 +83,7 @@ describe('PublicUserComponent', () => {
 	});
 
 	it('leads to the collections through their owner', () => {
-		load.and.returnValue(
+		load.mockReturnValue(
 			of({
 				...bundle('marina.le'),
 				collections: [
@@ -107,7 +109,7 @@ describe('PublicUserComponent', () => {
 			expect(heading()).toBe('Perfil não encontrado');
 			// The server answers 200, so this is what keeps it out of searches.
 			expect(setMetaData).toHaveBeenCalledWith(
-				jasmine.objectContaining({ robots: 'noindex' }),
+				expect.objectContaining({ robots: 'noindex' }),
 			);
 		});
 	}
@@ -130,7 +132,7 @@ describe('PublicUserComponent', () => {
 			expect(heading()).toBe('Não foi possível carregar o perfil');
 
 			const answer = new Subject<PublicUserBundle>();
-			load.and.returnValue(answer);
+			load.mockReturnValue(answer);
 			element.querySelector('button')?.click();
 			fixture.detectChanges();
 			expect(element.querySelector('[role=status]')).not.toBeNull();
@@ -143,7 +145,7 @@ describe('PublicUserComponent', () => {
 
 	it('drops the answer of the profile that was left', () => {
 		const left = new Subject<PublicUserBundle>();
-		load.and.callFake((userId) =>
+		load.mockImplementation((userId) =>
 			userId === USER ? left : of(bundle('outra.pessoa')),
 		);
 		render();

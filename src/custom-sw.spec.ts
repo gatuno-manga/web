@@ -5,6 +5,7 @@ import {
 	SyncQueueItem,
 } from '@features/reading/services/reading-progress.service';
 import { ServerProgress } from '@models/reading-progress-events.model';
+import type { Mock } from 'vitest';
 
 interface PageStub {
 	visibilityState: DocumentVisibilityState;
@@ -18,7 +19,7 @@ describe('custom-sw Background Sync', () => {
 	let source: string;
 	let local: ReadingProgressService;
 	let pages: PageStub[];
-	let fetchSpy: jasmine.Spy;
+	let fetchSpy: Mock;
 	let triggerSync: () => Promise<void>;
 
 	const tokenExpiringIn = (seconds: number, sub = USER) =>
@@ -38,7 +39,7 @@ describe('custom-sw Background Sync', () => {
 			chapterId: 'sw-1',
 			bookId: 'book-1',
 			pageIndex: 5,
-			timestamp: 1_000,
+			timestamp: 1000,
 			userId: USER,
 			accessToken: tokenExpiringIn(60),
 			csrfToken: 'csrf-1',
@@ -57,7 +58,14 @@ describe('custom-sw Background Sync', () => {
 		return queued;
 	};
 
-	const accept = async (_url: string, { body }: { body: string }) =>
+	const accept = async (
+		_url: string,
+		{
+			body,
+		}: {
+			body: string;
+		},
+	) =>
 		new Response(
 			JSON.stringify({
 				data: serverRow({
@@ -79,12 +87,12 @@ describe('custom-sw Background Sync', () => {
 		new Response(JSON.stringify({ data: serverRow(row) }), { status: 409 });
 
 	const sentBase = () =>
-		JSON.parse(fetchSpy.calls.mostRecent().args[1].body).baseUpdatedAt;
+		JSON.parse(vi.mocked(fetchSpy).mock.lastCall![1].body).baseUpdatedAt;
 
 	const acceptedByPage = () =>
 		local.storeServerProgress(serverRow(), USER, {
 			pageIndex: 5,
-			timestamp: 1_000,
+			timestamp: 1000,
 		});
 
 	const queuedPages = async () =>
@@ -119,7 +127,7 @@ describe('custom-sw Background Sync', () => {
 		local = TestBed.inject(ReadingProgressService);
 
 		pages = [];
-		fetchSpy = jasmine.createSpy('fetch').and.callFake(accept);
+		fetchSpy = vi.fn().mockName('fetch').mockImplementation(accept);
 		let onSync: (event: unknown) => void = () => {};
 		const worker = {
 			addEventListener: (_type: string, listener: typeof onSync) => {
@@ -156,7 +164,7 @@ describe('custom-sw Background Sync', () => {
 
 		await triggerSync();
 
-		const [url, request] = fetchSpy.calls.mostRecent().args;
+		const [url, request] = vi.mocked(fetchSpy).mock.lastCall!;
 		expect(url).toBe(API);
 		expect(request.headers).toEqual({
 			'Content-Type': 'application/json',
@@ -198,9 +206,9 @@ describe('custom-sw Background Sync', () => {
 	it('should stop and try later when the server asks to slow down', async () => {
 		await enqueue();
 		await enqueue({ chapterId: 'sw-2' });
-		fetchSpy.and.resolveTo(new Response(null, { status: 429 }));
+		fetchSpy.mockResolvedValue(new Response(null, { status: 429 }));
 
-		await expectAsync(triggerSync()).toBeRejected();
+		await expect(triggerSync()).rejects.toThrow();
 
 		expect(fetchSpy).toHaveBeenCalledTimes(1);
 		expect(await queuedPages()).toEqual([5, 5]);
@@ -210,7 +218,7 @@ describe('custom-sw Background Sync', () => {
 		await enqueue();
 		const hidden: PageStub = {
 			visibilityState: 'hidden',
-			postMessage: jasmine.createSpy('hidden'),
+			postMessage: vi.fn().mockName('hidden'),
 		};
 		const visible: PageStub = {
 			visibilityState: 'visible',
@@ -234,31 +242,31 @@ describe('custom-sw Background Sync', () => {
 
 	it('should fail when the network does, so that the browser tries again', async () => {
 		await enqueue();
-		fetchSpy.and.rejectWith(new TypeError('Failed to fetch'));
+		fetchSpy.mockRejectedValue(new TypeError('Failed to fetch'));
 
-		await expectAsync(triggerSync()).toBeRejected();
+		await expect(triggerSync()).rejects.toThrow();
 
 		expect(await queuedPages()).toEqual([5]);
 	});
 
 	it('should have the browser try again when the server is failing', async () => {
 		await enqueue();
-		fetchSpy.and.resolveTo(new Response(null, { status: 503 }));
+		fetchSpy.mockResolvedValue(new Response(null, { status: 503 }));
 
-		await expectAsync(triggerSync()).toBeRejected();
+		await expect(triggerSync()).rejects.toThrow();
 
 		expect(await queuedPages()).toEqual([5]);
 	});
 
 	it('should send the last page read, even if an older one was queued by a faster clock', async () => {
-		await enqueue({ timestamp: 9_000 });
-		await local.saveProgress('sw-1', 'book-1', 8, USER, new Date(2_000));
+		await enqueue({ timestamp: 9000 });
+		await local.saveProgress('sw-1', 'book-1', 8, USER, new Date(2000));
 
 		await triggerSync();
 
 		expect(fetchSpy).toHaveBeenCalledTimes(1);
 		expect(
-			JSON.parse(fetchSpy.calls.mostRecent().args[1].body).pageIndex,
+			JSON.parse(vi.mocked(fetchSpy).mock.lastCall![1].body).pageIndex,
 		).toBe(8);
 		expect(await local.getUnsentProgress(USER)).toEqual([]);
 	});
@@ -275,8 +283,8 @@ describe('custom-sw Background Sync', () => {
 
 	it('should keep a page turned while the previous one was being sent', async () => {
 		await enqueue();
-		fetchSpy.and.callFake(async (url, request) => {
-			await enqueue({ pageIndex: 6, timestamp: 2_000 });
+		fetchSpy.mockImplementation(async (url, request) => {
+			await enqueue({ pageIndex: 6, timestamp: 2000 });
 			return accept(url, request);
 		});
 
@@ -290,7 +298,7 @@ describe('custom-sw Background Sync', () => {
 		await local.storeServerProgress(serverRow({ pageIndex: 3 }), USER);
 		await enqueue();
 		const accepted = '2026-01-01T11:00:00.000Z';
-		fetchSpy.and.callFake(
+		fetchSpy.mockImplementation(
 			async () =>
 				new Response(
 					JSON.stringify({
@@ -311,7 +319,7 @@ describe('custom-sw Background Sync', () => {
 
 	it('should give way to the server on a conflict, without sending again', async () => {
 		await enqueue();
-		fetchSpy.and.callFake(() => conflict({ pageIndex: 9 }));
+		fetchSpy.mockImplementation(() => conflict({ pageIndex: 9 }));
 
 		await triggerSync();
 		await triggerSync();
@@ -319,10 +327,10 @@ describe('custom-sw Background Sync', () => {
 		expect(fetchSpy).toHaveBeenCalledTimes(1);
 		expect(await queuedPages()).toEqual([]);
 		expect((await local.getProgress('sw-1', USER))?.pageIndex).toBe(9);
-		await enqueue({ pageIndex: 10, timestamp: 3_000 });
+		await enqueue({ pageIndex: 10, timestamp: 3000 });
 		const next = await local.prepareSend(
 			'sw-1',
-			{ pageIndex: 10, timestamp: 3_000 },
+			{ pageIndex: 10, timestamp: 3000 },
 			USER,
 		);
 		expect(next?.stamp).toEqual(new Date(SERVER_DATE));
@@ -330,7 +338,7 @@ describe('custom-sw Background Sync', () => {
 
 	it('should drop the page of a chapter that no longer exists', async () => {
 		await enqueue();
-		fetchSpy.and.resolveTo(new Response(null, { status: 404 }));
+		fetchSpy.mockResolvedValue(new Response(null, { status: 404 }));
 
 		await triggerSync();
 		await triggerSync();
@@ -342,10 +350,10 @@ describe('custom-sw Background Sync', () => {
 
 	it('should note once a page that fails many times', async () => {
 		await enqueue();
-		fetchSpy.and.rejectWith(new TypeError('Failed to fetch'));
+		fetchSpy.mockRejectedValue(new TypeError('Failed to fetch'));
 
 		for (let attempt = 0; attempt < 3; attempt++) {
-			await expectAsync(triggerSync()).toBeRejected();
+			await expect(triggerSync()).rejects.toThrow();
 		}
 
 		expect(
@@ -355,23 +363,24 @@ describe('custom-sw Background Sync', () => {
 
 	it('should send again over a save of this browser whose answer was lost', async () => {
 		await enqueue();
-		fetchSpy.and.rejectWith(new TypeError('answer lost'));
-		await expectAsync(triggerSync()).toBeRejected();
-		await enqueue({ pageIndex: 30, timestamp: 2_000 });
+		fetchSpy.mockRejectedValue(new TypeError('answer lost'));
+		await expect(triggerSync()).rejects.toThrow();
+		await enqueue({ pageIndex: 30, timestamp: 2000 });
 		const accepted = '2026-01-01T12:00:00.000Z';
-		fetchSpy.and.returnValues(
-			conflict({ pageIndex: 5 }),
-			Promise.resolve(
-				new Response(
-					JSON.stringify({
-						data: serverRow({
-							pageIndex: 30,
-							updatedAt: accepted as unknown as Date,
+		fetchSpy
+			.mockReturnValueOnce(conflict({ pageIndex: 5 }))
+			.mockReturnValueOnce(
+				Promise.resolve(
+					new Response(
+						JSON.stringify({
+							data: serverRow({
+								pageIndex: 30,
+								updatedAt: accepted as unknown as Date,
+							}),
 						}),
-					}),
+					),
 				),
-			),
-		);
+			);
 
 		await triggerSync();
 
@@ -385,14 +394,14 @@ describe('custom-sw Background Sync', () => {
 		local.setCurrentUser(USER);
 		await enqueue();
 		local.setOpening('sw-1', USER, 5, true);
-		fetchSpy.and.callFake(async (url, request) => {
+		fetchSpy.mockImplementation(async (url, request) => {
 			for (const page of [6, 7]) {
 				await local.saveProgress(
 					'sw-1',
 					'book-1',
 					page,
 					USER,
-					new Date(page * 1_000),
+					new Date(page * 1000),
 				);
 			}
 			return accept(url, request);
@@ -408,7 +417,7 @@ describe('custom-sw Background Sync', () => {
 	it('should not put an older version back over one stored during the send', async () => {
 		await enqueue();
 		const newer = '2026-01-01T12:00:00.000Z' as unknown as Date;
-		fetchSpy.and.callFake(async (url, request) => {
+		fetchSpy.mockImplementation(async (url, request) => {
 			await local.storeServerProgress(
 				serverRow({ pageIndex: 15, updatedAt: newer }),
 				USER,
@@ -421,10 +430,10 @@ describe('custom-sw Background Sync', () => {
 		await triggerSync();
 
 		expect((await local.getProgress('sw-1', USER))?.pageIndex).toBe(15);
-		await local.saveProgress('sw-1', 'book-1', 16, USER, new Date(5_000));
+		await local.saveProgress('sw-1', 'book-1', 16, USER, new Date(5000));
 		const next = await local.prepareSend(
 			'sw-1',
-			{ pageIndex: 16, timestamp: 5_000 },
+			{ pageIndex: 16, timestamp: 5000 },
 			USER,
 		);
 		expect(next?.stamp).toEqual(new Date(newer));
@@ -437,18 +446,18 @@ describe('custom-sw Background Sync', () => {
 				'book-1',
 				pageIndex,
 				USER,
-				new Date(pageIndex * 1_000),
+				new Date(pageIndex * 1000),
 			);
 
 		beforeEach(async () => {
 			local.setCurrentUser(USER);
 			local.setOpening('sw-1', USER, 4, true);
 			await turnTo(5);
-			await enqueue({ pageIndex: 6, timestamp: 6_000 });
+			await enqueue({ pageIndex: 6, timestamp: 6000 });
 		});
 
 		it('should not send again a page that is no longer the one on screen', async () => {
-			fetchSpy.and.callFake(async () => {
+			fetchSpy.mockImplementation(async () => {
 				await turnTo(7);
 				return conflict({ pageIndex: 5 });
 			});
@@ -465,7 +474,7 @@ describe('custom-sw Background Sync', () => {
 			(
 				await local.prepareSend(
 					'sw-1',
-					{ pageIndex, timestamp: pageIndex * 1_000 },
+					{ pageIndex, timestamp: pageIndex * 1000 },
 					USER,
 				)
 			)?.stamp;
@@ -482,7 +491,7 @@ describe('custom-sw Background Sync', () => {
 		const LATER = '2026-01-01T12:00:00.000Z';
 
 		it('should keep a newer version that an open page stored during the send', async () => {
-			fetchSpy.and.callFake(async () => {
+			fetchSpy.mockImplementation(async () => {
 				await openAt(15, LATER);
 				await turnTo(16);
 				return conflict({ pageIndex: 5 });
@@ -496,7 +505,7 @@ describe('custom-sw Background Sync', () => {
 		});
 
 		it('should not base the next page on a version newer than the one an open page shows', async () => {
-			fetchSpy.and.callFake(async () => {
+			fetchSpy.mockImplementation(async () => {
 				await openAt(8, SERVER_DATE);
 				return conflict({
 					pageIndex: 5,
@@ -512,14 +521,14 @@ describe('custom-sw Background Sync', () => {
 		});
 
 		it('should follow another device that saves a page this browser had sent before that conflict', async () => {
-			fetchSpy.and.callFake(async () => {
+			fetchSpy.mockImplementation(async () => {
 				await turnTo(7);
 				return conflict({ pageIndex: 5 });
 			});
 			await triggerSync();
 
-			fetchSpy.calls.reset();
-			fetchSpy.and.callFake(() =>
+			fetchSpy.mockClear();
+			fetchSpy.mockImplementation(() =>
 				conflict({
 					pageIndex: 6,
 					updatedAt: LATER as unknown as Date,
@@ -532,18 +541,18 @@ describe('custom-sw Background Sync', () => {
 		});
 
 		it('should know the page it sent again when that answer is lost', async () => {
-			fetchSpy.and.callFake(async () => {
-				if (fetchSpy.calls.count() === 1) {
+			fetchSpy.mockImplementation(async () => {
+				if (vi.mocked(fetchSpy).mock.calls.length === 1) {
 					return conflict({ pageIndex: 5 });
 				}
 				throw new TypeError('lost');
 			});
-			await expectAsync(triggerSync()).toBeRejected();
+			await expect(triggerSync()).rejects.toThrow();
 			await turnTo(8);
 
-			fetchSpy.calls.reset();
-			fetchSpy.and.callFake(async (url, request) =>
-				fetchSpy.calls.count() === 1
+			fetchSpy.mockClear();
+			fetchSpy.mockImplementation(async (url, request) =>
+				vi.mocked(fetchSpy).mock.calls.length === 1
 					? conflict({
 							pageIndex: 6,
 							updatedAt: LATER as unknown as Date,
@@ -557,8 +566,8 @@ describe('custom-sw Background Sync', () => {
 		});
 
 		it('should let a page turned while it sends again be based on the new version', async () => {
-			fetchSpy.and.callFake(async (url, request) => {
-				if (fetchSpy.calls.count() === 1) {
+			fetchSpy.mockImplementation(async (url, request) => {
+				if (vi.mocked(fetchSpy).mock.calls.length === 1) {
 					return conflict({ pageIndex: 5 });
 				}
 				await turnTo(7);
@@ -577,7 +586,7 @@ describe('custom-sw Background Sync', () => {
 
 	it('should remove the local page when the conflict is with a deletion', async () => {
 		await enqueue();
-		fetchSpy.and.callFake(() => conflict({ deleted: true }));
+		fetchSpy.mockImplementation(() => conflict({ deleted: true }));
 
 		await triggerSync();
 
@@ -595,12 +604,12 @@ describe('custom-sw Background Sync', () => {
 					'book-1',
 					6,
 					USER,
-					new Date(2_000),
+					new Date(2000),
 				);
 				await local.storeServerProgress(
 					serverRow({ pageIndex: 6 }),
 					USER,
-					{ pageIndex: 6, timestamp: 2_000 },
+					{ pageIndex: 6, timestamp: 2000 },
 				);
 				return { synced };
 			})
@@ -613,7 +622,7 @@ describe('custom-sw Background Sync', () => {
 	it('should wait for the save of the same chapter that a page is sending', async () => {
 		await enqueue();
 		const steps: string[] = [];
-		fetchSpy.and.callFake((url, request) => {
+		fetchSpy.mockImplementation((url, request) => {
 			steps.push('worker');
 			return accept(url, request);
 		});

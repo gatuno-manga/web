@@ -10,6 +10,7 @@ import { UserService } from '@features/user/services/user.service';
 import { ChapterCommentNode } from '@models/book.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { NEVER, of, Subject, throwError } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { ChapterCommentsComponent } from './chapter-comments.component';
 
 const node = (
@@ -37,9 +38,9 @@ const httpError = (status: number) =>
 describe('ChapterCommentsComponent', () => {
 	let fixture: ComponentFixture<ChapterCommentsComponent>;
 	let element: HTMLElement;
-	let api: jasmine.SpyObj<ChapterCommentsService>;
-	let modal: jasmine.SpyObj<ModalNotificationService>;
-	let toasts: jasmine.SpyObj<NotificationService>;
+	let api: MockedObject<ChapterCommentsService>;
+	let modal: MockedObject<ModalNotificationService>;
+	let toasts: MockedObject<NotificationService>;
 	let roots: ChapterCommentNode[];
 	let lastPage: number;
 	const userId = signal<string | null>('me');
@@ -64,7 +65,7 @@ describe('ChapterCommentsComponent', () => {
 		await settle();
 	};
 	const confirmDelete = async () => {
-		const buttons = modal.show.calls.mostRecent().args[2];
+		const buttons = vi.mocked(modal.show).mock.lastCall![2];
 		buttons?.find(({ label }) => label === 'Excluir')?.callback?.();
 		await settle();
 	};
@@ -105,24 +106,34 @@ describe('ChapterCommentsComponent', () => {
 			}),
 			node('gone', { isDeleted: true, content: '[comentario removido]' }),
 		];
-		api = jasmine.createSpyObj('ChapterCommentsService', [
-			'listChapterComments',
-			'createComment',
-			'createReply',
-			'updateComment',
-			'deleteComment',
-		]);
-		api.listChapterComments.and.callFake((_chapter, { page }) =>
+		api = {
+			listChapterComments: vi
+				.fn()
+				.mockName('ChapterCommentsService.listChapterComments'),
+			createComment: vi
+				.fn()
+				.mockName('ChapterCommentsService.createComment'),
+			createReply: vi.fn().mockName('ChapterCommentsService.createReply'),
+			updateComment: vi
+				.fn()
+				.mockName('ChapterCommentsService.updateComment'),
+			deleteComment: vi
+				.fn()
+				.mockName('ChapterCommentsService.deleteComment'),
+		} as unknown as MockedObject<ChapterCommentsService>;
+		api.listChapterComments.mockImplementation((_chapter, { page }) =>
 			of({
 				data: roots,
 				metadata: { total: roots.length, page, lastPage },
 			}),
 		);
-		modal = jasmine.createSpyObj('ModalNotificationService', ['show']);
-		toasts = jasmine.createSpyObj('NotificationService', [
-			'success',
-			'error',
-		]);
+		modal = {
+			show: vi.fn().mockName('ModalNotificationService.show'),
+		} as unknown as MockedObject<ModalNotificationService>;
+		toasts = {
+			success: vi.fn().mockName('NotificationService.success'),
+			error: vi.fn().mockName('NotificationService.error'),
+		} as unknown as MockedObject<NotificationService>;
 
 		await TestBed.configureTestingModule({
 			imports: [ChapterCommentsComponent, SharedTestingModule],
@@ -218,18 +229,18 @@ describe('ChapterCommentsComponent', () => {
 			);
 
 			expect(spoiler?.classList).toContain('is-revealed');
-			expect(spoiler?.hasAttribute('aria-label')).toBeFalse();
+			expect(spoiler?.hasAttribute('aria-label')).toBe(false);
 		});
 
 		it('should offer a retry when loading fails, and recover', async () => {
-			api.listChapterComments.and.returnValue(httpError(500));
+			api.listChapterComments.mockReturnValue(httpError(500));
 			fixture.componentInstance.reload();
 			await settle();
 			expect(query('.state')?.textContent).toContain(
 				'Não foi possível carregar',
 			);
 
-			api.listChapterComments.and.returnValue(
+			api.listChapterComments.mockReturnValue(
 				of({
 					data: [node('back')],
 					metadata: { total: 1, page: 1, lastPage: 1 },
@@ -249,7 +260,7 @@ describe('ChapterCommentsComponent', () => {
 			await click('.pagination', 'Próxima');
 
 			expect(
-				api.listChapterComments.calls.mostRecent().args[1].page,
+				vi.mocked(api.listChapterComments).mock.lastCall![1].page,
 			).toBe(2);
 			expect(document.activeElement?.id).toBe('comments-title');
 		});
@@ -263,8 +274,8 @@ describe('ChapterCommentsComponent', () => {
 			fixture.componentRef.setInput('chapterId', 'c2');
 			await settle();
 
-			const [chapter, options] =
-				api.listChapterComments.calls.mostRecent().args;
+			const [chapter, options] = vi.mocked(api.listChapterComments).mock
+				.lastCall!;
 			expect(chapter).toBe('c2');
 			expect(options.page).toBe(1);
 		});
@@ -273,12 +284,13 @@ describe('ChapterCommentsComponent', () => {
 	describe('writing', () => {
 		it('should publish once, clear the field and focus the new comment', async () => {
 			const response = new Subject<ChapterCommentNode>();
-			api.createComment.and.returnValue(response);
+			api.createComment.mockReturnValue(response);
 			await write('comment-new', '  Olá  ');
 
 			await submit('.composer');
 			fixture.componentInstance.submitComment();
-			expect(api.createComment).toHaveBeenCalledOnceWith('c1', 'Olá');
+			expect(api.createComment).toHaveBeenCalledTimes(1);
+			expect(api.createComment).toHaveBeenCalledWith('c1', 'Olá');
 
 			roots = [node('fresh', { userId: 'me' }), ...roots];
 			response.next(roots[0]);
@@ -290,7 +302,7 @@ describe('ChapterCommentsComponent', () => {
 		});
 
 		it('should keep the text and explain when publishing fails', async () => {
-			api.createComment.and.returnValue(httpError(429));
+			api.createComment.mockReturnValue(httpError(429));
 			await write('comment-new', 'Meu texto');
 
 			await submit('.composer');
@@ -300,7 +312,7 @@ describe('ChapterCommentsComponent', () => {
 				'Aguarde um minuto',
 			);
 			expect(document.activeElement?.id).toBe('comment-new');
-			expect(button('.composer', 'Publicar')?.disabled).toBeFalse();
+			expect(button('.composer', 'Publicar')?.disabled).toBe(false);
 		});
 
 		it('should restore the draft after the page is left and opened again', async () => {
@@ -370,12 +382,14 @@ describe('ChapterCommentsComponent', () => {
 		});
 
 		it('should confirm the reply even when the list does not bring it', async () => {
-			api.createReply.and.returnValue(of(node('hidden')));
+			api.createReply.mockReturnValue(of(node('hidden')));
 			await write('comment-reply-root', 'Concordo');
 
 			await submit('#comment-root');
 
-			expect(api.createReply).toHaveBeenCalledOnceWith(
+			expect(api.createReply).toHaveBeenCalledTimes(1);
+
+			expect(api.createReply).toHaveBeenCalledWith(
 				'c1',
 				'root',
 				'Concordo',
@@ -388,14 +402,16 @@ describe('ChapterCommentsComponent', () => {
 
 	describe('editing and deleting', () => {
 		it('should save the edited text and focus the comment', async () => {
-			api.updateComment.and.returnValue(of(node('mine')));
+			api.updateComment.mockReturnValue(of(node('mine')));
 			await click('#comment-mine', 'Editar');
 			expect(value('comment-edit-mine')).toBe('Texto mine');
 			await write('comment-edit-mine', 'Texto novo');
 
 			await submit('#comment-mine');
 
-			expect(api.updateComment).toHaveBeenCalledOnceWith(
+			expect(api.updateComment).toHaveBeenCalledTimes(1);
+
+			expect(api.updateComment).toHaveBeenCalledWith(
 				'c1',
 				'mine',
 				'Texto novo',
@@ -422,14 +438,17 @@ describe('ChapterCommentsComponent', () => {
 		});
 
 		it('should delete once and focus what is left of the comment', async () => {
-			const response = new Subject<{ message: string }>();
-			api.deleteComment.and.returnValue(response);
+			const response = new Subject<{
+				message: string;
+			}>();
+			api.deleteComment.mockReturnValue(response);
 			await click('#comment-mine', 'Excluir');
 			expect(api.deleteComment).not.toHaveBeenCalled();
 			await confirmDelete();
 			fixture.componentInstance.deleteComment('mine');
 			expect(modal.show).toHaveBeenCalledTimes(1);
-			expect(api.deleteComment).toHaveBeenCalledOnceWith('c1', 'mine');
+			expect(api.deleteComment).toHaveBeenCalledTimes(1);
+			expect(api.deleteComment).toHaveBeenCalledWith('c1', 'mine');
 
 			roots[0] = node('mine', { userId: 'me', isDeleted: true });
 			response.next({ message: 'ok' });
@@ -440,13 +459,13 @@ describe('ChapterCommentsComponent', () => {
 		});
 
 		it('should say so when deleting fails', async () => {
-			api.deleteComment.and.returnValue(httpError(500));
+			api.deleteComment.mockReturnValue(httpError(500));
 
 			await click('#comment-mine', 'Excluir');
 			await confirmDelete();
 
 			expect(toasts.error).toHaveBeenCalled();
-			expect(button('#comment-mine', 'Excluir')?.disabled).toBeFalse();
+			expect(button('#comment-mine', 'Excluir')?.disabled).toBe(false);
 		});
 	});
 
@@ -473,7 +492,7 @@ describe('ChapterCommentsComponent', () => {
 	});
 
 	it('should show placeholders while the first page loads', async () => {
-		api.listChapterComments.and.returnValue(NEVER);
+		api.listChapterComments.mockReturnValue(NEVER);
 		fixture.componentRef.setInput('chapterId', 'c9');
 		await settle();
 

@@ -25,12 +25,12 @@ describe('IconButtonComponent', () => {
 
 	it('should render button with ghost variant by default', () => {
 		const buttonElement = fixture.nativeElement.querySelector('button');
-		expect(buttonElement.classList.contains('ghost')).toBeTrue();
+		expect(buttonElement.classList.contains('ghost')).toBe(true);
 	});
 
 	it('should answer the click that turns it on, but not a state that was loaded', () => {
 		const icon = fixture.nativeElement.querySelector('app-icons');
-		const animate = spyOn(icon, 'animate');
+		const animate = vi.spyOn(icon, 'animate').mockReturnValue(undefined);
 
 		componentRef.setInput('aria-pressed', true);
 		fixture.detectChanges();
@@ -55,7 +55,7 @@ describe('IconButtonComponent', () => {
 		componentRef.setInput('variant', 'overlay');
 		fixture.detectChanges();
 		const buttonElement = fixture.nativeElement.querySelector('button');
-		expect(buttonElement.classList.contains('overlay')).toBeTrue();
+		expect(buttonElement.classList.contains('overlay')).toBe(true);
 	});
 
 	it('should pass type correctly', () => {
@@ -69,7 +69,7 @@ describe('IconButtonComponent', () => {
 		componentRef.setInput('disabled', true);
 		fixture.detectChanges();
 		const buttonElement = fixture.nativeElement.querySelector('button');
-		expect(buttonElement.disabled).toBeTrue();
+		expect(buttonElement.disabled).toBe(true);
 	});
 
 	it('should expose ARIA attributes on the button and not on the host', () => {
@@ -83,18 +83,18 @@ describe('IconButtonComponent', () => {
 		expect(button?.getAttribute('aria-label')).toBe('Abrir menu');
 		expect(button?.getAttribute('aria-expanded')).toBe('false');
 		expect(button?.getAttribute('aria-controls')).toBe('side-menu');
-		expect(host.hasAttribute('aria-label')).toBeFalse();
+		expect(host.hasAttribute('aria-label')).toBe(false);
 	});
 
 	it('should expose the state of a toggle on the button only', () => {
 		const host: HTMLElement = fixture.nativeElement;
 		const button = host.querySelector('button');
-		expect(button?.hasAttribute('aria-pressed')).toBeFalse();
+		expect(button?.hasAttribute('aria-pressed')).toBe(false);
 
 		componentRef.setInput('aria-pressed', false);
 		fixture.detectChanges();
 
 		expect(button?.getAttribute('aria-pressed')).toBe('false');
-		expect(host.hasAttribute('aria-pressed')).toBeFalse();
+		expect(host.hasAttribute('aria-pressed')).toBe(false);
 	});
 });

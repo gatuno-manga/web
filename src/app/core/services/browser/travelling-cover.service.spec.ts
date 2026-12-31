@@ -23,14 +23,14 @@ describe('TravellingCoverService', () => {
 		service.choose('b1', card);
 		service.travel(['books', 'b1'], finished);
 		expect(name()).toBe('book-cover');
-		expect(service.moving()).toBeTrue();
+		expect(service.moving()).toBe(true);
 
 		finish();
 		await finished;
 		await Promise.resolve();
 
 		expect(name()).toBe('');
-		expect(service.moving()).toBeFalse();
+		expect(service.moving()).toBe(false);
 		expect(service.arrived()?.bookId).toBe('b1');
 	});
 
@@ -39,7 +39,7 @@ describe('TravellingCoverService', () => {
 		service.travel(['books', 'b2'], finished);
 
 		expect(name()).toBe('');
-		expect(service.moving()).toBeFalse();
+		expect(service.moving()).toBe(false);
 	});
 
 	it('takes the picture of the card, unless its address dies with the list', async () => {

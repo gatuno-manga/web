@@ -6,7 +6,10 @@ import { MotionService } from './motion.service';
 describe('MotionService', () => {
 	const root = document.documentElement;
 	let stored: Record<string, unknown>;
-	let device: { matches: boolean; change?: () => void };
+	let device: {
+		matches: boolean;
+		change?: () => void;
+	};
 
 	const create = () => {
 		const service = TestBed.inject(MotionService);
@@ -17,7 +20,7 @@ describe('MotionService', () => {
 	beforeEach(() => {
 		stored = {};
 		device = { matches: false };
-		spyOn(window, 'matchMedia').and.returnValue({
+		vi.spyOn(window, 'matchMedia').mockReturnValue({
 			get matches() {
 				return device.matches;
 			},
@@ -46,13 +49,13 @@ describe('MotionService', () => {
 
 	it('follows the device until something is chosen, even when it changes', () => {
 		const service = create();
-		expect(service.reduced()).toBeFalse();
-		expect(root.hasAttribute('data-motion')).toBeFalse();
+		expect(service.reduced()).toBe(false);
+		expect(root.hasAttribute('data-motion')).toBe(false);
 
 		device.matches = true;
 		device.change?.();
 
-		expect(service.reduced()).toBeTrue();
+		expect(service.reduced()).toBe(true);
 	});
 
 	it('lets the choice win over the device, and keeps it', () => {
@@ -62,7 +65,7 @@ describe('MotionService', () => {
 		service.setPreference('full');
 		TestBed.tick();
 
-		expect(service.reduced()).toBeFalse();
+		expect(service.reduced()).toBe(false);
 		expect(root.getAttribute('data-motion')).toBe('full');
 		expect(stored['motion']).toBe('full');
 	});
@@ -87,6 +90,6 @@ describe('MotionService', () => {
 
 		service.setReduced(false);
 
-		expect(service.reduced()).toBeFalse();
+		expect(service.reduced()).toBe(false);
 	});
 });

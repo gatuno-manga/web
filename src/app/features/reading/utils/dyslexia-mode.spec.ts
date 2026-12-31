@@ -10,14 +10,14 @@ describe('toggledDyslexiaMode', () => {
 			readingRuler: false,
 		};
 		const on = { ...own, ...toggledDyslexiaMode(own) };
-		expect(on.dyslexiaMode).toBeTrue();
+		expect(on.dyslexiaMode).toBe(true);
 		expect(on.fontFamily).toContain('Lexend');
-		expect(on.readingRuler).toBeTrue();
+		expect(on.readingRuler).toBe(true);
 
 		const off = { ...on, ...toggledDyslexiaMode(on) };
-		expect(off.dyslexiaMode).toBeFalse();
+		expect(off.dyslexiaMode).toBe(false);
 		expect(off.fontSize).toBe(23);
 		expect(off.readingTheme).toBe('sepia');
-		expect(off.readingRuler).toBeFalse();
+		expect(off.readingRuler).toBe(false);
 	});
 });

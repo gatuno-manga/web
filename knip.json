@@ -1,13 +1,11 @@
 {
 	"$schema": "https://unpkg.com/knip@latest/schema.json",
 	"project": ["src/**/*.ts"],
-	"entry": ["src/main.ts", "src/main.server.ts", "src/server.ts"],
-	"ignore": ["**/*.spec.ts"],
-	"ignoreDependencies": [
-		"karma",
-		"jasmine-core",
-		"karma-jasmine",
-		"karma-chrome-launcher",
-		"karma-coverage"
-	]
+	"entry": [
+		"src/main.ts",
+		"src/main.server.ts",
+		"src/server.ts",
+		"src/testing/test-setup.ts"
+	],
+	"ignore": ["**/*.spec.ts"]
 }

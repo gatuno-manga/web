@@ -3,17 +3,18 @@ import { BookInteractionService } from '@features/books/services/book-interactio
 import { BookReview } from '@models/book-interaction.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of } from 'rxjs';
+import type { MockedObject } from 'vitest';
 import { BookReviewsListComponent } from './book-reviews-list.component';
 
 describe('BookReviewsListComponent', () => {
 	let component: BookReviewsListComponent;
 	let fixture: ComponentFixture<BookReviewsListComponent>;
-	let interactionService: jasmine.SpyObj<BookInteractionService>;
+	let interactionService: MockedObject<BookInteractionService>;
 
 	beforeEach(async () => {
-		const spy = jasmine.createSpyObj('BookInteractionService', [
-			'getReviews',
-		]);
+		const spy = {
+			getReviews: vi.fn().mockName('BookInteractionService.getReviews'),
+		};
 
 		await TestBed.configureTestingModule({
 			imports: [BookReviewsListComponent, SharedTestingModule],
@@ -22,8 +23,8 @@ describe('BookReviewsListComponent', () => {
 
 		interactionService = TestBed.inject(
 			BookInteractionService,
-		) as jasmine.SpyObj<BookInteractionService>;
-		interactionService.getReviews.and.returnValue(of([]));
+		) as MockedObject<BookInteractionService>;
+		interactionService.getReviews.mockReturnValue(of([]));
 
 		fixture = TestBed.createComponent(BookReviewsListComponent);
 		component = fixture.componentInstance;

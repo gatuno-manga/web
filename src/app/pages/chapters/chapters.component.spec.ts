@@ -19,6 +19,7 @@ import { SettingsService } from '@features/user/services/settings.service';
 import { createEpub } from '@testing/epub';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, ReplaySubject, throwError } from 'rxjs';
+import type { Mock } from 'vitest';
 
 import { ChaptersComponent } from './chapters.component';
 
@@ -35,7 +36,7 @@ describe('ChaptersComponent', () => {
 	let component: ChaptersComponent;
 	let fixture: ComponentFixture<ChaptersComponent>;
 	const findDiagnosticByReason = (
-		errorSpy: jasmine.Spy,
+		errorSpy: Mock,
 		reason: string,
 	):
 		| {
@@ -44,15 +45,21 @@ describe('ChaptersComponent', () => {
 				origin?: string;
 		  }
 		| undefined =>
-		errorSpy.calls
-			.allArgs()
-			.flat()
+		vi
+			.mocked(errorSpy)
+			.mock.calls.flat()
 			.find((entry) => {
 				if (!entry || typeof entry !== 'object') {
 					return false;
 				}
 
-				return (entry as { reason?: string }).reason === reason;
+				return (
+					(
+						entry as {
+							reason?: string;
+						}
+					).reason === reason
+				);
 			}) as
 			| {
 					reason?: string;
@@ -79,9 +86,11 @@ describe('ChaptersComponent', () => {
 		const modalNotificationService = TestBed.inject(
 			ModalNotificationService,
 		);
-		const showSpy = spyOn(modalNotificationService, 'show');
-		spyOn(console, 'error');
-		spyOn<any>(component, 'resolveChapterData').and.rejectWith(
+		const showSpy = vi
+			.spyOn(modalNotificationService, 'show')
+			.mockReturnValue(undefined);
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
+		vi.spyOn(component as any, 'resolveChapterData').mockRejectedValue(
 			new Error('boom'),
 		);
 
@@ -90,7 +99,7 @@ describe('ChaptersComponent', () => {
 		expect(showSpy).toHaveBeenCalled();
 
 		const [title, description, buttons, type] =
-			showSpy.calls.mostRecent().args;
+			vi.mocked(showSpy).mock.lastCall!;
 		expect(title).toBe('O capítulo não abriu');
 		expect(description).toBe('Confira a internet e tente de novo.');
 		expect(type).toBe('error');
@@ -103,9 +112,13 @@ describe('ChaptersComponent', () => {
 		const modalNotificationService = TestBed.inject(
 			ModalNotificationService,
 		);
-		const showSpy = spyOn(modalNotificationService, 'show');
-		spyOn(console, 'error');
-		spyOn<any>(component, 'resolveChapterData').and.resolveTo(undefined);
+		const showSpy = vi
+			.spyOn(modalNotificationService, 'show')
+			.mockReturnValue(undefined);
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
+		vi.spyOn(component as any, 'resolveChapterData').mockResolvedValue(
+			undefined,
+		);
 
 		await component.loadChapter('chapter-id');
 
@@ -116,10 +129,10 @@ describe('ChaptersComponent', () => {
 		const modalNotificationService = TestBed.inject(
 			ModalNotificationService,
 		);
-		spyOn(modalNotificationService, 'show');
-		const errorSpy = spyOn(console, 'error');
+		vi.spyOn(modalNotificationService, 'show').mockReturnValue(undefined);
+		const errorSpy = vi.spyOn(console, 'error').mockReturnValue(undefined);
 
-		spyOn<any>(component, 'resolveChapterData').and.rejectWith(
+		vi.spyOn(component as any, 'resolveChapterData').mockRejectedValue(
 			new HttpErrorResponse({ status: 404, statusText: 'Not Found' }),
 		);
 
@@ -135,10 +148,10 @@ describe('ChaptersComponent', () => {
 		const modalNotificationService = TestBed.inject(
 			ModalNotificationService,
 		);
-		spyOn(modalNotificationService, 'show');
-		const errorSpy = spyOn(console, 'error');
+		vi.spyOn(modalNotificationService, 'show').mockReturnValue(undefined);
+		const errorSpy = vi.spyOn(console, 'error').mockReturnValue(undefined);
 
-		spyOn<any>(component, 'resolveChapterData').and.rejectWith(
+		vi.spyOn(component as any, 'resolveChapterData').mockRejectedValue(
 			new HttpErrorResponse({ status: 401, statusText: 'Unauthorized' }),
 		);
 
@@ -155,10 +168,14 @@ describe('ChaptersComponent', () => {
 			ModalNotificationService,
 		);
 		const downloadService = TestBed.inject(DownloadService);
-		spyOn(modalNotificationService, 'show');
-		const errorSpy = spyOn(console, 'error');
-		spyOn(downloadService, 'isChapterDownloaded').and.resolveTo(true);
-		spyOn<any>(component, 'resolveChapterData').and.resolveTo(undefined);
+		vi.spyOn(modalNotificationService, 'show').mockReturnValue(undefined);
+		const errorSpy = vi.spyOn(console, 'error').mockReturnValue(undefined);
+		vi.spyOn(downloadService, 'isChapterDownloaded').mockResolvedValue(
+			true,
+		);
+		vi.spyOn(component as any, 'resolveChapterData').mockResolvedValue(
+			undefined,
+		);
 
 		await component.loadChapter('chapter-id');
 
@@ -174,12 +191,9 @@ describe('ChaptersComponent', () => {
 		const modalNotificationService = TestBed.inject(
 			ModalNotificationService,
 		);
-		const showSpy = spyOn(
-			modalNotificationService,
-			'show',
-		).and.callThrough();
-		spyOn(console, 'error');
-		spyOn<any>(component, 'resolveChapterData').and.rejectWith(
+		const showSpy = vi.spyOn(modalNotificationService, 'show');
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
+		vi.spyOn(component as any, 'resolveChapterData').mockRejectedValue(
 			new Error('boom'),
 		);
 
@@ -194,12 +208,9 @@ describe('ChaptersComponent', () => {
 			ModalNotificationService,
 		);
 		const notificationService = TestBed.inject(NotificationService);
-		const showSpy = spyOn(
-			modalNotificationService,
-			'show',
-		).and.callThrough();
-		spyOn(console, 'error');
-		spyOn<any>(component, 'resolveChapterData').and.rejectWith(
+		const showSpy = vi.spyOn(modalNotificationService, 'show');
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
+		vi.spyOn(component as any, 'resolveChapterData').mockRejectedValue(
 			new Error('boom'),
 		);
 
@@ -218,19 +229,16 @@ describe('ChaptersComponent', () => {
 			ModalNotificationService,
 		);
 		const notificationService = TestBed.inject(NotificationService);
-		const showSpy = spyOn(
-			modalNotificationService,
-			'show',
-		).and.callThrough();
-		spyOn(console, 'error');
-		spyOn<any>(component, 'resolveChapterData').and.rejectWith(
+		const showSpy = vi.spyOn(modalNotificationService, 'show');
+		vi.spyOn(console, 'error').mockReturnValue(undefined);
+		vi.spyOn(component as any, 'resolveChapterData').mockRejectedValue(
 			new Error('boom'),
 		);
 
 		await component.loadChapter('chapter-id');
 		expect(showSpy).toHaveBeenCalledTimes(1);
 
-		const buttons = showSpy.calls.mostRecent().args[2] as Array<{
+		const buttons = vi.mocked(showSpy).mock.lastCall![2] as Array<{
 			callback?: () => void;
 		}>;
 
@@ -271,7 +279,7 @@ describe('ChaptersComponent', () => {
 		}).compileComponents();
 
 		const bookService = TestBed.inject(BookService);
-		const getBookSpy = spyOn(bookService, 'getBook').and.returnValue(
+		const getBookSpy = vi.spyOn(bookService, 'getBook').mockReturnValue(
 			of({
 				blurHash: 'test-hash',
 				metadata: { width: 100, height: 200 },
@@ -287,25 +295,27 @@ describe('ChaptersComponent', () => {
 	});
 
 	describe('storing the page in view', () => {
-		let saveSpy: jasmine.Spy;
+		let saveSpy: Mock;
 		let answer: (progress: { pageIndex: number }) => void;
 		let loaded: Promise<void>;
 		const show = (pageIndex: number) =>
 			component.onImageProgress({ pageIndex, totalPages: 10 });
 		const savedPages = () =>
-			saveSpy.calls.allArgs().map(([, , pageIndex]) => pageIndex);
+			vi.mocked(saveSpy).mock.calls.map(([, , pageIndex]) => pageIndex);
 
 		beforeEach(async () => {
 			const progressService = TestBed.inject(
 				UnifiedReadingProgressService,
 			);
-			spyOn(progressService, 'getProgress').and.returnValue(
+			vi.spyOn(progressService, 'getProgress').mockReturnValue(
 				new Promise((resolve) => {
 					answer = resolve as typeof answer;
 				}),
 			);
-			saveSpy = spyOn(progressService, 'saveProgress').and.resolveTo();
-			spyOn<any>(component, 'resolveChapterData').and.resolveTo({
+			saveSpy = vi
+				.spyOn(progressService, 'saveProgress')
+				.mockResolvedValue(undefined);
+			vi.spyOn(component as any, 'resolveChapterData').mockResolvedValue({
 				id: 'ch-1',
 				bookId: 'book-1',
 				index: 1,
@@ -325,7 +335,8 @@ describe('ChaptersComponent', () => {
 			answer({ pageIndex: 4 });
 			await loaded;
 			show(5);
-			expect(saveSpy).toHaveBeenCalledOnceWith('ch-1', 'book-1', 5);
+			expect(saveSpy).toHaveBeenCalledTimes(1);
+			expect(saveSpy).toHaveBeenCalledWith('ch-1', 'book-1', 5);
 		});
 
 		it('should follow the reader back as well as forward', async () => {
@@ -362,13 +373,15 @@ describe('ChaptersComponent', () => {
 						totalPages: 10,
 						scrollPercentage,
 					});
-				let markSpy: jasmine.Spy;
+				let markSpy: Mock;
 
 				beforeEach(() => {
-					markSpy = spyOn(
-						TestBed.inject(UnifiedReadingProgressService),
-						'markChapterRead',
-					).and.resolveTo();
+					markSpy = vi
+						.spyOn(
+							TestBed.inject(UnifiedReadingProgressService),
+							'markChapterRead',
+						)
+						.mockResolvedValue(undefined);
 					component.chapter.update(
 						(chapter) => chapter && { ...chapter, contentType },
 					);
@@ -384,7 +397,9 @@ describe('ChaptersComponent', () => {
 					component.onReaderMove();
 					report(2, 20);
 
-					expect(markSpy).toHaveBeenCalledOnceWith('ch-1');
+					expect(markSpy).toHaveBeenCalledTimes(1);
+
+					expect(markSpy).toHaveBeenCalledWith('ch-1');
 					expect(savedPages()).toEqual([]);
 					report(6, 60);
 					report(7, 70);
@@ -408,13 +423,16 @@ describe('ChaptersComponent', () => {
 	describe('restoring the saved position', () => {
 		const openChapterSavedAt = async (
 			pageIndex: number,
-			chapter: { contentType: string; pages: unknown[] },
+			chapter: {
+				contentType: string;
+				pages: unknown[];
+			},
 		) => {
-			spyOn(
+			vi.spyOn(
 				TestBed.inject(UnifiedReadingProgressService),
 				'getProgress',
-			).and.resolveTo({ pageIndex } as any);
-			spyOn<any>(component, 'resolveChapterData').and.resolveTo({
+			).mockResolvedValue({ pageIndex } as any);
+			vi.spyOn(component as any, 'resolveChapterData').mockResolvedValue({
 				id: 'ch-1',
 				bookId: 'book-1',
 				bookTitle: 'Test Book',
@@ -431,13 +449,14 @@ describe('ChaptersComponent', () => {
 
 		const useReader = (name: string, textContent = 'texto') => {
 			const reader = {
-				scrollToPage: jasmine.createSpy('scrollToPage'),
+				scrollToPage: vi.fn().mockName('scrollToPage'),
 				contentRef: () => ({ nativeElement: { textContent } }),
 			};
+			// The component looks for its reader again on every render.
 			Object.defineProperty(component, name, {
-				value: reader,
+				get: () => reader,
+				set: () => {},
 				configurable: true,
-				writable: true,
 			});
 			return reader.scrollToPage;
 		};
@@ -451,19 +470,24 @@ describe('ChaptersComponent', () => {
 				const scrollSpy = useReader(reader);
 				await openChapterSavedAt(4, { contentType, pages: [] });
 				await settle(250);
-				expect(scrollSpy).toHaveBeenCalledOnceWith(4);
+				expect(scrollSpy).toHaveBeenCalledTimes(1);
+				expect(scrollSpy).toHaveBeenCalledWith(4);
 			});
 		}
 
 		it('should open a text on the page it was left at, not on the one before', async () => {
-			const save = spyOn(
-				TestBed.inject(UnifiedReadingProgressService),
-				'saveProgress',
-			).and.resolveTo();
+			const save = vi
+				.spyOn(
+					TestBed.inject(UnifiedReadingProgressService),
+					'saveProgress',
+				)
+				.mockResolvedValue(undefined);
 			const reported: number[] = [];
-			spyOn(component, 'onTextProgress').and.callFake((event) => {
-				reported.push(event.pageIndex);
-			});
+			vi.spyOn(component, 'onTextProgress').mockImplementation(
+				(event) => {
+					reported.push(event.pageIndex);
+				},
+			);
 			const text = {
 				contentType: 'text',
 				contentFormat: 'html',
@@ -485,7 +509,8 @@ describe('ChaptersComponent', () => {
 			await settle(250);
 			const scrollSpy = useReader('textReader');
 			await settle(250);
-			expect(scrollSpy).toHaveBeenCalledOnceWith(4);
+			expect(scrollSpy).toHaveBeenCalledTimes(1);
+			expect(scrollSpy).toHaveBeenCalledWith(4);
 		});
 
 		it('should wait for the text to be rendered, because an empty reader cannot scroll', async () => {
@@ -496,7 +521,8 @@ describe('ChaptersComponent', () => {
 
 			const scrollSpy = useReader('textReader');
 			await settle(250);
-			expect(scrollSpy).toHaveBeenCalledOnceWith(4);
+			expect(scrollSpy).toHaveBeenCalledTimes(1);
+			expect(scrollSpy).toHaveBeenCalledWith(4);
 		});
 
 		it('should stop waiting for a chapter whose text never shows up', async () => {
@@ -541,16 +567,16 @@ describe('ChaptersComponent', () => {
 			} as any);
 			await wait(500);
 		};
-		let saveSpy: jasmine.Spy;
-		let readSpy: jasmine.Spy;
+		let saveSpy: Mock;
+		let readSpy: Mock;
 		let answerProgress: (pageIndex?: number) => void;
 
 		beforeEach(async () => {
-			spyOn<any>(
-				DocumentReaderComponent.prototype,
+			vi.spyOn(
+				DocumentReaderComponent.prototype as any,
 				'loadPdfComponent',
-			).and.resolveTo();
-			spyOn<any>(component, 'resolveChapterData').and.callFake(
+			).mockResolvedValue(undefined);
+			vi.spyOn(component as any, 'resolveChapterData').mockImplementation(
 				async (id: unknown) => {
 					// Long enough for the reader of the last chapter to go away.
 					await wait(50);
@@ -566,9 +592,13 @@ describe('ChaptersComponent', () => {
 				},
 			);
 			const progress = TestBed.inject(UnifiedReadingProgressService);
-			saveSpy = spyOn(progress, 'saveProgress');
-			readSpy = spyOn(progress, 'markChapterRead').and.resolveTo();
-			spyOn(progress, 'getProgress').and.callFake((id) =>
+			saveSpy = vi
+				.spyOn(progress, 'saveProgress')
+				.mockReturnValue(undefined as never);
+			readSpy = vi
+				.spyOn(progress, 'markChapterRead')
+				.mockResolvedValue(undefined);
+			vi.spyOn(progress, 'getProgress').mockImplementation((id) =>
 				id === 'A'
 					? Promise.resolve({ pageIndex: 8 } as any)
 					: new Promise((resolve) => {
@@ -621,10 +651,12 @@ describe('ChaptersComponent', () => {
 	describe('double click on the pages', () => {
 		const doubleClick = (contentType: string, selection: string) => {
 			component.chapter.set({ contentType } as any);
-			spyOn(window, 'getSelection').and.returnValue({
+			vi.spyOn(window, 'getSelection').mockReturnValue({
 				toString: () => selection,
 			} as Selection);
-			const nextPageSpy = spyOn(component, 'nextPage').and.resolveTo();
+			const nextPageSpy = vi
+				.spyOn(component, 'nextPage')
+				.mockResolvedValue(undefined);
 			component.onPagesDoubleClick({
 				currentTarget: {
 					getBoundingClientRect: () => ({ top: 0, height: 100 }),
@@ -672,18 +704,20 @@ describe('ChaptersComponent', () => {
 			const readingProgressService = TestBed.inject(
 				UnifiedReadingProgressService,
 			);
-			spyOn(
+			vi.spyOn(
 				userTokenService,
 				'hasValidAccessTokenSignal',
-			).and.returnValue(true);
-			const markSpy = spyOn(
-				readingProgressService,
-				'markChapterRead',
-			).and.resolveTo();
-			spyOn<any>(component, 'resolveChapterData').and.resolveTo(
+			).mockReturnValue(true);
+			const markSpy = vi
+				.spyOn(readingProgressService, 'markChapterRead')
+				.mockResolvedValue(undefined);
+			vi.spyOn(component as any, 'resolveChapterData').mockResolvedValue(
 				mockChapter,
 			);
-			spyOn<any>(component, 'restoreReadingProgress').and.resolveTo();
+			vi.spyOn(
+				component as any,
+				'restoreReadingProgress',
+			).mockResolvedValue(undefined);
 
 			await component.loadChapter('ch-1');
 			expect(markSpy).not.toHaveBeenCalled();
@@ -701,18 +735,20 @@ describe('ChaptersComponent', () => {
 			const readingProgressService = TestBed.inject(
 				UnifiedReadingProgressService,
 			);
-			spyOn(
+			vi.spyOn(
 				userTokenService,
 				'hasValidAccessTokenSignal',
-			).and.returnValue(true);
-			const markSpy = spyOn(
-				readingProgressService,
-				'markChapterRead',
-			).and.resolveTo();
-			spyOn<any>(component, 'resolveChapterData').and.resolveTo(
+			).mockReturnValue(true);
+			const markSpy = vi
+				.spyOn(readingProgressService, 'markChapterRead')
+				.mockResolvedValue(undefined);
+			vi.spyOn(component as any, 'resolveChapterData').mockResolvedValue(
 				mockChapter,
 			);
-			spyOn<any>(component, 'restoreReadingProgress').and.resolveTo();
+			vi.spyOn(
+				component as any,
+				'restoreReadingProgress',
+			).mockResolvedValue(undefined);
 
 			await component.loadChapter('ch-1');
 
@@ -736,25 +772,27 @@ describe('ChaptersComponent', () => {
 			const readingProgressService = TestBed.inject(
 				UnifiedReadingProgressService,
 			);
-			spyOn(
+			vi.spyOn(
 				userTokenService,
 				'hasValidAccessTokenSignal',
-			).and.returnValue(true);
-			const markSpy = spyOn(
-				readingProgressService,
-				'markChapterRead',
-			).and.resolveTo();
-			spyOn(
+			).mockReturnValue(true);
+			const markSpy = vi
+				.spyOn(readingProgressService, 'markChapterRead')
+				.mockResolvedValue(undefined);
+			vi.spyOn(
 				readingProgressService,
 				'saveProgressImmediate',
-			).and.resolveTo();
-			spyOn<any>(component, 'resolveChapterData').and.resolveTo({
+			).mockResolvedValue(undefined);
+			vi.spyOn(component as any, 'resolveChapterData').mockResolvedValue({
 				...mockChapter,
 				id: 'ch-text',
 				contentType: 'text',
 				pages: [],
 			});
-			spyOn<any>(component, 'restoreReadingProgress').and.resolveTo();
+			vi.spyOn(
+				component as any,
+				'restoreReadingProgress',
+			).mockResolvedValue(undefined);
 
 			await component.loadChapter('ch-text');
 			await (component as any).markChapterAsCompleted();
@@ -767,15 +805,17 @@ describe('ChaptersComponent', () => {
 			const readingProgressService = TestBed.inject(
 				UnifiedReadingProgressService,
 			);
-			const cancelSpy = spyOn(
+			const cancelSpy = vi
+				.spyOn(readingProgressService, 'cancelPendingSync')
+				.mockReturnValue(undefined);
+			vi.spyOn(
 				readingProgressService,
-				'cancelPendingSync',
-			);
-			spyOn(readingProgressService, 'markChapterRead').and.resolveTo();
-			spyOn(
+				'markChapterRead',
+			).mockResolvedValue(undefined);
+			vi.spyOn(
 				readingProgressService,
 				'saveProgressImmediate',
-			).and.resolveTo();
+			).mockResolvedValue(undefined);
 			component.chapter.set(mockChapter);
 
 			await (component as any).markChapterAsCompleted();
@@ -787,25 +827,29 @@ describe('ChaptersComponent', () => {
 			const userTokenService = TestBed.inject(UserTokenService);
 			const chapterService = TestBed.inject(ChapterService);
 			const localProgressService = TestBed.inject(ReadingProgressService);
-			spyOnProperty(
+			vi.spyOn(
 				userTokenService,
 				'hasValidAccessToken',
 				'get',
-			).and.returnValue(false);
-			spyOnProperty(
+			).mockReturnValue(false);
+			vi.spyOn(
 				userTokenService,
 				'hasValidRefreshToken',
 				'get',
-			).and.returnValue(false);
-			const httpSpy = spyOn(chapterService, 'markAsRead');
-			const enqueueSpy = spyOn(
-				localProgressService,
-				'enqueuePendingReadMark',
-			);
-			spyOn<any>(component, 'resolveChapterData').and.resolveTo(
+			).mockReturnValue(false);
+			const httpSpy = vi
+				.spyOn(chapterService, 'markAsRead')
+				.mockReturnValue(undefined as never);
+			const enqueueSpy = vi
+				.spyOn(localProgressService, 'enqueuePendingReadMark')
+				.mockReturnValue(undefined as never);
+			vi.spyOn(component as any, 'resolveChapterData').mockResolvedValue(
 				mockChapter,
 			);
-			spyOn<any>(component, 'restoreReadingProgress').and.resolveTo();
+			vi.spyOn(
+				component as any,
+				'restoreReadingProgress',
+			).mockResolvedValue(undefined);
 
 			await component.loadChapter('ch-1');
 			component.onImageProgress({
@@ -823,18 +867,20 @@ describe('ChaptersComponent', () => {
 			const readingProgressService = TestBed.inject(
 				UnifiedReadingProgressService,
 			);
-			const markSpy = spyOn(
-				readingProgressService,
-				'markChapterRead',
-			).and.resolveTo();
-			spyOn<any>(component, 'resolveChapterData').and.resolveTo({
+			const markSpy = vi
+				.spyOn(readingProgressService, 'markChapterRead')
+				.mockResolvedValue(undefined);
+			vi.spyOn(component as any, 'resolveChapterData').mockResolvedValue({
 				...mockChapter,
 				id: 'ch-doc',
 				contentType: 'document',
 				pages: [],
 				documentPath: 'https://example.com/doc.pdf',
 			});
-			spyOn<any>(component, 'restoreReadingProgress').and.resolveTo();
+			vi.spyOn(
+				component as any,
+				'restoreReadingProgress',
+			).mockResolvedValue(undefined);
 
 			await component.loadChapter('ch-doc');
 			expect(markSpy).not.toHaveBeenCalled();
@@ -851,14 +897,16 @@ describe('ChaptersComponent', () => {
 			const readingProgressService = TestBed.inject(
 				UnifiedReadingProgressService,
 			);
-			const markSpy = spyOn(
-				readingProgressService,
-				'markChapterRead',
-			).and.resolveTo();
-			spyOn<any>(component, 'resolveChapterData').and.resolveTo(
+			const markSpy = vi
+				.spyOn(readingProgressService, 'markChapterRead')
+				.mockResolvedValue(undefined);
+			vi.spyOn(component as any, 'resolveChapterData').mockResolvedValue(
 				mockChapter,
 			);
-			spyOn<any>(component, 'restoreReadingProgress').and.resolveTo();
+			vi.spyOn(
+				component as any,
+				'restoreReadingProgress',
+			).mockResolvedValue(undefined);
 
 			await component.loadChapter('ch-1');
 
@@ -877,26 +925,32 @@ describe('ChaptersComponent', () => {
 				UnifiedReadingProgressService,
 			);
 			const downloadService = TestBed.inject(DownloadService);
-			spyOn(
+			vi.spyOn(
 				userTokenService,
 				'hasValidAccessTokenSignal',
-			).and.returnValue(true);
-			const markSpy = spyOn(
-				readingProgressService,
-				'markChapterRead',
-			).and.resolveTo();
-			spyOn(
+			).mockReturnValue(true);
+			const markSpy = vi
+				.spyOn(readingProgressService, 'markChapterRead')
+				.mockResolvedValue(undefined);
+			vi.spyOn(
 				readingProgressService,
 				'saveProgressImmediate',
-			).and.resolveTo();
-			spyOn(downloadService, 'isChapterDownloaded').and.resolveTo(true);
-			spyOn<any>(component, 'navigateToChapter');
-			spyOn<any>(component, 'resolveChapterData').and.resolveTo({
+			).mockResolvedValue(undefined);
+			vi.spyOn(downloadService, 'isChapterDownloaded').mockResolvedValue(
+				true,
+			);
+			vi.spyOn(component as any, 'navigateToChapter').mockReturnValue(
+				undefined,
+			);
+			vi.spyOn(component as any, 'resolveChapterData').mockResolvedValue({
 				...mockChapter,
 				previous: 'ch-0',
 				next: 'ch-2',
 			});
-			spyOn<any>(component, 'restoreReadingProgress').and.resolveTo();
+			vi.spyOn(
+				component as any,
+				'restoreReadingProgress',
+			).mockResolvedValue(undefined);
 
 			await component.loadChapter('ch-1');
 
@@ -914,16 +968,17 @@ describe('ChaptersComponent', () => {
 				UnifiedReadingProgressService,
 			);
 			const downloadService = TestBed.inject(DownloadService);
-			spyOn(
+			vi.spyOn(
 				userTokenService,
 				'hasValidAccessTokenSignal',
-			).and.returnValue(true);
-			const markSpy = spyOn(
-				readingProgressService,
-				'markChapterRead',
-			).and.resolveTo();
-			spyOn(downloadService, 'isChapterDownloaded').and.resolveTo(true);
-			spyOn(downloadService, 'getChapter').and.resolveTo({
+			).mockReturnValue(true);
+			const markSpy = vi
+				.spyOn(readingProgressService, 'markChapterRead')
+				.mockResolvedValue(undefined);
+			vi.spyOn(downloadService, 'isChapterDownloaded').mockResolvedValue(
+				true,
+			);
+			vi.spyOn(downloadService, 'getChapter').mockResolvedValue({
 				id: 'ch-offline',
 				bookId: 'book-1',
 				index: 1,
@@ -933,8 +988,11 @@ describe('ChaptersComponent', () => {
 					.fill(null)
 					.map(() => new Blob(['img'], { type: 'image/png' })),
 			} as any);
-			spyOn(downloadService, 'getBook').and.resolveTo(undefined);
-			spyOn<any>(component, 'restoreReadingProgress').and.resolveTo();
+			vi.spyOn(downloadService, 'getBook').mockResolvedValue(undefined);
+			vi.spyOn(
+				component as any,
+				'restoreReadingProgress',
+			).mockResolvedValue(undefined);
 
 			await component.loadChapter('ch-offline');
 			component.onImageProgress({ pageIndex: 8, totalPages: 10 });
@@ -950,21 +1008,24 @@ describe('ChaptersComponent', () => {
 		beforeEach(() => {
 			live = new Set();
 			const create = URL.createObjectURL.bind(URL);
-			spyOn(URL, 'createObjectURL').and.callFake((blob) => {
+			vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
 				const url = create(blob);
 				live.add(url);
 				return url;
 			});
-			spyOn(URL, 'revokeObjectURL').and.callFake((url) => {
+			vi.spyOn(URL, 'revokeObjectURL').mockImplementation((url) => {
 				live.delete(url);
 			});
-			spyOn<any>(component, 'restoreReadingProgress').and.resolveTo();
+			vi.spyOn(
+				component as any,
+				'restoreReadingProgress',
+			).mockResolvedValue(undefined);
 			const downloads = TestBed.inject(DownloadService);
-			spyOn(downloads, 'isChapterDownloaded').and.callFake(
+			vi.spyOn(downloads, 'isChapterDownloaded').mockImplementation(
 				async (id) => id !== 'online',
 			);
-			spyOn(downloads, 'getBook').and.resolveTo(undefined);
-			spyOn(downloads, 'getChapter').and.callFake(
+			vi.spyOn(downloads, 'getBook').mockResolvedValue(undefined);
+			vi.spyOn(downloads, 'getChapter').mockImplementation(
 				async (id) =>
 					({
 						id,
@@ -976,9 +1037,10 @@ describe('ChaptersComponent', () => {
 						document: new Blob(['pdf']),
 					}) as any,
 			);
-			spyOn(TestBed.inject(ChapterService), 'getChapter').and.returnValue(
-				of({ id: 'online', index: 2, pages: [] } as any),
-			);
+			vi.spyOn(
+				TestBed.inject(ChapterService),
+				'getChapter',
+			).mockReturnValue(of({ id: 'online', index: 2, pages: [] } as any));
 		});
 
 		it('should be freed when another chapter opens, downloaded or not', async () => {
@@ -989,7 +1051,7 @@ describe('ChaptersComponent', () => {
 
 			await component.loadChapter('second');
 			expect(live.size).toBe(2);
-			expect(first.some((url) => live.has(url))).toBeFalse();
+			expect(first.some((url) => live.has(url))).toBe(false);
 
 			await component.loadChapter('online');
 			expect(live.size).toBe(0);
@@ -997,8 +1059,8 @@ describe('ChaptersComponent', () => {
 
 		it('should open a downloaded EPUB and free its file and pictures', async () => {
 			(
-				TestBed.inject(DownloadService).getChapter as jasmine.Spy
-			).and.callFake(async (id: string) => ({
+				TestBed.inject(DownloadService).getChapter as Mock
+			).mockImplementation(async (id: string) => ({
 				id,
 				bookId: 'b1',
 				index: 1,
@@ -1029,7 +1091,7 @@ describe('ChaptersComponent', () => {
 			const next = component.loadChapter('second');
 			fixture.detectChanges();
 			await next;
-			expect(first.some((url) => live.has(url))).toBeFalse();
+			expect(first.some((url) => live.has(url))).toBe(false);
 
 			await open('second');
 			fixture.destroy();
@@ -1046,15 +1108,18 @@ describe('ChaptersComponent', () => {
 
 		it('should keep the URLs of the open chapter when an older load ends late', async () => {
 			const downloads = TestBed.inject(DownloadService);
-			const getChapter = downloads.getChapter as jasmine.Spy;
+			const getChapter = downloads.getChapter as Mock;
 			const chapter = await downloads.getChapter('slow');
 			let finish: (value: unknown) => void = () => {};
-			getChapter.and.returnValues(
-				new Promise((resolve) => {
-					finish = resolve;
-				}),
-				Promise.resolve({ ...chapter, id: 'second' }),
-			);
+			getChapter
+				.mockReturnValueOnce(
+					new Promise((resolve) => {
+						finish = resolve;
+					}),
+				)
+				.mockReturnValueOnce(
+					Promise.resolve({ ...chapter, id: 'second' }),
+				);
 
 			const slow = component.loadChapter('slow');
 			await component.loadChapter('second');
@@ -1099,9 +1164,9 @@ describe('ChaptersComponent', () => {
 			})),
 		};
 		let saved: Record<string, unknown> | undefined;
-		let save: jasmine.Spy;
+		let save: Mock;
 		let downloads: DownloadService;
-		let request: jasmine.Spy;
+		let request: Mock;
 		let progress: UnifiedReadingProgressService;
 		let toasts: NotificationService;
 
@@ -1139,31 +1204,35 @@ describe('ChaptersComponent', () => {
 			downloads = TestBed.inject(DownloadService);
 			progress = TestBed.inject(UnifiedReadingProgressService);
 			toasts = TestBed.inject(NotificationService);
-			spyOn(downloads, 'getChapter').and.callFake(
+			vi.spyOn(downloads, 'getChapter').mockImplementation(
 				async (id) => (id === 'c1' ? saved : undefined) as any,
 			);
-			spyOn(downloads, 'isChapterDownloaded').and.callFake(
+			vi.spyOn(downloads, 'isChapterDownloaded').mockImplementation(
 				async (id) =>
 					id === 'c1' && !!saved && saved['status'] !== 'partial',
 			);
-			spyOn(downloads, 'getBook').and.resolveTo(undefined);
-			save = jasmine.createSpy('save').and.callFake(async () => {
-				saved = whole;
-				return true;
-			});
-			spyOn(downloads, 'startBookDownload').and.resolveTo(save);
-			spyOn(TestBed.inject(BookService), 'getBook').and.returnValue(
+			vi.spyOn(downloads, 'getBook').mockResolvedValue(undefined);
+			save = vi
+				.fn()
+				.mockName('save')
+				.mockImplementation(async () => {
+					saved = whole;
+					return true;
+				});
+			vi.spyOn(downloads, 'startBookDownload').mockResolvedValue(save);
+			vi.spyOn(TestBed.inject(BookService), 'getBook').mockReturnValue(
 				of({ id: 'b1' } as any),
 			);
-			request = spyOn(
-				TestBed.inject(ChapterService),
-				'getChapter',
-			).and.returnValue(of(fromNetwork as any));
-			spyOn(progress, 'getProgress').and.resolveTo(undefined);
-			spyOn(progress, 'saveProgress').and.resolveTo();
-			spyOn(progress, 'saveProgressImmediate').and.resolveTo();
-			spyOn(progress, 'markChapterRead').and.resolveTo();
-			spyOn(console, 'error');
+			request = vi
+				.spyOn(TestBed.inject(ChapterService), 'getChapter')
+				.mockReturnValue(of(fromNetwork as any));
+			vi.spyOn(progress, 'getProgress').mockResolvedValue(undefined);
+			vi.spyOn(progress, 'saveProgress').mockResolvedValue(undefined);
+			vi.spyOn(progress, 'saveProgressImmediate').mockResolvedValue(
+				undefined,
+			);
+			vi.spyOn(progress, 'markChapterRead').mockResolvedValue(undefined);
+			vi.spyOn(console, 'error').mockReturnValue(undefined);
 		});
 
 		afterEach(goOnline);
@@ -1181,7 +1250,7 @@ describe('ChaptersComponent', () => {
 
 		it('should not scroll a chapter opened right after another to the top', async () => {
 			await open();
-			(progress.getProgress as jasmine.Spy).and.returnValue(
+			(progress.getProgress as Mock).mockReturnValue(
 				new Promise(() => undefined),
 			);
 			void component.loadChapter('c1');
@@ -1215,7 +1284,7 @@ describe('ChaptersComponent', () => {
 
 		for (const status of [0, 504]) {
 			it(`should open the saved pages when the server is out of reach (${status}) but the device has a network`, async () => {
-				request.and.returnValue(
+				request.mockReturnValue(
 					throwError(() => new HttpErrorResponse({ status })),
 				);
 				await open();
@@ -1225,7 +1294,7 @@ describe('ChaptersComponent', () => {
 		}
 
 		it('should not hide an answer of the server behind the saved pages', async () => {
-			request.and.returnValue(
+			request.mockReturnValue(
 				throwError(() => new HttpErrorResponse({ status: 404 })),
 			);
 			await open();
@@ -1242,7 +1311,9 @@ describe('ChaptersComponent', () => {
 
 			saved = partial;
 			goOnline();
-			const navigate = spyOn<any>(component, 'navigateToChapter');
+			const navigate = vi
+				.spyOn(component as any, 'navigateToChapter')
+				.mockReturnValue(undefined);
 			await component.nextPage();
 			expect(navigate).toHaveBeenCalledWith('c2');
 			expect(progress.markChapterRead).not.toHaveBeenCalled();
@@ -1267,13 +1338,16 @@ describe('ChaptersComponent', () => {
 			await resume();
 			expect(page.getBoundingClientRect().top).toBeCloseTo(top, 0);
 
-			expect(downloads.startBookDownload).toHaveBeenCalledOnceWith('b1');
-			expect(save).toHaveBeenCalledOnceWith(
-				jasmine.objectContaining({ id: 'b1' }),
-				jasmine.objectContaining({ id: 'c1' }),
+			expect(downloads.startBookDownload).toHaveBeenCalledTimes(1);
+
+			expect(downloads.startBookDownload).toHaveBeenCalledWith('b1');
+			expect(save).toHaveBeenCalledTimes(1);
+			expect(save).toHaveBeenCalledWith(
+				expect.objectContaining({ id: 'b1' }),
+				expect.objectContaining({ id: 'c1' }),
 			);
 			const after = component.chapter()?.pages ?? [];
-			expect(after.some((page) => page.missing)).toBeFalse();
+			expect(after.some((page) => page.missing)).toBe(false);
 			// Another URL would load again a page already on the screen.
 			expect([after[0], after[2], after[4]]).toEqual([
 				before[0],
@@ -1286,7 +1360,8 @@ describe('ChaptersComponent', () => {
 
 			component.onReaderMove();
 			component.onImageProgress({ pageIndex: 4, totalPages: 5 });
-			expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+			expect(progress.markChapterRead).toHaveBeenCalledTimes(1);
+			expect(progress.markChapterRead).toHaveBeenCalledWith('c1');
 		});
 
 		it('should offer the same action inside a missing page', async () => {
@@ -1318,7 +1393,7 @@ describe('ChaptersComponent', () => {
 		});
 
 		it('should show the pages that arrived and say how many are still missing', async () => {
-			save.and.callFake(async () => {
+			save.mockImplementation(async () => {
 				saved = {
 					...partial,
 					pages: ['0', '1', '2', '4'].map(blob),
@@ -1330,7 +1405,7 @@ describe('ChaptersComponent', () => {
 			await resume();
 
 			expect(placeholders()).toEqual(['A página 4 não foi baixada.']);
-			expect(resumeButton()?.disabled).toBeFalse();
+			expect(resumeButton()?.disabled).toBe(false);
 			expect(lastToast()?.type).toBe('warning');
 			expect(lastToast()?.message).toContain('falta 1 página');
 		});
@@ -1356,10 +1431,10 @@ describe('ChaptersComponent', () => {
 				},
 			]) {
 				it(`should not count it as read because ${name} arrived`, async () => {
-					(progress.getProgress as jasmine.Spy).and.resolveTo({
+					(progress.getProgress as Mock).mockResolvedValue({
 						pageIndex: 3,
 					} as any);
-					save.and.callFake(async () => {
+					save.mockImplementation(async () => {
 						saved = { ...whole, pageKeys };
 						return true;
 					});
@@ -1384,7 +1459,7 @@ describe('ChaptersComponent', () => {
 					pages: Array(7).fill(tall),
 					missingPages: [7, 8, 9],
 				};
-				save.and.callFake(async () => {
+				save.mockImplementation(async () => {
 					saved = { ...whole, pages: Array(10).fill(tall) };
 					return true;
 				});
@@ -1396,12 +1471,14 @@ describe('ChaptersComponent', () => {
 					await pause();
 				}
 				const { shouldLoadPages } = component.imageReader as any;
-				const has = spyOn(shouldLoadPages, 'has').and.callFake(
-					(index: unknown) => (index as number) < 7,
-				);
+				const has = vi
+					.spyOn(shouldLoadPages, 'has')
+					.mockImplementation(
+						(index: unknown) => (index as number) < 7,
+					);
 				await resume();
 				await pause();
-				has.and.callThrough();
+				has.mockReset();
 				component['cdr'].markForCheck();
 				component.imageReader?.['cdr'].markForCheck();
 				await pause();
@@ -1419,20 +1496,19 @@ describe('ChaptersComponent', () => {
 
 			it('should stay finished when the reader scrolls while the next chapter is on its way', async () => {
 				let finishSave = () => {};
-				(progress.saveProgressImmediate as jasmine.Spy).and.returnValue(
+				(progress.saveProgressImmediate as Mock).mockReturnValue(
 					new Promise<void>((resolve) => {
 						finishSave = resolve;
 					}),
 				);
-				const navigate = spyOn(
-					TestBed.inject(Router),
-					'navigate',
-				).and.resolveTo(true);
+				const navigate = vi
+					.spyOn(TestBed.inject(Router), 'navigate')
+					.mockResolvedValue(true);
 				await open();
 				await pause();
 				component.onImageProgress({ pageIndex: 4, totalPages: 5 });
-				const saves = progress.saveProgress as jasmine.Spy;
-				saves.calls.reset();
+				const saves = progress.saveProgress as Mock;
+				saves.mockClear();
 
 				component.chapter.update(
 					(chapter) => chapter && { ...chapter, next: 'c2' },
@@ -1446,7 +1522,8 @@ describe('ChaptersComponent', () => {
 				// The reader may open a chapter from the list before that.
 				await open();
 				component.onImageProgress({ pageIndex: 2, totalPages: 5 });
-				expect(saves).toHaveBeenCalledOnceWith('c1', 'b1', 2);
+				expect(saves).toHaveBeenCalledTimes(1);
+				expect(saves).toHaveBeenCalledWith('c1', 'b1', 2);
 
 				finishSave();
 				await leaving;
@@ -1468,10 +1545,10 @@ describe('ChaptersComponent', () => {
 				},
 			]) {
 				it(`should keep the last page saved when ${name}`, async () => {
-					(progress.getProgress as jasmine.Spy).and.resolveTo({
+					(progress.getProgress as Mock).mockResolvedValue({
 						pageIndex: 4,
 					} as any);
-					save.and.callFake(async () => {
+					save.mockImplementation(async () => {
 						saved = {
 							...whole,
 							pageKeys: ['a', 'b', 'c', 'd', 'e'],
@@ -1482,18 +1559,18 @@ describe('ChaptersComponent', () => {
 					await pause();
 					component.imageReader?.scrollToPage(4);
 					await pause();
-					const saves = progress.saveProgress as jasmine.Spy;
-					expect(saves.calls.mostRecent().args[2]).toBe(4);
+					const saves = progress.saveProgress as Mock;
+					expect(vi.mocked(saves).mock.lastCall![2]).toBe(4);
 					await reload();
 					await settle();
 					await pause();
 					await pause();
 					expect(window.scrollY).toBe(0);
-					expect(saves.calls.mostRecent().args[2]).toBe(4);
+					expect(vi.mocked(saves).mock.lastCall![2]).toBe(4);
 
 					component.imageReader?.scrollToPage(1);
 					await pause();
-					expect(saves.calls.mostRecent().args[2]).toBe(1);
+					expect(vi.mocked(saves).mock.lastCall![2]).toBe(1);
 				});
 			}
 
@@ -1501,7 +1578,8 @@ describe('ChaptersComponent', () => {
 				await resumeAtTheEnd();
 				window.scrollBy(0, -5);
 				await pause();
-				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+				expect(progress.markChapterRead).toHaveBeenCalledTimes(1);
+				expect(progress.markChapterRead).toHaveBeenCalledWith('c1');
 			});
 
 			it('should count it as read once the reader uses the slider', async () => {
@@ -1512,7 +1590,8 @@ describe('ChaptersComponent', () => {
 						new KeyboardEvent('keydown', { key: 'ArrowLeft' }),
 					);
 				await pause();
-				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+				expect(progress.markChapterRead).toHaveBeenCalledTimes(1);
+				expect(progress.markChapterRead).toHaveBeenCalledWith('c1');
 			});
 		});
 
@@ -1524,7 +1603,7 @@ describe('ChaptersComponent', () => {
 				pageIndex: number,
 				onReload?: () => Promise<void>,
 			) => {
-				save.and.callFake(async () => {
+				save.mockImplementation(async () => {
 					saved = {
 						...whole,
 						pages: [],
@@ -1537,7 +1616,7 @@ describe('ChaptersComponent', () => {
 				await pause();
 				component.imageReader?.scrollToPage(4);
 				await pause();
-				(progress.getProgress as jasmine.Spy).and.resolveTo({
+				(progress.getProgress as Mock).mockResolvedValue({
 					pageIndex,
 				} as any);
 				fixture.autoDetectChanges();
@@ -1578,10 +1657,10 @@ describe('ChaptersComponent', () => {
 
 			beforeEach(() => {
 				document.body.append(host());
-				spyOn<any>(
-					DocumentReaderComponent.prototype,
+				vi.spyOn(
+					DocumentReaderComponent.prototype as any,
 					'loadPdfComponent',
-				).and.resolveTo();
+				).mockResolvedValue(undefined);
 			});
 			afterEach(() => window.scrollTo(0, 0));
 
@@ -1601,9 +1680,8 @@ describe('ChaptersComponent', () => {
 
 					window.scrollBy(0, 20);
 					await pause();
-					expect(progress.markChapterRead).toHaveBeenCalledOnceWith(
-						'c1',
-					);
+					expect(progress.markChapterRead).toHaveBeenCalledTimes(1);
+					expect(progress.markChapterRead).toHaveBeenCalledWith('c1');
 				});
 			}
 
@@ -1617,12 +1695,13 @@ describe('ChaptersComponent', () => {
 						new KeyboardEvent('keydown', { key: 'End' }),
 					);
 				await pause();
-				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+				expect(progress.markChapterRead).toHaveBeenCalledTimes(1);
+				expect(progress.markChapterRead).toHaveBeenCalledWith('c1');
 			});
 
 			it('should count an EPUB as read only once the reader goes to its end', async () => {
 				await resumeInto(epub, 5);
-				expect(component.epubReader()?.isLastSection()).toBeTrue();
+				expect(component.epubReader()?.isLastSection()).toBe(true);
 				expect(component.progress()).toBeGreaterThan(80);
 				expect(progress.markChapterRead).not.toHaveBeenCalled();
 
@@ -1630,7 +1709,8 @@ describe('ChaptersComponent', () => {
 				await pause();
 				await component.nextPage();
 				await pause();
-				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+				expect(progress.markChapterRead).toHaveBeenCalledTimes(1);
+				expect(progress.markChapterRead).toHaveBeenCalledWith('c1');
 			});
 
 			it('should count as read an EPUB that ends in a short section, once the reader scrolls', async () => {
@@ -1641,7 +1721,8 @@ describe('ChaptersComponent', () => {
 				window.scrollBy(0, 40);
 				await pause();
 				document.body.style.paddingBottom = '';
-				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+				expect(progress.markChapterRead).toHaveBeenCalledTimes(1);
+				expect(progress.markChapterRead).toHaveBeenCalledWith('c1');
 			});
 
 			it('should count a text of one screen as read once the slider goes to its end', async () => {
@@ -1655,7 +1736,8 @@ describe('ChaptersComponent', () => {
 						new KeyboardEvent('keydown', { key: 'End' }),
 					);
 				await pause();
-				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+				expect(progress.markChapterRead).toHaveBeenCalledTimes(1);
+				expect(progress.markChapterRead).toHaveBeenCalledWith('c1');
 			});
 
 			it('should count a text of one screen as read once the bar is dragged to its end, not on the way', async () => {
@@ -1676,7 +1758,8 @@ describe('ChaptersComponent', () => {
 					new MouseEvent('mousemove', { clientX: right }),
 				);
 				document.dispatchEvent(new MouseEvent('mouseup'));
-				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+				expect(progress.markChapterRead).toHaveBeenCalledTimes(1);
+				expect(progress.markChapterRead).toHaveBeenCalledWith('c1');
 			});
 
 			it('should count as read a PDF of one page that fits the screen, once the reader scrolls', async () => {
@@ -1689,7 +1772,8 @@ describe('ChaptersComponent', () => {
 				window.scrollBy(0, 30);
 				await pause();
 				document.body.style.paddingBottom = '';
-				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+				expect(progress.markChapterRead).toHaveBeenCalledTimes(1);
+				expect(progress.markChapterRead).toHaveBeenCalledWith('c1');
 			});
 
 			it('should not count as read a PDF of one page opened from the bottom of the old chapter', async () => {
@@ -1708,7 +1792,7 @@ describe('ChaptersComponent', () => {
 
 		it('should show no page of the old version when the chapter was replaced', async () => {
 			saved = { ...partial, pageKeys: ['a', 'b', 'c', 'd', 'e'] };
-			save.and.callFake(async () => {
+			save.mockImplementation(async () => {
 				saved = { ...whole, pageKeys: ['v', 'w', 'x', 'y', 'z'] };
 				return true;
 			});
@@ -1718,11 +1802,11 @@ describe('ChaptersComponent', () => {
 
 			const after = component.chapter()?.pages.map(({ path }) => path);
 			expect(after?.length).toBe(5);
-			expect(after?.some((path) => before?.includes(path))).toBeFalse();
+			expect(after?.some((path) => before?.includes(path))).toBe(false);
 		});
 
 		it('should stop offering the download when the book was deleted meanwhile', async () => {
-			save.and.rejectWith(new BookDeletedError());
+			save.mockRejectedValue(new BookDeletedError());
 			await openFromCopy();
 			expect(host().querySelectorAll('.missing-page button').length).toBe(
 				2,
@@ -1736,7 +1820,7 @@ describe('ChaptersComponent', () => {
 		});
 
 		it('should say that there is no space, instead of blaming the connection', async () => {
-			save.and.rejectWith(
+			save.mockRejectedValue(
 				new DOMException('The quota', 'QuotaExceededError'),
 			);
 			await openFromCopy();
@@ -1744,22 +1828,22 @@ describe('ChaptersComponent', () => {
 
 			expect(lastToast()?.message).toContain('espaço');
 			expect(lastToast()?.message).not.toContain('conexão');
-			expect(resumeButton()?.disabled).toBeFalse();
+			expect(resumeButton()?.disabled).toBe(false);
 		});
 
 		it('should let the reader try again after a failure', async () => {
-			save.and.rejectWith(new Error('sem rede'));
+			save.mockRejectedValue(new Error('sem rede'));
 			await openFromCopy();
 			await resume();
 
 			expect(lastToast()?.type).toBe('error');
 			expect(placeholders().length).toBe(2);
-			expect(resumeButton()?.disabled).toBeFalse();
+			expect(resumeButton()?.disabled).toBe(false);
 		});
 
 		it('should run one download at a time and leave another chapter alone', async () => {
 			let finish: (complete: boolean) => void = () => {};
-			save.and.returnValue(
+			save.mockReturnValue(
 				new Promise((resolve) => {
 					finish = resolve;
 				}),
@@ -1768,10 +1852,10 @@ describe('ChaptersComponent', () => {
 			const resuming = component.downloadMissingPages();
 			void component.downloadMissingPages();
 			await settle();
-			expect(resumeButton()?.disabled).toBeTrue();
+			expect(resumeButton()?.disabled).toBe(true);
 			expect(downloads.startBookDownload).toHaveBeenCalledTimes(1);
 
-			request.and.returnValue(of({ ...fromNetwork, id: 'c2' } as any));
+			request.mockReturnValue(of({ ...fromNetwork, id: 'c2' } as any));
 			await component.loadChapter('c2');
 			saved = whole;
 			finish(true);
@@ -1783,8 +1867,10 @@ describe('ChaptersComponent', () => {
 		it('should go offline to a next chapter that is partial', async () => {
 			goOffline();
 			await open();
-			(downloads.getChapter as jasmine.Spy).and.resolveTo(partial as any);
-			const navigate = spyOn<any>(component, 'navigateToChapter');
+			(downloads.getChapter as Mock).mockResolvedValue(partial as any);
+			const navigate = vi
+				.spyOn(component as any, 'navigateToChapter')
+				.mockReturnValue(undefined);
 			await component.nextPage();
 			expect(navigate).toHaveBeenCalledWith('c2');
 		});
@@ -1797,7 +1883,8 @@ describe('ChaptersComponent', () => {
 			expect(placeholders()).toEqual([]);
 			expect(host().querySelector('.missing-pages')).toBeNull();
 			component.onImageProgress({ pageIndex: 4, totalPages: 5 });
-			expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+			expect(progress.markChapterRead).toHaveBeenCalledTimes(1);
+			expect(progress.markChapterRead).toHaveBeenCalledWith('c1');
 		});
 	});
 
@@ -1808,11 +1895,11 @@ describe('ChaptersComponent', () => {
 		};
 
 		const open = async (overrides: Record<string, unknown> = {}) => {
-			spyOn(
+			vi.spyOn(
 				TestBed.inject(UnifiedReadingProgressService),
 				'getProgress',
-			).and.resolveTo(undefined);
-			spyOn<any>(component, 'resolveChapterData').and.resolveTo({
+			).mockResolvedValue(undefined);
+			vi.spyOn(component as any, 'resolveChapterData').mockResolvedValue({
 				id: 'c2',
 				title: 'A cidade sob a neve',
 				index: 2,
@@ -1852,9 +1939,9 @@ describe('ChaptersComponent', () => {
 
 		it('should take the place of the site header only while it is open', () => {
 			const headerState = TestBed.inject(HeaderStateService);
-			expect(headerState.isHiddenSignal()).toBeTrue();
+			expect(headerState.isHiddenSignal()).toBe(true);
 			fixture.destroy();
-			expect(headerState.isHiddenSignal()).toBeFalse();
+			expect(headerState.isHiddenSignal()).toBe(false);
 		});
 
 		it('should follow the page in view, going back included', async () => {
@@ -1926,10 +2013,14 @@ describe('ChaptersComponent', () => {
 
 		it('should change chapters with the arrow keys, but not while typing', async () => {
 			await open();
-			const next = spyOn(component, 'nextPage').and.resolveTo();
-			const previous = spyOn(component, 'previousPage').and.resolveTo();
+			const next = vi
+				.spyOn(component, 'nextPage')
+				.mockResolvedValue(undefined);
+			const previous = vi
+				.spyOn(component, 'previousPage')
+				.mockResolvedValue(undefined);
 
-			expect(press('ArrowRight').defaultPrevented).toBeTrue();
+			expect(press('ArrowRight').defaultPrevented).toBe(true);
 			press('ArrowLeft');
 			expect(next).toHaveBeenCalledTimes(1);
 			expect(previous).toHaveBeenCalledTimes(1);
@@ -1967,23 +2058,22 @@ describe('ChaptersComponent', () => {
 				return event;
 			};
 			const useReader = (name: string) => {
-				const reader = jasmine.createSpyObj(name, [
-					'scrollToPage',
-					'scrollToPercentage',
-				]);
+				const reader = {
+					scrollToPage: vi.fn(),
+					scrollToPercentage: vi.fn(),
+				};
 				Object.defineProperty(component, name, {
 					get: () => reader,
 					set: () => {},
 				});
 				return reader;
 			};
-			let changeChapter: jasmine.Spy;
+			let changeChapter: Mock;
 
 			beforeEach(() => {
-				changeChapter = spyOn<any>(
-					component,
-					'handleChapterTransition',
-				).and.resolveTo();
+				changeChapter = vi
+					.spyOn(component as any, 'handleChapterTransition')
+					.mockResolvedValue(undefined) as Mock;
 			});
 
 			for (const { contentType, name } of [
@@ -2014,14 +2104,14 @@ describe('ChaptersComponent', () => {
 						['End', 10],
 						['ArrowRight', 10],
 					] as const) {
-						expect(pressOnSlider(key).defaultPrevented)
-							.withContext(key)
-							.toBeTrue();
-						expect(value('now')).withContext(key).toBe(`${page}`);
-						expect(reader.scrollToPage)
-							.withContext(key)
-							.toHaveBeenCalledWith(page - 1);
-						reader.scrollToPage.calls.reset();
+						expect(pressOnSlider(key).defaultPrevented, key).toBe(
+							true,
+						);
+						expect(value('now'), key).toBe(`${page}`);
+						expect(reader.scrollToPage, key).toHaveBeenCalledWith(
+							page - 1,
+						);
+						reader.scrollToPage.mockClear();
 					}
 					expect(changeChapter).not.toHaveBeenCalled();
 				});
@@ -2059,10 +2149,10 @@ describe('ChaptersComponent', () => {
 				expect(
 					pressOnSlider('ArrowLeft', { altKey: true })
 						.defaultPrevented,
-				).toBeFalse();
-				expect(pressOnSlider('Tab').defaultPrevented).toBeFalse();
+				).toBe(false);
+				expect(pressOnSlider('Tab').defaultPrevented).toBe(false);
 				pressOnSlider('s');
-				expect(component.settingsOpen()).toBeTrue();
+				expect(component.settingsOpen()).toBe(true);
 			});
 		});
 
@@ -2076,7 +2166,7 @@ describe('ChaptersComponent', () => {
 				(c) => c && { ...c, contentType: 'image' },
 			);
 			const browserZoom = press('=', { ctrlKey: true });
-			expect(browserZoom.defaultPrevented).toBeFalse();
+			expect(browserZoom.defaultPrevented).toBe(false);
 			expect(settings().getSettings().fontSize).toBe(size + 1);
 		});
 
@@ -2084,7 +2174,7 @@ describe('ChaptersComponent', () => {
 			await open();
 			const before = settings().getSettings();
 			press('d', { altKey: true, code: 'KeyD' });
-			expect(settings().getSettings().dyslexiaMode).toBeTrue();
+			expect(settings().getSettings().dyslexiaMode).toBe(true);
 			expect(
 				host().querySelector('[data-reading-theme="cream"]'),
 			).toBeTruthy();
@@ -2149,10 +2239,10 @@ describe('ChaptersComponent', () => {
 			Object.defineProperty(token, 'hasValidAccessTokenSignal', {
 				value: signedIn,
 			});
-			spyOn(
+			vi.spyOn(
 				TestBed.inject(UnifiedReadingProgressService),
 				'markChapterRead',
-			).and.resolveTo();
+			).mockResolvedValue(undefined);
 			const readToTheEnd = async () => {
 				await (component as any).markCurrentChapterAsRead();
 				fixture.detectChanges();
@@ -2223,10 +2313,9 @@ describe('ChaptersComponent', () => {
 
 			it('should go through its sections before leaving the chapter', async () => {
 				await openBook();
-				const leave = spyOn<any>(
-					component,
-					'handleChapterTransition',
-				).and.resolveTo();
+				const leave = vi
+					.spyOn(component as any, 'handleChapterTransition')
+					.mockResolvedValue(undefined) as Mock;
 
 				await component.nextPage();
 				await component.nextPage();
@@ -2235,7 +2324,8 @@ describe('ChaptersComponent', () => {
 				expect(leave).not.toHaveBeenCalled();
 
 				await component.nextPage();
-				expect(leave).toHaveBeenCalledOnceWith('next');
+				expect(leave).toHaveBeenCalledTimes(1);
+				expect(leave).toHaveBeenCalledWith('next');
 			});
 
 			it('should leave the end of the chapter for the last section', async () => {
@@ -2262,14 +2352,16 @@ describe('ChaptersComponent', () => {
 			});
 
 			it('should save the place in the whole book', async () => {
-				const save = spyOn(
-					TestBed.inject(UnifiedReadingProgressService),
-					'saveProgress',
-				);
+				const save = vi
+					.spyOn(
+						TestBed.inject(UnifiedReadingProgressService),
+						'saveProgress',
+					)
+					.mockReturnValue(undefined as never);
 				await openBook();
 				goToLastSection();
 
-				expect(save.calls.mostRecent().args[2]).toBe(5);
+				expect(vi.mocked(save).mock.lastCall![2]).toBe(5);
 				expect(text('.where')).toContain('83%');
 				expect(text('.where')).toContain('neste trecho');
 			});

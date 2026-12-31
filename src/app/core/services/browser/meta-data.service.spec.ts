@@ -12,13 +12,13 @@ describe('MetaDataService', () => {
 
 	beforeEach(() => {
 		mockMeta = {
-			addTag: jasmine.createSpy('addTag'),
-			updateTag: jasmine.createSpy('updateTag').and.returnValue(null),
-			removeTagElement: jasmine.createSpy('removeTagElement'),
+			addTag: vi.fn().mockName('addTag'),
+			updateTag: vi.fn().mockName('updateTag').mockReturnValue(null),
+			removeTagElement: vi.fn().mockName('removeTagElement'),
 		};
-		mockTitle = { setTitle: jasmine.createSpy('setTitle') };
+		mockTitle = { setTitle: vi.fn().mockName('setTitle') };
 		mockRouter = {
-			events: { subscribe: jasmine.createSpy('subscribe') },
+			events: { subscribe: vi.fn().mockName('subscribe') },
 		};
 		mockDoc = document.implementation.createHTMLDocument('test');
 

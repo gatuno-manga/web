@@ -30,19 +30,19 @@ describe('halftone', () => {
 	});
 
 	it('keeps the light and dark areas of the cover', () => {
-		expect(drawHalftone(context, halfWhite())).toBeTrue();
+		expect(drawHalftone(context, halfWhite())).toBe(true);
 
 		expect(light(0, 26)).toBeGreaterThan(light(78, 26) + 80);
 	});
 
 	it('leaves room for another placeholder when the hash is broken', () => {
-		expect(drawHalftone(context, 'quebrado')).toBeFalse();
+		expect(drawHalftone(context, 'quebrado')).toBe(false);
 	});
 
 	it('draws nothing without a hash and without a colour', () => {
 		drawPlainDots(context, undefined);
 
 		const { data } = context.getImageData(0, 0, SIZE, SIZE);
-		expect(data.every((value) => value === 0)).toBeTrue();
+		expect(data.every((value) => value === 0)).toBe(true);
 	});
 });

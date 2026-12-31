@@ -29,7 +29,7 @@ describe('RefreshLockService', () => {
 		describe(name, () => {
 			beforeEach(() => {
 				if (!hasWebLocks) {
-					spyOnProperty(navigator, 'locks').and.returnValue(
+					vi.spyOn(navigator, 'locks', 'get').mockReturnValue(
 						undefined as unknown as LockManager,
 					);
 				}
@@ -61,11 +61,11 @@ describe('RefreshLockService', () => {
 
 			it('deve passar a vez adiante quando a tarefa falha', async () => {
 				const failure = new Error('sem rede');
-				await expectAsync(
+				await expect(
 					firstValueFrom(
 						createTab().run(() => throwError(() => failure)),
 					),
-				).toBeRejectedWith(failure);
+				).rejects.toEqual(failure);
 
 				const result = await firstValueFrom(
 					createTab().run(() => of('ok')),
@@ -88,8 +88,8 @@ describe('RefreshLockService', () => {
 				);
 				const next = firstValueFrom(createTab().run(() => of('ok')));
 
-				await expectAsync(stuck).toBeRejectedWithError(TimeoutError);
-				expect(cancelled).toBeTrue();
+				await expect(stuck).rejects.toThrowError(TimeoutError);
+				expect(cancelled).toBe(true);
 				expect(await next).toBe('ok');
 			});
 
@@ -97,11 +97,11 @@ describe('RefreshLockService', () => {
 				const holder = firstValueFrom(
 					createTab().run(() => timer(600)),
 				);
-				const task = jasmine.createSpy('task').and.returnValue(of(1));
+				const task = vi.fn().mockName('task').mockReturnValue(of(1));
 
-				await expectAsync(
+				await expect(
 					firstValueFrom(createTab().run(task, 100)),
-				).toBeRejected();
+				).rejects.toThrow();
 				await holder;
 				await firstValueFrom(createTab().run(() => of('ok')));
 
@@ -112,13 +112,13 @@ describe('RefreshLockService', () => {
 
 	describe('trava no localStorage', () => {
 		beforeEach(() => {
-			spyOnProperty(navigator, 'locks').and.returnValue(
+			vi.spyOn(navigator, 'locks', 'get').mockReturnValue(
 				undefined as unknown as LockManager,
 			);
 		});
 
 		it('deve assumir a vez de uma aba que fechou sem soltar a trava', async () => {
-			localStorage.setItem(LOCK_KEY, `${Date.now() - 25_001}:morta`);
+			localStorage.setItem(LOCK_KEY, `${Date.now() - 25001}:morta`);
 
 			const result = await firstValueFrom(
 				createTab().run(() => of('ok')),

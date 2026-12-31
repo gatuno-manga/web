@@ -19,7 +19,7 @@ class PageComponent {}
 describe('OutletComponent', () => {
 	const signedIn = signal(true);
 	const isOffline = signal(false);
-	const authService = { logout: jasmine.createSpy().and.returnValue(of({})) };
+	const authService = { logout: vi.fn().mockReturnValue(of({})) };
 	let harness: RouterTestingHarness;
 	let element: HTMLElement;
 
@@ -38,7 +38,7 @@ describe('OutletComponent', () => {
 	beforeEach(async () => {
 		signedIn.set(true);
 		isOffline.set(false);
-		authService.logout.calls.reset();
+		authService.logout.mockClear();
 		TestBed.configureTestingModule({
 			providers: [
 				provideZonelessChangeDetection(),

@@ -11,18 +11,18 @@ describe('validators that mirror the API', () => {
 		validator(new FormControl(value, { nonNullable: true })) === null;
 
 	it('requires the domain ending the API requires', () => {
-		expect(accepts(emailValidator, 'luna@exemplo.com')).toBeTrue();
-		expect(accepts(emailValidator, 'luna@exemplo')).toBeFalse();
-		expect(accepts(emailValidator, 'luna.exemplo.com')).toBeFalse();
+		expect(accepts(emailValidator, 'luna@exemplo.com')).toBe(true);
+		expect(accepts(emailValidator, 'luna@exemplo')).toBe(false);
+		expect(accepts(emailValidator, 'luna.exemplo.com')).toBe(false);
 	});
 
 	it('requires a lowercase letter', () => {
-		expect(accepts(minLowercaseValidator(1), 'CERTA123!')).toBeFalse();
-		expect(accepts(minLowercaseValidator(1), 'cERTA123!')).toBeTrue();
+		expect(accepts(minLowercaseValidator(1), 'CERTA123!')).toBe(false);
+		expect(accepts(minLowercaseValidator(1), 'cERTA123!')).toBe(true);
 	});
 
 	it('counts only the symbols the API counts', () => {
-		expect(accepts(minSymbolValidator(1), 'Certa_123')).toBeTrue();
-		expect(accepts(minSymbolValidator(1), 'Certaç123')).toBeFalse();
+		expect(accepts(minSymbolValidator(1), 'Certa_123')).toBe(true);
+		expect(accepts(minSymbolValidator(1), 'Certaç123')).toBe(false);
 	});
 });

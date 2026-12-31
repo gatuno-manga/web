@@ -10,6 +10,7 @@ import {
 	registerRequest,
 } from '@models/user.models';
 import { AuthenticationResponseJSON } from '@simplewebauthn/browser';
+import type { MockedObject } from 'vitest';
 import { OngoingWorkService } from '../browser/ongoing-work.service';
 import { AuthService } from './auth.service';
 import { CsrfService } from './csrf.service';
@@ -20,8 +21,8 @@ import { UserTokenService } from './user-token.service';
 describe('AuthService', () => {
 	let service: AuthService;
 	let httpMock: HttpTestingController;
-	let userTokenServiceSpy: jasmine.SpyObj<UserTokenService>;
-	let csrfServiceSpy: jasmine.SpyObj<CsrfService>;
+	let userTokenServiceSpy: MockedObject<UserTokenService>;
+	let csrfServiceSpy: MockedObject<CsrfService>;
 	let currentCsrfToken: string | null;
 
 	const mockAssertion: AuthenticationResponseJSON = {
@@ -39,14 +40,14 @@ describe('AuthService', () => {
 
 	beforeEach(() => {
 		currentCsrfToken = 'mock-csrf';
-		const userTokenSpy = jasmine.createSpyObj(
-			'UserTokenService',
-			['setTokens', 'removeTokens'],
-			{
-				csrfToken: 'mock-csrf',
-			},
-		);
-		csrfServiceSpy = jasmine.createSpyObj('CsrfService', ['setToken']);
+		const userTokenSpy = {
+			setTokens: vi.fn().mockName('UserTokenService.setTokens'),
+			removeTokens: vi.fn().mockName('UserTokenService.removeTokens'),
+			csrfToken: 'mock-csrf',
+		};
+		csrfServiceSpy = {
+			setToken: vi.fn().mockName('CsrfService.setToken'),
+		} as unknown as MockedObject<CsrfService>;
 		Object.defineProperty(csrfServiceSpy, 'csrfToken', {
 			get: () => currentCsrfToken,
 			configurable: true,
@@ -69,7 +70,7 @@ describe('AuthService', () => {
 		httpMock = TestBed.inject(HttpTestingController);
 		userTokenServiceSpy = TestBed.inject(
 			UserTokenService,
-		) as jasmine.SpyObj<UserTokenService>;
+		) as MockedObject<UserTokenService>;
 	});
 
 	afterEach(() => {
@@ -149,16 +150,16 @@ describe('AuthService', () => {
 		it('should hold site updates until the session is gone from this browser', () => {
 			const ongoingWork = TestBed.inject(OngoingWorkService);
 			let heldWhileRemoving = false;
-			userTokenServiceSpy.removeTokens.and.callFake(() => {
+			userTokenServiceSpy.removeTokens.mockImplementation(() => {
 				heldWhileRemoving = ongoingWork.isWorking();
 			});
 
 			service.logout().subscribe();
-			expect(ongoingWork.isWorking()).toBeTrue();
+			expect(ongoingWork.isWorking()).toBe(true);
 
 			httpMock.expectOne('/auth/logout').flush({});
-			expect(heldWhileRemoving).toBeTrue();
-			expect(ongoingWork.isWorking()).toBeFalse();
+			expect(heldWhileRemoving).toBe(true);
+			expect(ongoingWork.isWorking()).toBe(false);
 		});
 
 		it('should re-read CSRF token and retry once on 403 CSRF_TOKEN_INVALID', () => {
@@ -181,7 +182,7 @@ describe('AuthService', () => {
 			expect(req2.request.headers.get('x-csrf-token')).toBe('fresh-csrf');
 			req2.flush({});
 
-			expect(completed).toBeTrue();
+			expect(completed).toBe(true);
 			expect(userTokenServiceSpy.removeTokens).toHaveBeenCalledWith(
 				false,
 			);
@@ -190,7 +191,7 @@ describe('AuthService', () => {
 		it('should still clear local tokens and complete cleanly when logout fails after retry or on network/5xx error', () => {
 			let completed = false;
 			service.logout().subscribe({
-				error: () => fail('logout should not error'),
+				error: () => expect.fail('logout should not error'),
 				complete: () => {
 					completed = true;
 				},
@@ -208,15 +209,15 @@ describe('AuthService', () => {
 				{ status: 403, statusText: 'Forbidden' },
 			);
 
-			expect(completed).toBeTrue();
+			expect(completed).toBe(true);
 			expect(userTokenServiceSpy.removeTokens).toHaveBeenCalledWith(
 				false,
 			);
 
-			userTokenServiceSpy.removeTokens.calls.reset();
+			userTokenServiceSpy.removeTokens.mockClear();
 			let networkCompleted = false;
 			service.logout().subscribe({
-				error: () => fail('logout should not error on 500'),
+				error: () => expect.fail('logout should not error on 500'),
 				complete: () => {
 					networkCompleted = true;
 				},
@@ -228,7 +229,7 @@ describe('AuthService', () => {
 				statusText: 'Server Error',
 			});
 
-			expect(networkCompleted).toBeTrue();
+			expect(networkCompleted).toBe(true);
 			expect(userTokenServiceSpy.removeTokens).toHaveBeenCalledWith(
 				false,
 			);
