@@ -2,6 +2,7 @@ import { isPlatformBrowser, NgComponentOutlet } from '@angular/common';
 import {
 	AfterViewInit,
 	ChangeDetectionStrategy,
+	ChangeDetectorRef,
 	Component,
 	DestroyRef,
 	ElementRef,
@@ -20,6 +21,10 @@ import {
 	ViewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import {
+	holdReadingPosition,
+	PageJump,
+} from '@features/reading/utils/reading-position';
 import { SettingsService } from '@features/user/services/settings.service';
 import { DocumentFormat } from '@models/book.models';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
@@ -66,11 +71,13 @@ export class DocumentReaderComponent
 	private contextMenuService = inject(ContextMenuService);
 	private settingsService = inject(SettingsService);
 	private ngZone = inject(NgZone);
+	private cdr = inject(ChangeDetectorRef);
 
 	private intersectionObserver: IntersectionObserver | null = null;
 	private maxReadPageIndex = 0;
 	private scrollTimeout: ReturnType<typeof setTimeout> | null = null;
 	private lastScrollPercentage = 0;
+	private lastJump: PageJump | null = null;
 
 	// Store the loaded document proxy to share among pages
 	pdfDocument = signal<PDFDocumentProxy | null>(null);
@@ -150,6 +157,7 @@ export class DocumentReaderComponent
 			this.pdfDocument.set(null);
 			this.pagesArray.set([]);
 			this.pageRatios.set([]);
+			this.lastJump = null;
 			this.visiblePages.set(new Set());
 			this.isLoading.set(true);
 			this.loadError.set(null);
@@ -388,16 +396,29 @@ export class DocumentReaderComponent
 			});
 			return width / height;
 		};
-		const setRatios = (ratios: number[]) => {
-			if (this.pdfDocument() === pdf) this.pageRatios.set(ratios);
-		};
 
-		setRatios([await measure(1)]);
-		setRatios(
+		this.setPageRatios(pdf, [await measure(1)]);
+		this.setPageRatios(
+			pdf,
 			await Promise.all(
 				Array.from({ length: pdf.numPages }, (_, i) => measure(i + 1)),
 			),
 		);
+	}
+
+	/** The new heights move the pages, so the one being read is put back at once. */
+	private setPageRatios(pdf: PDFDocumentProxy, ratios: number[]) {
+		if (this.destroyRef.destroyed || this.pdfDocument() !== pdf) return;
+
+		const restorePosition = holdReadingPosition(
+			this.pageRefs?.map((page) => page.nativeElement) ?? [],
+			this.lastJump,
+			(pageIndex) => this.scrollToPage(pageIndex),
+		);
+		this.pageRatios.set(ratios);
+		this.cdr.detectChanges();
+		restorePosition();
+		this.updateVisiblePages();
 	}
 
 	protected pageRatio(pageNum: number): number {
@@ -446,6 +467,7 @@ export class DocumentReaderComponent
 			behavior: 'auto',
 			block: isShort ? 'center' : 'start',
 		});
+		if (page) this.lastJump = { pageIndex, scrollY: window.scrollY };
 	}
 
 	getPageRefs(): QueryList<ElementRef> {

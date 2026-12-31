@@ -181,4 +181,107 @@ describe('DocumentReaderComponent', () => {
 			expect(component.isPageVisible(19)).toBeFalse();
 		});
 	});
+
+	describe('page sizes that arrive after the reader moved', () => {
+		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+		const page = (index: number): HTMLElement =>
+			fixture.nativeElement.querySelector(`#page-${index}`);
+		let reported: number[];
+		let sendSizes: () => void;
+
+		// A portrait cover, then pages with half of the height guessed from it.
+		const open = async (initialPage: number, otherHeight = 400) => {
+			fixture.nativeElement.style.width = '390px';
+			document.body.style.paddingBottom = '100vh';
+			fixture.componentRef.setInput('src', '/test.pdf');
+			fixture.componentRef.setInput('initialPage', initialPage);
+			spyOn<any>(component, 'loadPdfComponent').and.resolveTo();
+			reported = [];
+			component.pageChange.subscribe((e) => reported.push(e.pageIndex));
+			fixture.autoDetectChanges();
+			component.pdfPageComponent.set(EmptyPage);
+			const sizesSent = new Promise<void>((resolve) => {
+				sendSizes = resolve;
+			});
+			component.onPdfLoaded({
+				numPages: 20,
+				getPage: async (number: number) => {
+					if (number > 1) await sizesSent;
+					return {
+						getViewport: () => ({
+							width: 600,
+							height: number === 1 ? 800 : otherHeight,
+						}),
+					};
+				},
+			} as any);
+			await wait(300);
+		};
+
+		afterEach(() => {
+			document.documentElement.style.overflowAnchor = '';
+			document.body.style.paddingBottom = '';
+			window.scrollTo(0, 0);
+		});
+
+		// Safari has no scroll anchoring; with it, the move must not count twice.
+		for (const anchoring of ['none', 'auto']) {
+			describe(`with overflow-anchor: ${anchoring}`, () => {
+				beforeEach(() => {
+					document.documentElement.style.overflowAnchor = anchoring;
+				});
+
+				it('should stay on the restored page and report no other', async () => {
+					await open(10);
+					expect(reported.at(-1)).toBe(9);
+					sendSizes();
+					await wait(300);
+					expect(page(9).offsetHeight).toBe(260);
+					expect(reported.at(-1)).toBe(9);
+					expect(Math.max(...reported)).toBe(9);
+				});
+
+				it('should start a restored page at its top when it is tall', async () => {
+					await open(10, 3000);
+					sendSizes();
+					await wait(300);
+					expect(page(9).offsetHeight).toBe(1950);
+					expect(
+						Math.abs(page(9).getBoundingClientRect().top),
+					).toBeLessThan(2);
+				});
+
+				it('should stay where the reader scrolled by hand', async () => {
+					await open(10);
+					const middle = window.innerHeight / 2;
+					const readPart = () => {
+						const { top, height } = page(5).getBoundingClientRect();
+						return (middle - top) / height;
+					};
+					window.scrollTo(
+						0,
+						window.scrollY +
+							page(5).getBoundingClientRect().top +
+							page(5).offsetHeight * 0.75 -
+							middle,
+					);
+					await wait(200);
+					reported = [];
+					sendSizes();
+					await wait(300);
+					expect(readPart()).toBeCloseTo(0.75, 1);
+					expect(reported.every((index) => index === 5)).toBeTrue();
+				});
+			});
+		}
+
+		it('should show the first page without waiting for the sizes', async () => {
+			await open(1);
+			expect(component.isPageVisible(1)).toBeTrue();
+			expect(page(0).offsetHeight).toBe(520);
+			sendSizes();
+			await wait(200);
+			expect(window.scrollY).toBe(0);
+		});
+	});
 });
