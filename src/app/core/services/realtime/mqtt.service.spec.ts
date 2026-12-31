@@ -86,6 +86,7 @@ describe('MqttService', () => {
 
 		notificationServiceSpy = {
 			show: vi.fn().mockName('NotificationService.show'),
+			addHistory: vi.fn().mockName('NotificationService.addHistory'),
 			success: vi.fn().mockName('NotificationService.success'),
 			error: vi.fn().mockName('NotificationService.error'),
 			info: vi.fn().mockName('NotificationService.info'),
@@ -198,6 +199,31 @@ describe('MqttService', () => {
 		}
 
 		expect(received).toEqual(messages.map(([, payload]) => payload));
+	});
+
+	it('should show personal notifications only while the reader keeps them on', () => {
+		const receive = () =>
+			(service as any).handleMessage(
+				'users/user-123/notifications',
+				JSON.stringify({
+					data: {
+						event: 'book_request.approved',
+						payload: { title: 'Pedido', message: 'Livro aprovado' },
+					},
+				}),
+			);
+
+		notificationsEnabledSignal.set(false);
+		receive();
+		expect(notificationServiceSpy.show).not.toHaveBeenCalled();
+		expect(notificationServiceSpy.addHistory).not.toHaveBeenCalled();
+
+		notificationsEnabledSignal.set(true);
+		receive();
+		expect(notificationServiceSpy.show).toHaveBeenCalledExactlyOnceWith(
+			'Livro aprovado',
+			'success',
+		);
 	});
 
 	function createMockMqttClient(): {

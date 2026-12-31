@@ -166,9 +166,7 @@ export class MqttService implements OnDestroy {
 	public commentDeleted$ = this.commentDeletedSubject.asObservable();
 	public error$ = this.errorSubject.asObservable();
 
-	private readonly notificationsEnabled = inject(NOTIFICATIONS_ENABLED, {
-		optional: true,
-	});
+	private readonly notificationsEnabled = inject(NOTIFICATIONS_ENABLED);
 
 	constructor(
 		private userTokenService: UserTokenService,
@@ -581,7 +579,7 @@ export class MqttService implements OnDestroy {
 
 			// Lógica de notificação pessoal
 			if (topic.includes('/notifications')) {
-				if (this.notificationsEnabled && !this.notificationsEnabled()) {
+				if (!this.notificationsEnabled()) {
 					console.log(
 						'[MQTT_DEBUG] 🚫 Notificação ignorada pois o usuário desativou nas configurações.',
 					);
