@@ -180,7 +180,9 @@ describe('OverlayNotificationComponent', () => {
 
 	describe('toasts', () => {
 		const cards = () => [
-			...fixture.nativeElement.querySelectorAll('.toast:not(.toast-leave)'),
+			...fixture.nativeElement.querySelectorAll(
+				'.toast:not(.toast-leave)',
+			),
 		];
 		const wait = (time: number) => {
 			jasmine.clock().tick(time);
@@ -196,7 +198,10 @@ describe('OverlayNotificationComponent', () => {
 
 		it('should close alone, and later when it tells about a failure', () => {
 			notificationService.success('Salvo');
-			notificationService.error('Confira a internet.', 'Não deu para salvar');
+			notificationService.error(
+				'Confira a internet.',
+				'Não deu para salvar',
+			);
 			fixture.detectChanges();
 			expect(cards().length).toBe(2);
 
