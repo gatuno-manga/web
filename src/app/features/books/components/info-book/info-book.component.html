@@ -224,38 +224,41 @@
 					<div class="hint-box">
 						<app-icons name="alert-circle" size="16" />
 						<span>
-							@if (selectedCovers().size > 0 || isCoversSelectionMode()) {
-								{{ selectedCovers().size }} {{ selectedCovers().size === 1 ? 'capa marcada' : 'capas marcadas' }}
+							@if (hasCoversChanged()) {
+								A ordem mudou. Salve para valer no site.
 							} @else {
-								Arraste para reordenar
+								@if (selectedCovers().size > 0 || isCoversSelectionMode()) {
+									{{ selectedCovers().size }} {{ selectedCovers().size === 1 ? 'capa marcada' : 'capas marcadas' }}
+								} @else {
+									Arraste para reordenar
+								}
+								· clique direito para mais opções
 							}
-							· clique direito para mais opções
 						</span>
 					</div>
 					<div class="spacer"></div>
-					<app-button
-						(click)="toggleCoversSelectionMode()"
-						variant="text"
-						fill="none"
-						appearance="atom"
-					>
-						<app-icons [name]="isCoversSelectionMode() ? 'x-circle' : 'check-circle'" size="18" />
-						{{ isCoversSelectionMode() ? 'Sair da Seleção' : 'Selecionar' }}
-					</app-button>
-
 					@if (hasCoversChanged()) {
 						<app-button
 							(click)="cancelCoversReorder()"
+							variant="outline"
+							tone="neutral"
+							appearance="atom"
+							[disabled]="isSavingCoversOrder()"
+						>Cancelar</app-button>
+						<app-button
+							(click)="saveCoversOrder()"
+							appearance="atom"
+							[disabled]="isSavingCoversOrder()"
+						>{{ isSavingCoversOrder() ? 'Salvando…' : 'Salvar ordem' }}</app-button>
+					} @else {
+						<app-button
+							(click)="toggleCoversSelectionMode()"
 							variant="text"
 							fill="none"
 							appearance="atom"
 						>
-							<app-icons name="close" size="18" />
-							Cancelar
-						</app-button>
-						<app-button (click)="saveCoversOrder()" appearance="atom">
-							<app-icons name="check" size="18" />
-							Salvar Ordem
+							<app-icons name="check-circle" size="18" />
+							{{ isCoversSelectionMode() ? 'Sair da seleção' : 'Selecionar' }}
 						</app-button>
 					}
 				</div>
@@ -265,12 +268,13 @@
 				cdkDropList
 				cdkDropListOrientation="mixed"
 				(cdkDropListDropped)="onCoverDrop($event)"
-				[cdkDropListDisabled]="!userService.hasPermission('internal:books:edit') || isCoversSelectionMode()"
+				[cdkDropListDisabled]="!userService.hasPermission('internal:books:edit') || isCoversSelectionMode() || isSavingCoversOrder()"
 				(contextmenu)="onCoversContainerContextMenu($event)"
 			>
 				@for (cover of covers(); track cover.id) {
 					<div
 						class="cover"
+						animate.leave="item-leave"
 						[class.main-cover]="cover.selected"
 						[class.multi-selected]="isCoverSelected(cover.id)"
 						(click)="onCoverClick($event, cover)"
@@ -278,7 +282,6 @@
 						cdkDrag
 						[cdkDragDisabled]="!userService.hasPermission('internal:books:edit') || isCoversSelectionMode()"
 					>
-						<div class="drag-placeholder" *cdkDragPlaceholder></div>
 						<div class="cover-frame">
 							<div class="cover-placeholder">
 								<app-icons name="image" size="48" />
@@ -292,7 +295,7 @@
 								/>
 							}
 							@if (isCoverSelected(cover.id)) {
-								<div class="selection-indicator">
+								<div class="selection-indicator" animate.enter="indicator-enter" animate.leave="item-leave">
 									<app-icons name="check" size="16" />
 								</div>
 							}
@@ -375,9 +378,10 @@
 				}
 			</div>
 			@defer (when modulesLoad[tab.extraInfo].load()) {
-				@for (source of extraInfo().originalUrl; track $index) {
+				@for (source of extraInfo().originalUrl; track source) {
 					<a
 						class="item"
+						animate.leave="item-leave"
 						[href]="source"
 						target="_blank"
 						(contextmenu)="
@@ -413,6 +417,7 @@
 				@for (savedPage of savedPages(); track savedPage.id) {
 					<div
 						class="cover"
+						animate.leave="item-leave"
 						(click)="onSavedPageClick(savedPage)"
 						(contextmenu)="
 							onSavedPageContextMenu($event, savedPage)
@@ -469,7 +474,7 @@
 						(click)="toggleEditRelatedBooks()"
 					>
 						<app-icons name="edit" size="18" />
-						{{ isEditingRelatedBooks() ? 'Concluir' : 'Editar Relacionamentos' }}
+						{{ isEditingRelatedBooks() ? 'Concluir' : 'Editar relacionamentos' }}
 					</app-button>
 
 					@if (isEditingRelatedBooks()) {
@@ -486,7 +491,7 @@
 						<h3 class="group-title">{{ group.label }}</h3>
 						<div class="related-books-grid">
 							@for (rel of group.items; track rel.relationId) {
-								<div class="book-wrapper">
+								<div class="book-wrapper" animate.leave="item-leave">
 									<app-book-card [book]="rel.relatedBook" />
 									@if (isEditingRelatedBooks()) {
 										<button
@@ -557,10 +562,11 @@
 
 @if (showImageViewer()) {
 	<app-image-viewer
+		animate.enter="backdrop-enter"
+		animate.leave="backdrop-leave"
 		[imageUrl]="viewerImageUrl()"
 		[imageTitle]="viewerImageTitle()"
 		[imageDescription]="viewerImageDescription()"
-		[metadata]="viewerImageMetadata()"
 		(close)="closeImageViewer()"
 	/>
 }

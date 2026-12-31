@@ -1,5 +1,3 @@
-import { BookBasic, Chapter, Page } from './book.models';
-
 export interface PublicUserProfile {
 	id: string;
 	userName: string;
@@ -13,16 +11,20 @@ export interface PublicUserCollection {
 	id: string;
 	title: string;
 	description: string | null;
-	books: BookBasic[];
+	/** Cover chosen for the collection, if any. */
+	coverUrl: string | null;
+	/** Ids only: the API sends neither their titles nor their covers. */
+	books: string[];
 	createdAt: string;
 	updatedAt: string;
 }
 
 export interface PublicUserSavedPage {
 	id: string;
-	page: Page;
-	chapter: Chapter;
-	book: BookBasic;
-	comment?: string;
+	page?: { index: number; path: string };
+	chapter?: { id: string; index: number | string };
+	/** Missing when the book was deleted after the page was saved. */
+	book?: { id: string; title: string } | null;
+	comment?: string | null;
 	createdAt: string;
 }

@@ -1,0 +1,45 @@
+<div
+	class="list"
+	role="list"
+	cdkDropList
+	cdkDropListLockAxis="y"
+	(cdkDropListDropped)="move($event.previousIndex, $event.currentIndex)"
+>
+	@for (item of items(); track item; let i = $index) {
+		@let name = itemName()(item, i);
+		<div
+			class="row"
+			role="listitem"
+			cdkDrag
+			cdkDragPreviewContainer="parent"
+			animate.leave="leaving"
+		>
+			<button
+				#handle
+				type="button"
+				class="handle"
+				cdkDragHandle
+				title="Arraste ou use as setas para mudar a ordem"
+				[attr.aria-label]="'Mover ' + name"
+				(keydown.arrowup)="moveWithKeyboard($event, i, -1)"
+				(keydown.arrowdown)="moveWithKeyboard($event, i, 1)"
+			>
+				<app-icons name="menu" size="18" />
+			</button>
+			<div class="content">
+				<ng-container
+					[ngTemplateOutlet]="row()"
+					[ngTemplateOutletContext]="{ $implicit: item, index: i }"
+				/>
+			</div>
+			<app-icon-button
+				class="remove"
+				name="trash"
+				size="20px"
+				shape="square"
+				[aria-label]="'Remover ' + name"
+				(click)="remove(i)"
+			/>
+		</div>
+	}
+</div>

@@ -1,0 +1,25 @@
+@let saved = savedPage();
+<article class="card" [class.linked]="link()">
+	<div class="frame">
+		<div class="page">
+			@if (saved.page?.path; as path) {
+				<img [src]="path" alt="" loading="lazy" decoding="async" appImageFallback />
+			}
+		</div>
+	</div>
+	<div class="texts">
+		<h3 class="title">
+			@if (link(); as target) {
+				<a class="link" [routerLink]="target">{{ saved.book?.title }}</a>
+			} @else {
+				{{ saved.book?.title ?? 'Livro indisponível' }}
+			}
+		</h3>
+		@if (saved.chapter && saved.page) {
+			<p class="position">Cap. {{ saved.chapter.index | chapterIndex }} · Pág. {{ saved.page.index }}</p>
+		}
+		@if (saved.comment) {
+			<p class="comment">{{ saved.comment }}</p>
+		}
+	</div>
+</article>

@@ -4,47 +4,60 @@
 			type="text"
 			[placeholder]="placeholderSearch()"
 			[showLabel]="false"
+			[appearance]="appearance() === 'atom' ? 'outlined' : 'floating'"
 			[value]="searchQuery()"
 			(valueChange)="searchQuery.set($event)"
 			leftIcon="search"
 		/>
 	</div>
 
-	<div class="badges-container">
-		<!-- Render Filtered Items -->
-		@for (tag of filteredOptions(); track tag.id) {
-			<app-button
-				class="badge"
-				[class.selected]="isTagSelected(tag.id)"
-				[class.excluded]="isTagExcluded(tag.id)"
-				variant="text"
-				fill="none"
-				padding="none"
-				(click)="toggleTag(tag.id)"
-			>
-				@if (isTagExcluded(tag.id)) {
-					<app-icons name="close" size="10px" />
-				}
-				{{ tag.name }}
-			</app-button>
-		}
+	<div class="badges-container" [class.chips]="appearance() === 'atom'">
+		@if (appearance() === 'atom') {
+			@for (tag of filteredOptions().concat(activeItemsNotInFilter()); track tag.id) {
+				<button
+					type="button"
+					class="chip"
+					[class.danger]="tone() === 'danger'"
+					[attr.aria-pressed]="isTagSelected(tag.id)"
+					(click)="toggleTag(tag.id)"
+				>{{ tag.name }}</button>
+			}
+		} @else {
+			<!-- Render Filtered Items -->
+			@for (tag of filteredOptions(); track tag.id) {
+				<app-button
+					class="badge"
+					[class.selected]="isTagSelected(tag.id)"
+					[class.excluded]="isTagExcluded(tag.id)"
+					variant="text"
+					fill="none"
+					padding="none"
+					(click)="toggleTag(tag.id)"
+				>
+					@if (isTagExcluded(tag.id)) {
+						<app-icons name="close" size="10px" />
+					}
+					{{ tag.name }}
+				</app-button>
+			}
 
-		<!-- Render Active Items that are NOT in current filter (keep them visible) -->
-		@for (tag of activeItemsNotInFilter(); track tag.id) {
-			<app-button
-				class="badge"
-				[class.selected]="isTagSelected(tag.id)"
-				[class.excluded]="isTagExcluded(tag.id)"
-				variant="text"
-				fill="none"
-				padding="none"
-				(click)="toggleTag(tag.id)"
-			>
-				@if (isTagExcluded(tag.id)) {
-					<app-icons name="close" size="10px" />
-				}
-				{{ tag.name }}
-			</app-button>
+			<!-- Render Active Items that are NOT in current filter (keep them visible) -->
+			@for (tag of activeItemsNotInFilter(); track tag.id) {
+				<app-button
+					class="badge"
+					[class.selected]="isTagSelected(tag.id)"
+					[class.excluded]="isTagExcluded(tag.id)"
+					variant="text"
+					fill="none"
+					padding="none"
+					(click)="toggleTag(tag.id)"
+				>
+					@if (isTagExcluded(tag.id)) {
+						<app-icons name="close" size="10px" />
+					}
+					{{ tag.name }}
+				</app-button>
+			}
 		}
 
 		@if (filteredOptions().length === 0 && searchQuery()) {
@@ -56,6 +69,8 @@
 				class="create-btn"
 				variant="outline"
 				rounded="small"
+				[tone]="appearance() === 'atom' ? 'neutral' : 'primary'"
+				[appearance]="appearance()"
 				(click)="onCreateClick()"
 			>
 				<app-icons name="plus" size="14" />

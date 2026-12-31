@@ -7,7 +7,7 @@
 	display: flex;
 	align-items: center;
 	gap: 0.75rem;
-	background-color: var(--secondary-color);
+	background-color: var(--text-input-background, var(--secondary-color));
 	border: none;
 	border-radius: 0.75rem; // 12px
 	transition: box-shadow var(--motion-feedback) var(--motion-ease);
@@ -216,7 +216,7 @@ app-icons.clickable {
 		&:-webkit-autofill {
 			-webkit-text-fill-color: var(--app-text-color);
 			caret-color: var(--app-text-color);
-			box-shadow: 0 0 0 48px var(--secondary-color) inset;
+			box-shadow: 0 0 0 48px var(--text-input-background, var(--secondary-color)) inset;
 		}
 	}
 

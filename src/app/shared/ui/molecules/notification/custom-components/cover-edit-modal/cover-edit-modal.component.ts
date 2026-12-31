@@ -25,7 +25,6 @@ export interface CoverEditSaveEvent {
 
 @Component({
 	selector: 'app-cover-edit-modal',
-	standalone: true,
 	imports: [
 		FormsModule,
 		ButtonComponent,
@@ -34,16 +33,20 @@ export interface CoverEditSaveEvent {
 		ImageFallbackDirective,
 	],
 	templateUrl: './cover-edit-modal.component.html',
-	styleUrls: ['./cover-edit-modal.component.scss'],
+	styleUrl: './cover-edit-modal.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CoverEditModalComponent implements OnInit, OnChanges {
 	cover = input.required<Cover>();
-	close = input<(result: CoverEditSaveEvent | null) => void>();
+	/** The dialog waits for the returned promise, and stays open if nobody closes it. */
+	close =
+		input.required<(result: CoverEditSaveEvent | null) => Promise<void>>();
 
 	editedTitle = signal<string>('');
 	selectedFile = signal<File | null>(null);
 	previewUrl = signal<string | null>(null);
+
+	isSaving = signal(false);
 
 	hasImage = computed(() => !!this.previewUrl());
 
@@ -81,22 +84,21 @@ export class CoverEditModalComponent implements OnInit, OnChanges {
 		fileInput.click();
 	}
 
-	onSave(): void {
-		const closeFunc = this.close();
-		if (closeFunc) {
-			closeFunc({
-				id: this.cover().id,
-				title: this.editedTitle(),
-				file: this.selectedFile() || undefined,
-			});
-		}
+	async onSave(): Promise<void> {
+		if (this.isSaving()) return;
+
+		this.isSaving.set(true);
+		await this.close()({
+			id: this.cover().id,
+			title: this.editedTitle(),
+			file: this.selectedFile() || undefined,
+		});
+		this.isSaving.set(false);
 	}
 
 	onCancel(): void {
-		const closeFunc = this.close();
-		if (closeFunc) {
-			closeFunc(null);
-		}
+		if (this.isSaving()) return;
+		this.close()(null);
 	}
 
 	private releaseFilePreview(): void {
