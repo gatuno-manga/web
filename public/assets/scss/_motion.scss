@@ -132,6 +132,19 @@
 		animation: motion-hold var(--motion-drawer-out);
 	}
 
+	// Fades an image in over its placeholder, which stays until it is covered.
+	.image-reveal {
+		transition: opacity var(--motion-cover) var(--motion-ease);
+	}
+
+	.image-reveal--pending {
+		opacity: 0;
+	}
+
+	.placeholder-leave {
+		animation: motion-hold var(--motion-cover);
+	}
+
 	// Kept while it leaves, it must not take a second click.
 	.backdrop-leave,
 	.menu-leave,
@@ -166,6 +179,7 @@
 		.drawer-enter,
 		.drawer-leave,
 		.drawer-content-leave,
+		.placeholder-leave,
 		.toast-enter,
 		.toast-leave {
 			animation: none;

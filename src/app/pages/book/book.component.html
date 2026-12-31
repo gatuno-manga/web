@@ -33,20 +33,33 @@
 						</div>
 						@if (b.cover) {
 							@if (b.blurHash || b.coverMetadata?.blurHash; as hash) {
-								<div class="cover-blur" [class.fade-out]="isImageLoaded()">
-									<app-blurhash
-										[hash]="hash"
-										[width]="b.coverMetadata?.width || 32"
-										[height]="b.coverMetadata?.height || 32"
-									/>
-								</div>
+								@if (!isImageLoaded()) {
+									<div class="cover-blur" animate.leave="placeholder-leave">
+										@if (motion.reduced()) {
+											<app-blurhash
+												[hash]="hash"
+												[width]="b.coverMetadata?.width || 32"
+												[height]="b.coverMetadata?.height || 32"
+											/>
+										} @else {
+											<app-liquid-blurhash
+												[hash]="hash"
+												[image]="loadedCover()"
+												[still]="coverFailed()"
+												(revealed)="isImageLoaded.set(true)"
+											/>
+										}
+									</div>
+								}
 							}
 							<img
 								class="cover-image"
 								[src]="b.cover"
 								alt="Capa do livro {{ b.title }}"
 								[class.loaded]="isImageLoaded()"
-								(load)="onImageLoad()"
+								#cover
+								(load)="onCoverLoad(cover)"
+								(error)="coverFailed.set(true)"
 								fetchpriority="high"
 								appImageFallback
 							/>

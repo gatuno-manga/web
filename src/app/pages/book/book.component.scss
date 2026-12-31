@@ -88,11 +88,6 @@
 .cover-blur {
 	position: absolute;
 	inset: 0;
-	transition: opacity var(--motion-cover) var(--motion-ease);
-
-	&.fade-out {
-		opacity: 0;
-	}
 }
 
 .cover-image {

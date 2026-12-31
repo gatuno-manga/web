@@ -6,6 +6,7 @@ import {
 	computed,
 	DestroyRef,
 	inject,
+	linkedSignal,
 	OnDestroy,
 	OnInit,
 	PLATFORM_ID,
@@ -24,6 +25,7 @@ import {
 	NotificationSeverity,
 } from '@core/services/notification/notification-strategy.interface';
 import { MqttService } from '@core/services/realtime/mqtt.service';
+import { MotionService } from '@core/services/theme/motion.service';
 import { ENVIRONMENT } from '@core/tokens/environment.token';
 import { environment } from '@environments/environment';
 import { InfoBookComponent } from '@features/books/components/info-book/info-book.component';
@@ -59,6 +61,7 @@ import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
 import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
 import { BlurhashComponent } from '@ui/molecules/blurhash/blurhash.component';
+import { LiquidBlurhashComponent } from '@ui/molecules/liquid-blurhash/liquid-blurhash.component';
 import {
 	AddToCollectionModalComponent,
 	BookDownloadModalComponent,
@@ -84,6 +87,7 @@ const LONG_TITLE_LENGTH = 40;
 		IconButtonComponent,
 		MarkdownComponent,
 		BlurhashComponent,
+		LiquidBlurhashComponent,
 		FlagPipe,
 		TooltipDirective,
 		HasPermissionDirective,
@@ -105,15 +109,33 @@ export class BookComponent implements OnInit, OnDestroy {
 		this.userTokenService.hasValidAccessTokenSignal(),
 	);
 	isLoading = signal(true);
-	isImageLoaded = signal(false);
+	protected readonly motion = inject(MotionService);
+	private coverAddress = computed(() => this.book()?.cover);
+	/** The cover is shown. Another cover, or another book, starts over. */
+	protected isImageLoaded = linkedSignal({
+		source: this.coverAddress,
+		computation: () => false,
+	});
+	/** The cover has arrived, but may still be taking shape in the liquid. */
+	protected loadedCover = linkedSignal<
+		string | null | undefined,
+		HTMLImageElement | undefined
+	>({ source: this.coverAddress, computation: () => undefined });
+	protected coverFailed = linkedSignal({
+		source: this.coverAddress,
+		computation: () => false,
+	});
 	isFavorited = signal(false);
 	isSubscribed = signal(false);
 	hasReadPartially = signal(false);
 	private wsSubscription?: Subscription;
 	private coverUrl?: string;
 
-	onImageLoad() {
-		this.isImageLoaded.set(true);
+	protected onCoverLoad(cover: HTMLImageElement) {
+		const book = this.book();
+		const hasHash = book?.blurHash || book?.coverMetadata?.blurHash;
+		if (hasHash && !this.motion.reduced()) this.loadedCover.set(cover);
+		else this.isImageLoaded.set(true);
 	}
 
 	// Estado para "Continue lendo"

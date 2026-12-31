@@ -6,6 +6,7 @@ import {
 	inject,
 	input,
 	OnInit,
+	viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DownloadBadgeComponent } from '@features/books/components/download-badge/download-badge.component';
@@ -14,6 +15,8 @@ import { BookList, BookSummary } from '@models/book.models';
 import { coverForWidth } from '@shared/utils/cover-size';
 import { FlagPipe } from '@shared/utils/pipes/flag.pipe';
 import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
+import { ImageRevealDirective } from '@ui/directives/image-reveal.directive';
+import { HalftoneComponent } from '@ui/molecules/halftone/halftone.component';
 
 export type BookCardData = Pick<
 	BookSummary,
@@ -21,6 +24,7 @@ export type BookCardData = Pick<
 	| 'title'
 	| 'cover'
 	| 'description'
+	| 'blurHash'
 	| 'dominantColor'
 	| 'originalLanguageCode'
 > &
@@ -41,6 +45,8 @@ const regionNames = new Intl.DisplayNames(['pt-BR'], { type: 'region' });
 		RouterLink,
 		NgOptimizedImage,
 		ImageFallbackDirective,
+		ImageRevealDirective,
+		HalftoneComponent,
 		DownloadBadgeComponent,
 	],
 	templateUrl: './book-card.component.html',
@@ -86,6 +92,8 @@ export class BookCardComponent implements OnInit {
 	coverLoading = input<'lazy' | 'eager' | 'priority'>('lazy');
 	/** A card may move in the list, but NgOptimizedImage forbids later changes. */
 	protected loading: 'lazy' | 'eager' | 'priority' = 'lazy';
+
+	protected reveal = viewChild(ImageRevealDirective);
 
 	hasProgress = computed(() => this.progress() != null);
 
