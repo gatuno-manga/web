@@ -1417,6 +1417,44 @@ describe('ChaptersComponent', () => {
 				expect(progress.markChapterRead).not.toHaveBeenCalled();
 			});
 
+			// It starts over at the top, but nobody has read the first page again.
+			for (const { name, reload } of [
+				{ name: 'a download replaced it', reload: resume },
+				{
+					name: 'the server changed it',
+					reload: async () => component.refreshChapter(),
+				},
+			]) {
+				it(`should keep the last page saved when ${name}`, async () => {
+					(progress.getProgress as jasmine.Spy).and.resolveTo({
+						pageIndex: 4,
+					} as any);
+					save.and.callFake(async () => {
+						saved = {
+							...whole,
+							pageKeys: ['a', 'b', 'c', 'd', 'e'],
+						};
+						return true;
+					});
+					await openFromCopy();
+					await pause();
+					component.imageReader?.scrollToPage(4);
+					await pause();
+					const saves = progress.saveProgress as jasmine.Spy;
+					expect(saves.calls.mostRecent().args[2]).toBe(4);
+					await reload();
+					await settle();
+					await pause();
+					await pause();
+					expect(window.scrollY).toBe(0);
+					expect(saves.calls.mostRecent().args[2]).toBe(4);
+
+					component.imageReader?.scrollToPage(1);
+					await pause();
+					expect(saves.calls.mostRecent().args[2]).toBe(1);
+				});
+			}
+
 			it('should count it as read once the reader scrolls', async () => {
 				await resumeAtTheEnd();
 				window.scrollBy(0, -5);

@@ -969,7 +969,19 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 				this.lastSavedPageIndex,
 			);
 		}
-		if (this.hasReachedSavedPage && pageIndex !== this.lastSavedPageIndex) {
+		// Um capítulo terminado reabre no topo, também numa recarga: a primeira
+		// página não diz nada de novo e apagaria que ele foi lido até o fim.
+		const isBackAtTopOfFinished =
+			pageIndex === 0 &&
+			resolveResumePageIndex(
+				this.lastSavedPageIndex,
+				currentChapter.pages?.length ?? 0,
+			) === 0;
+		if (
+			this.hasReachedSavedPage &&
+			pageIndex !== this.lastSavedPageIndex &&
+			!isBackAtTopOfFinished
+		) {
 			this.lastSavedPageIndex = pageIndex;
 			this.readingProgressService.saveProgress(
 				currentChapter.id,
