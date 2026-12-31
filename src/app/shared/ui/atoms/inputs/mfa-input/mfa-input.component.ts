@@ -35,6 +35,7 @@ export class MfaInputComponent implements ControlValueAccessor {
 	describedBy = input<string | null>(null);
 
 	digits = signal<string[]>(Array(6).fill(''));
+	isDisabled = signal<boolean>(false);
 	@ViewChildren('inputBox') inputBoxes!: QueryList<
 		ElementRef<HTMLInputElement>
 	>;
@@ -54,6 +55,10 @@ export class MfaInputComponent implements ControlValueAccessor {
 
 	registerOnTouched(fn: () => void): void {
 		this.onTouched = fn;
+	}
+
+	setDisabledState(isDisabled: boolean): void {
+		this.isDisabled.set(isDisabled);
 	}
 
 	onInput(index: number, event: Event): void {

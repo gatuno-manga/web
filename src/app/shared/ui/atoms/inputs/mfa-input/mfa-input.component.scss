@@ -28,5 +28,10 @@
 		&[aria-invalid]:focus {
 			box-shadow: 0 0 0 1px var(--danger-color);
 		}
+
+		&:disabled {
+			opacity: 0.5;
+			cursor: not-allowed;
+		}
 	}
 }

@@ -1,6 +1,15 @@
-import { provideZonelessChangeDetection } from '@angular/core';
+import { Component, provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MfaInputComponent } from './mfa-input.component';
+
+@Component({
+	imports: [MfaInputComponent, ReactiveFormsModule],
+	template: '<app-mfa-input [formControl]="code" />',
+})
+class FormHostComponent {
+	code = new FormControl('123456');
+}
 
 describe('MfaInputComponent', () => {
 	let fixture: ComponentFixture<MfaInputComponent>;
@@ -77,5 +86,22 @@ describe('MfaInputComponent', () => {
 		await fixture.whenStable();
 
 		expect(boxes.every((box) => box.value === '')).toBeTrue();
+	});
+
+	it('follows the disabled state of the form control', async () => {
+		const host = TestBed.createComponent(FormHostComponent);
+		await host.whenStable();
+		const states = () =>
+			Array.from<HTMLInputElement>(
+				host.nativeElement.querySelectorAll('input'),
+			).map((box) => box.disabled);
+
+		host.componentInstance.code.disable();
+		await host.whenStable();
+		expect(states()).toEqual(Array(6).fill(true));
+
+		host.componentInstance.code.enable();
+		await host.whenStable();
+		expect(states()).toEqual(Array(6).fill(false));
 	});
 });
