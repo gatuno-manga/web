@@ -10,6 +10,7 @@ import { ENVIRONMENT } from '@core/tokens/environment.token';
 import { BookService } from '@features/books/services/book.service';
 import { ChapterService } from '@features/reading/services/chapter.service';
 import { UnifiedReadingProgressService } from '@features/reading/services/unified-reading-progress.service';
+import { SettingsService } from '@features/user/services/settings.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { BehaviorSubject, EMPTY, of, Subject } from 'rxjs';
 import { BookComponent } from './book.component';
@@ -141,6 +142,7 @@ describe('BookComponent reading state', () => {
 			.overrideComponent(BookComponent, { set: { template: '' } })
 			.compileComponents();
 
+		TestBed.inject(SettingsService).resetSettings();
 		bookService = TestBed.inject(BookService);
 		spyOn(bookService, 'getBook').and.callFake((id) =>
 			of({ id, title: 'Lâmina Rubra' } as any),
