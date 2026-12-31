@@ -2,6 +2,8 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
+	DestroyRef,
+	inject,
 	input,
 	OnChanges,
 	OnInit,
@@ -45,6 +47,12 @@ export class CoverEditModalComponent implements OnInit, OnChanges {
 
 	hasImage = computed(() => !!this.previewUrl());
 
+	private filePreviewUrl: string | null = null;
+
+	constructor() {
+		inject(DestroyRef).onDestroy(() => this.releaseFilePreview());
+	}
+
 	ngOnInit(): void {
 		this.editedTitle.set(this.cover()?.title || '');
 		this.previewUrl.set(this.cover()?.url || null);
@@ -53,6 +61,7 @@ export class CoverEditModalComponent implements OnInit, OnChanges {
 	ngOnChanges(changes: SimpleChanges): void {
 		if (changes['cover'] && this.cover()) {
 			this.editedTitle.set(this.cover().title || '');
+			this.releaseFilePreview();
 			this.previewUrl.set(this.cover().url || null);
 			this.selectedFile.set(null);
 		}
@@ -62,7 +71,9 @@ export class CoverEditModalComponent implements OnInit, OnChanges {
 		const input = event.target as HTMLInputElement;
 		if (input.files && input.files.length > 0) {
 			this.selectedFile.set(input.files[0]);
-			this.previewUrl.set(URL.createObjectURL(input.files[0]));
+			this.releaseFilePreview();
+			this.filePreviewUrl = URL.createObjectURL(input.files[0]);
+			this.previewUrl.set(this.filePreviewUrl);
 		}
 	}
 
@@ -82,14 +93,14 @@ export class CoverEditModalComponent implements OnInit, OnChanges {
 	}
 
 	onCancel(): void {
-		const file = this.selectedFile();
-		const preview = this.previewUrl();
-		if (file && preview) {
-			URL.revokeObjectURL(preview);
-		}
 		const closeFunc = this.close();
 		if (closeFunc) {
 			closeFunc(null);
 		}
+	}
+
+	private releaseFilePreview(): void {
+		if (this.filePreviewUrl) URL.revokeObjectURL(this.filePreviewUrl);
+		this.filePreviewUrl = null;
 	}
 }

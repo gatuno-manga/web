@@ -111,6 +111,68 @@ describe('CoverEditModalComponent', () => {
 		expect(component.selectedFile()).toBe(mockFile);
 	});
 
+	describe('preview of the chosen file', () => {
+		let live: Set<string>;
+		const choose = () =>
+			component.onFileSelected({
+				target: { files: [new File(['x'], 'x.webp')] },
+			} as unknown as Event);
+
+		beforeEach(() => {
+			live = new Set();
+			spyOn(URL, 'createObjectURL').and.callFake(() => {
+				const url = `blob:preview-${live.size}-${Math.random()}`;
+				live.add(url);
+				return url;
+			});
+			spyOn(URL, 'revokeObjectURL').and.callFake((url) => {
+				live.delete(url);
+			});
+		});
+
+		it('should be freed when another file takes its place', () => {
+			choose();
+			choose();
+
+			expect([...live]).toEqual([component.previewUrl() as string]);
+		});
+
+		it('should be freed when the modal shows another cover', () => {
+			choose();
+			fixture.componentRef.setInput('cover', { ...mockCover, id: '456' });
+			fixture.detectChanges();
+
+			expect(component.previewUrl()).toBe(mockCover.url);
+			expect(live.size).toBe(0);
+		});
+
+		it('should last until the modal closes after saving', () => {
+			fixture.componentRef.setInput('close', () => undefined);
+			choose();
+
+			component.onSave();
+			expect(live.size).toBe(1);
+
+			fixture.destroy();
+			expect(live.size).toBe(0);
+		});
+
+		it('should be freed when the modal closes without an answer', () => {
+			choose();
+			fixture.destroy();
+
+			expect(live.size).toBe(0);
+		});
+
+		it('should be freed on cancel', () => {
+			fixture.componentRef.setInput('close', () => fixture.destroy());
+			choose();
+			component.onCancel();
+
+			expect(live.size).toBe(0);
+		});
+	});
+
 	it('should trigger file input click', () => {
 		const mockInput = {
 			click: jasmine.createSpy('click'),
