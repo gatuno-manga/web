@@ -10,8 +10,8 @@ export const networkGuard: CanActivateFn = (_route, _state) => {
 
 	if (!networkStatus.isOnline()) {
 		modalService.show(
-			'Sem conexão',
-			'O Dashboard não está disponível no modo offline.',
+			'Você está sem internet',
+			'Só os capítulos baixados abrem agora.',
 			[
 				{
 					label: 'Entendi',

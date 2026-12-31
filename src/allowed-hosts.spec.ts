@@ -1,4 +1,9 @@
-import { parseAllowedHosts, validateRequestHost } from './allowed-hosts';
+import {
+	isHostAllowed,
+	isPathTarget,
+	parseAllowedHosts,
+	validateRequestHost,
+} from './allowed-hosts';
 
 describe('parseAllowedHosts', () => {
 	it('parses a single host', () => {
@@ -104,5 +109,56 @@ describe('validateRequestHost', () => {
 		expect(validateRequestHost('example%2ecom')).toBeNull();
 		expect(validateRequestHost('.example.com')).toBeNull();
 		expect(validateRequestHost('example\uff0ecom')).toBeNull();
+	});
+});
+
+describe('isHostAllowed', () => {
+	const allowedHosts = ['example.com', '*.example.org'];
+
+	it('accepts listed hosts on any port and in any case', () => {
+		expect(isHostAllowed('example.com', allowedHosts)).toBeTrue();
+		expect(isHostAllowed('Example.com:4000', allowedHosts)).toBeTrue();
+		expect(isHostAllowed('a.b.example.org', allowedHosts)).toBeTrue();
+	});
+
+	it('rejects hosts that only look like a listed one', () => {
+		for (const host of [
+			'evil.com',
+			'www.example.com',
+			'example.com.evil.com',
+			'example.org',
+			'evilexample.org',
+			// Allowed by the build in angular.json, but ALLOWED_HOSTS has the last word.
+			'localhost',
+		]) {
+			expect(isHostAllowed(host, allowedHosts))
+				.withContext(host)
+				.toBeFalse();
+		}
+	});
+});
+
+describe('isPathTarget', () => {
+	it('accepts the address of a page', () => {
+		for (const target of [
+			'/',
+			'/home',
+			'/auth/login?returnUrl=//x',
+			'/a//b',
+		]) {
+			expect(isPathTarget(target)).withContext(target).toBeTrue();
+		}
+	});
+
+	it('rejects a target that brings its own host', () => {
+		for (const target of [
+			'http://evil.com/home',
+			'//evil.com/home',
+			'/\\evil.com/home',
+			'*',
+			'',
+		]) {
+			expect(isPathTarget(target)).withContext(target).toBeFalse();
+		}
 	});
 });

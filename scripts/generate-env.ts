@@ -33,13 +33,16 @@ if (fs.existsSync(envPath)) {
 	}
 }
 
-const envConfigFile = `// This file was generated automatically by the generate-env.ts script
+const apiURL = process.env.API_URL || 'http://localhost:3000';
+
+const envConfigFile = `// biome-ignore-all format: JSON.stringify picks the quotes
+// This file was generated automatically by the generate-env.ts script
 export const environment = {
 	production: true,
-	publicURL: '${process.env.PUBLIC_URL || ''}',
-	apiURL: '${process.env.API_URL || 'http://localhost:3000'}/api',
-	apiURLServer: '${process.env.API_URL_SERVER || process.env.API_URL || 'http://localhost:3000'}/api',
-	mqttBrokerUrl: '${process.env.MQTT_BROKER_URL || 'ws://localhost:8083/mqtt'}',
+	publicURL: ${JSON.stringify(process.env.PUBLIC_URL || '')},
+	apiURL: ${JSON.stringify(`${apiURL}/api`)},
+	apiURLServer: ${JSON.stringify(`${process.env.API_URL_SERVER || apiURL}/api`)},
+	mqttBrokerUrl: ${JSON.stringify(process.env.MQTT_BROKER_URL || 'ws://localhost:8083/mqtt')},
 };
 `;
 

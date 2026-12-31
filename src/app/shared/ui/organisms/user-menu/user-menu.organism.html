@@ -15,153 +15,117 @@
 </button>
 
 <ng-template #menuContent>
-	<div class="menu-content-wrapper" [id]="menuId">
+	<div #menu class="menu" [id]="menuId">
 		@switch (currentView()) {
 			@case ('main') {
-				<div class="menu-section user-section">
-					@if (isLoggedIn()) {
-						<div class="user-info">
-							@if (userProfile()?.profileImageUrl) {
-								<div class="avatar-container">
-									<img [src]="$safeNavigationMigration(userProfile()?.profileImageUrl)" alt="Avatar" class="avatar" />
-								</div>
-							} @else {
-								<app-icons name="user" size="48" class="default-avatar" />
-							}
-							<div class="user-details">
-								<span class="user-name">{{ userProfile()?.name || userProfile()?.userName || 'Usuário' }}</span>
-							</div>
-						</div>
-						<div class="divider"></div>
-						<a [routerLink]="['/user/profile']" class="menu-item" (click)="close()">
-							<app-icons name="user" size="20" />
-							<span>Perfil</span>
-						</a>
-						<a [routerLink]="['/user/all']" class="menu-item" (click)="close()">
-							<app-icons name="settings" size="20" />
-							<span>Configurações</span>
-						</a>
-					} @else {
-						<a [routerLink]="['/auth/login']" class="menu-item login-link" (click)="close()">
-							<app-icons name="lock" size="20" />
-							<span>Entrar ou Registrar</span>
-						</a>
-					}
-				</div>
-
-				<div class="divider"></div>
-				
-				<div class="menu-section">
-					<button type="button" class="menu-item nav-item" (click)="setView('theme')">
-						<div class="item-left">
-							<app-icons name="sun" size="20" />
-							<span>Tema</span>
-						</div>
-						<app-icons name="arrow-right" size="18" class="chevron" />
-					</button>
-
-					<button type="button" class="menu-item nav-item" (click)="setView('filter')">
-						<div class="item-left">
-							<app-icons name="filter" size="20" />
-							<span>Filtro de Conteúdo</span>
-						</div>
-						<app-icons name="arrow-right" size="18" class="chevron" />
-					</button>
-				</div>
-
 				@if (isLoggedIn()) {
-					<div class="divider"></div>
-					<div class="menu-section">
-						<button type="button" class="menu-item logout-btn" (click)="logout()">
-							<app-icons name="arrow-left" size="20" />
-							<span>Sair</span>
-						</button>
-					</div>
+					<a class="item" [routerLink]="profileLink()" (click)="close()">
+						@if (userProfile()?.profileImageUrl; as imageUrl) {
+							<img class="avatar" [src]="imageUrl" alt="" />
+						} @else {
+							<span class="avatar"><app-icons name="user" size="24" /></span>
+						}
+						<span class="person">
+							<span class="name">{{ userProfile()?.name || userProfile()?.userName || 'Usuário' }}</span>
+							<span class="hint">Ver meu perfil</span>
+						</span>
+					</a>
+					<hr />
+					<a class="item" routerLink="/user/profile" (click)="close()">
+						<app-icons name="user" size="20" />
+						Editar perfil
+					</a>
+					<a class="item" routerLink="/user/all" (click)="close()">
+						<app-icons name="settings" size="20" />
+						Configurações
+					</a>
+				} @else {
+					<a class="item login-link" routerLink="/auth/login" (click)="close()">
+						<app-icons name="user" size="20" />
+						Entrar ou criar conta
+					</a>
+				}
+				<hr />
+				<button type="button" class="item" data-view="theme" (click)="setView('theme')">
+					<app-icons name="moon" size="20" />
+					Tema
+					<app-icons class="end" name="arrow-right" size="18" />
+				</button>
+				<button type="button" class="item" data-view="filter" (click)="setView('filter')">
+					<app-icons name="filter" size="20" />
+					Conteúdo sensível
+					<app-icons class="end" name="arrow-right" size="18" />
+				</button>
+				@if (isLoggedIn()) {
+					<hr />
+					<button type="button" class="item logout-btn" (click)="logout()">
+						<app-icons name="arrow-right" size="20" />
+						Sair
+					</button>
 				}
 			}
 
 			@case ('theme') {
-				<div class="submenu-header">
-					<button type="button" class="back-btn" (click)="backToMain()">
-						<app-icons name="arrow-left" size="20" />
+				<ng-container [ngTemplateOutlet]="back" [ngTemplateOutletContext]="{ $implicit: 'Tema' }" />
+				@for (theme of themes; track theme.value) {
+					<button
+						type="button"
+						class="item"
+						[class.selected]="currentTheme() === theme.value"
+						[attr.aria-pressed]="currentTheme() === theme.value"
+						(click)="setTheme(theme.value)"
+					>
+						<app-icons [name]="theme.icon" size="20" />
+						{{ theme.label }}
+						@if (currentTheme() === theme.value) {
+							<app-icons class="end" name="check" size="18" />
+						}
 					</button>
-					<span class="submenu-title">Tema</span>
-				</div>
-				<div class="menu-section">
-					<button type="button" class="menu-item option-item" [class.active]="currentTheme() === 'light'" (click)="setTheme('light')">
-						<div class="item-left">
-							<app-icons name="sun" size="20" />
-							<span>Claro</span>
-						</div>
-						@if (currentTheme() === 'light') { <app-icons name="check" size="18" class="active-icon" /> }
-					</button>
-					<button type="button" class="menu-item option-item" [class.active]="currentTheme() === 'dark'" (click)="setTheme('dark')">
-						<div class="item-left">
-							<app-icons name="moon" size="20" />
-							<span>Escuro</span>
-						</div>
-						@if (currentTheme() === 'dark') { <app-icons name="check" size="18" class="active-icon" /> }
-					</button>
-					<button type="button" class="menu-item option-item" [class.active]="currentTheme() === 'true-dark'" (click)="setTheme('true-dark')">
-						<div class="item-left">
-							<app-icons name="contrast" size="20" />
-							<span>Amoled</span>
-						</div>
-						@if (currentTheme() === 'true-dark') { <app-icons name="check" size="18" class="active-icon" /> }
-					</button>
-					<button type="button" class="menu-item option-item" [class.active]="currentTheme() === 'dracula'" (click)="setTheme('dracula')">
-						<div class="item-left">
-							<app-icons name="dracula" size="20" />
-							<span>Dracula</span>
-						</div>
-						@if (currentTheme() === 'dracula') { <app-icons name="check" size="18" class="active-icon" /> }
-					</button>
-					<button type="button" class="menu-item option-item" [class.active]="currentTheme() === 'slate'" (click)="setTheme('slate')">
-						<div class="item-left">
-							<app-icons name="slate" size="20" />
-							<span>Slate</span>
-						</div>
-						@if (currentTheme() === 'slate') { <app-icons name="check" size="18" class="active-icon" /> }
-					</button>
-				</div>
+				}
 			}
 
 			@case ('filter') {
-				<div class="submenu-header">
-					<button type="button" class="back-btn" (click)="backToMain()">
-						<app-icons name="arrow-left" size="20" />
-					</button>
-					<span class="submenu-title">Filtro de Conteúdo</span>
-				</div>
-				<div class="menu-section">
-					@for (filter of availableFilters(); track filter.id) {
-						<button type="button" class="menu-item option-item" (click)="toggleFilter(filter.name)">
-							<span>{{ filter.name }}</span>
-							<div class="toggle-box" [class.checked]="isFilterActive(filter.name)">
-								@if (isFilterActive(filter.name)) { <app-icons name="check" size="14" /> }
-							</div>
-						</button>
-					}
-					<div class="divider"></div>
-					<a [routerLink]="['/user/filter']" class="menu-item" (click)="close()">
-						<app-icons name="settings" size="20" />
-						<span>Gerenciar Tags Bloqueadas</span>
-					</a>
-				</div>
+				<ng-container [ngTemplateOutlet]="back" [ngTemplateOutletContext]="{ $implicit: 'Conteúdo sensível' }" />
+				@for (filter of availableFilters(); track filter.id) {
+					<label class="check">
+						<input
+							type="checkbox"
+							[checked]="isFilterActive(filter.name)"
+							(change)="toggleFilter(filter.name)"
+						/>
+						<app-icons name="check" size="14" />
+						{{ filter.name }}
+					</label>
+				}
+				@if (availableFilters().length) {
+					<hr />
+				}
+				<a class="item" routerLink="/user/filter" (click)="close()">
+					<app-icons name="settings" size="20" />
+					Tags que você não quer ver
+				</a>
 			}
 		}
 	</div>
 </ng-template>
 
+<ng-template #back let-title>
+	<button type="button" class="item" [attr.aria-label]="title + ', voltar'" (click)="backToMain()">
+		<app-icons name="arrow-left" size="20" />
+		{{ title }}
+	</button>
+	<hr />
+</ng-template>
+
 @if (isLargeScreen()) {
 	@if (isOpen()) {
-		<div class="desktop-menu">
+		<div class="desktop-menu" animate.enter="menu-enter" animate.leave="menu-leave">
 			<ng-container *ngTemplateOutlet="menuContent"></ng-container>
 		</div>
 	}
 } @else {
-	<app-aside position="right" [topOffset]="0" [(isOpen)]="isOpen">
-		<div class="mobile-menu-container" [attr.inert]="isOpen() ? null : ''">
+	<app-aside position="right" [bare]="true" [topOffset]="0" [ASIDE_WIDTH]="300" [(isOpen)]="isOpen">
+		<div class="mobile-menu" [attr.inert]="isOpen() ? null : ''">
 			<ng-container *ngTemplateOutlet="menuContent"></ng-container>
 		</div>
 	</app-aside>

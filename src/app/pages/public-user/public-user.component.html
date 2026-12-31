@@ -1,66 +1,104 @@
-<section class="public-user-page">
-	@if (isLoading()) {
-		<div class="public-user-page__state">Carregando perfil...</div>
-	} @else if (errorMessage()) {
-		<div class="public-user-page__state public-user-page__state--error">
-			{{ errorMessage() }}
+@let current = state();
+@if (current === 'loading') {
+	<p class="visually-hidden" role="status">Carregando perfil…</p>
+	<div class="content" aria-hidden="true">
+		<div>
+			<div class="banner placeholder"></div>
+			<div class="identity">
+				<div class="photo"><div class="placeholder"></div></div>
+				<div class="texts skeleton-lines">
+					<div class="placeholder"></div>
+					<div class="placeholder"></div>
+					<div class="placeholder"></div>
+				</div>
+			</div>
 		</div>
-	} @else if (profile(); as user) {
-		<header class="public-user-page__header">
-			<div class="public-user-page__avatar">
-				@if (user.profileImageUrl) {
-					<img [src]="user.profileImageUrl" alt="Avatar de {{ user.userName }}" />
-				} @else {
-					<span>{{ user.userName.slice(0, 2).toUpperCase() }}</span>
+		<div class="section">
+			<div class="skeleton-title placeholder"></div>
+			<div class="cards">
+				@for (item of placeholders; track item) {
+					<div class="skeleton-card">
+						<div class="placeholder"></div>
+						<div class="placeholder"></div>
+						<div class="placeholder"></div>
+					</div>
 				}
 			</div>
-			<div class="public-user-page__identity">
-				<h1>{{ user.userName }}</h1>
-				@if (user.name) {
-					<p>{{ user.name }}</p>
+		</div>
+	</div>
+} @else if (current === 'not-found') {
+	<div class="content message">
+		<h1>Perfil não encontrado</h1>
+		<p>A conta pode ter sido apagada ou o endereço está errado.</p>
+	</div>
+} @else if (current === 'failed') {
+	<div class="content message" role="alert">
+		<h1>Não foi possível carregar o perfil</h1>
+		<p>Verifique sua conexão e tente novamente.</p>
+		<app-button appearance="atom" (click)="retry()">Tentar novamente</app-button>
+	</div>
+} @else {
+	@let profile = current.bundle.profile;
+	<div class="content">
+		<header>
+			<div class="banner">
+				@if (profile.profileBannerUrl) {
+					<img [src]="profile.profileBannerUrl" alt="" appImageFallback />
 				}
-				<small>Membro desde {{ user.createdAt | date: 'mediumDate':'':'pt-BR' }}</small>
+			</div>
+			<div class="identity">
+				<div class="photo">
+					@if (profile.profileImageUrl) {
+						<img
+							[src]="profile.profileImageUrl"
+							[alt]="'Foto de ' + profile.userName"
+							appImageFallback
+						/>
+					} @else {
+						<span aria-hidden="true">{{ profile.userName.slice(0, 2) }}</span>
+					}
+				</div>
+				<div class="texts">
+					<h1>{{ profile.userName }}</h1>
+					@if (profile.name) {
+						<p class="name">{{ profile.name }}</p>
+					}
+					<p class="since">Membro desde {{ profile.createdAt | date: "MMMM 'de' y" : '' : 'pt-BR' }}</p>
+				</div>
 			</div>
 		</header>
 
-		<div class="public-user-page__grid">
-			<article class="public-user-card">
-				<h2>Colecoes publicas</h2>
-				@if (collections().length === 0) {
-					<p>Nenhuma colecao publica.</p>
-				} @else {
-					<ul>
-						@for (collection of collections(); track collection.id) {
-							<li>
-								<strong>{{ collection.title }}</strong>
-								@if (collection.description) {
-									<span>{{ collection.description }}</span>
-								}
-								<small>{{ collection.books.length || 0 }} livro(s)</small>
-							</li>
-						}
-					</ul>
-				}
-			</article>
+		<section class="section" aria-labelledby="collections-title">
+			<h2 id="collections-title">Coleções</h2>
+			@if (current.collections.length) {
+				<ul class="cards">
+					@for (collection of current.collections; track collection.id) {
+						<li>
+							<app-collection-card
+								[name]="collection.title"
+								[bookCount]="collection.bookCount"
+								[covers]="collection.covers"
+								[link]="collection.link"
+							/>
+						</li>
+					}
+				</ul>
+			} @else {
+				<p class="empty">Nenhuma coleção pública.</p>
+			}
+		</section>
 
-			<article class="public-user-card">
-				<h2>Paginas salvas publicas</h2>
-				@if (savedPages().length === 0) {
-					<p>Nenhuma pagina publica salva.</p>
-				} @else {
-					<ul>
-						@for (item of savedPages(); track item.id) {
-							<li>
-								<strong>{{ item.book.title || 'Livro sem titulo' }}</strong>
-								<span>Capitulo {{ item.chapter.index }}</span>
-								@if (item.comment) {
-									<p>{{ item.comment }}</p>
-								}
-							</li>
-						}
-					</ul>
-				}
-			</article>
-		</div>
-	}
-</section>
+		<section class="section" aria-labelledby="saved-pages-title">
+			<h2 id="saved-pages-title">Páginas salvas</h2>
+			@if (current.bundle.savedPages.length) {
+				<ul class="cards">
+					@for (savedPage of current.bundle.savedPages; track savedPage.id) {
+						<li><app-saved-page-card [savedPage]="savedPage" /></li>
+					}
+				</ul>
+			} @else {
+				<p class="empty">Nenhuma página pública.</p>
+			}
+		</section>
+	</div>
+}

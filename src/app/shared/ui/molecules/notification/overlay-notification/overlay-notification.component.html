@@ -1,75 +1,80 @@
-@if (modal()) {
-  @let currentModal = modal()!;
-  <div class="modal-backdrop" [class.show]="currentModal.useBackdrop" [style.--backdrop-opacity]="currentModal.backdropOpacity || 0.4"></div>
-  <div class="modal-container">
-      <div
-          #modalContent
-          class="modal-content"
-          [class]="currentModal.size ? 'size-' + currentModal.size : ''"
-          [attr.role]="currentModal.component ? null : 'dialog'"
-          [attr.aria-modal]="currentModal.component ? null : true"
-          [attr.aria-labelledby]="currentModal.component ? null : 'modal-title'"
-          (keydown.escape)="onEscape()"
-      >
-          @if (currentModal.closeButton !== false) {
-              <button type="button" class="close-modal-btn" aria-label="Fechar modal" (click)="notificationService.dismissModal()">×</button>
-          }
-          
-          @if (currentModal.component) {
-              <ng-container *ngComponentOutlet="currentModal.component; inputs: currentModal.componentData" />
-          } @else {
-              <div class="modal-header" [class]="currentModal.type">
-                  <h3 id="modal-title">{{ currentModal.title }}</h3>
-              </div>
-              <div class="modal-body">
-                  <p>{{ currentModal.description }}</p>
-              </div>
-              <div class="modal-footer">
-                  @for (button of currentModal.buttons; track button.label) {
-                      <button type="button" [class]="button.type" (click)="onModalButtonClick(button.callback)">
-                          {{ button.label }}
-                      </button>
-                  }
-              </div>
-          }
-      </div>
-  </div>
+@if (modal(); as currentModal) {
+	<div
+		class="modal-backdrop"
+		[class.show]="currentModal.useBackdrop"
+		animate.enter="backdrop-enter"
+		animate.leave="backdrop-leave"
+		(click)="dismissConfirmation()"
+	></div>
+	<div class="modal-container">
+		<div
+			#modalContent
+			class="modal-content"
+			[class]="currentModal.size ? 'size-' + currentModal.size : ''"
+			[class.confirmation]="!currentModal.component"
+			[attr.role]="currentModal.component ? null : 'dialog'"
+			[attr.aria-modal]="currentModal.component ? null : true"
+			[attr.aria-labelledby]="currentModal.component ? null : 'modal-title'"
+			[attr.aria-describedby]="currentModal.component ? null : 'modal-description'"
+			animate.enter="dialog-enter"
+			animate.leave="dialog-leave"
+			(keydown.escape)="dismissConfirmation()"
+		>
+			@if (currentModal.component) {
+				@if (currentModal.closeButton !== false) {
+					<button type="button" class="close-modal-btn" aria-label="Fechar modal" (click)="notificationService.dismissModal()">×</button>
+				}
+				<ng-container *ngComponentOutlet="currentModal.component; inputs: currentModal.componentData" />
+			} @else {
+				<h3 id="modal-title" class="modal-header">{{ currentModal.title }}</h3>
+				<p id="modal-description" class="modal-body">{{ currentModal.description }}</p>
+				<div class="modal-footer">
+					@for (button of currentModal.buttons; track button.label) {
+						<button type="button" [class]="button.type" (click)="onModalButtonClick(button.callback)">
+							{{ button.label }}
+						</button>
+					}
+				</div>
+			}
+		</div>
+	</div>
 }
 
-<div class="toasts-container">
-    @for (toast of toasts(); track toast.id) {
-        <div class="toast-notification slide-in" [class]="toast.type">
-            <div class="toast-content">
-                @if (toast.component) {
-                    <ng-container *ngComponentOutlet="toast.component; inputs: toast.componentData" />
-                } @else {
-                    <p>{{ toast.message }}</p>
-                }
-            </div>
-            <button type="button" class="close-btn" aria-label="Fechar notificação" (click)="notificationService.dismissToast(toast.id)">×</button>
-        </div>
-    }
-</div>
-
-<div class="overlays-container">
-  @for (overlay of overlays(); track overlay.id) {
-      <div class="overlay-notification slide-in" [class]="overlay.type">
-          <div class="overlay-content">
-              @if (overlay.component) {
-                  <ng-container *ngComponentOutlet="overlay.component; inputs: overlay.componentData" />
-              } @else {
-                  <div class="overlay-header">
-                      @if (overlay.title) {
-                          <strong>{{ overlay.title }}</strong>
-                      }
-                      <p>{{ overlay.message }}</p>
-                  </div>
-              }
-          </div>
-          
-          @if (overlay.dismissible) {
-              <button type="button" class="close-btn" aria-label="Fechar notificação" (click)="notificationService.dismissOverlay(overlay.id)">×</button>
-          }
-      </div>
-  }
+<div class="toasts">
+	@for (toast of notices(); track toast.id) {
+		<div
+			#card
+			class="toast"
+			[class]="toast.type"
+			[attr.role]="toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'"
+			animate.enter="toast-enter"
+			animate.leave="toast-leave"
+			(pointerenter)="notificationService.holdDismiss(toast.id)"
+			(focusin)="notificationService.holdDismiss(toast.id)"
+			(pointerleave)="resumeDismiss(toast.id, card)"
+			(focusout)="resumeDismiss(toast.id, card)"
+		>
+			@if (toast.component) {
+				<ng-container *ngComponentOutlet="toast.component; inputs: toast.componentData" />
+			} @else {
+				<app-icons class="toast-icon" [name]="toastIcons[toast.type]" size="20px" />
+				<div class="toast-text">
+					@if (toast.title) {
+						<strong>{{ toast.title }}</strong>
+					}
+					<p>{{ toast.message }}</p>
+				</div>
+			}
+			@if (toast.dismissible) {
+				<button
+					type="button"
+					class="toast-close"
+					aria-label="Fechar notificação"
+					(click)="dismissNotice(toast.id)"
+				>
+					<app-icons name="close" size="18px" />
+				</button>
+			}
+		</div>
+	}
 </div>

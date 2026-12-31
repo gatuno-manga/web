@@ -2,6 +2,8 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
+	DestroyRef,
+	inject,
 	input,
 	OnChanges,
 	OnInit,
@@ -23,7 +25,6 @@ export interface CoverEditSaveEvent {
 
 @Component({
 	selector: 'app-cover-edit-modal',
-	standalone: true,
 	imports: [
 		FormsModule,
 		ButtonComponent,
@@ -32,18 +33,28 @@ export interface CoverEditSaveEvent {
 		ImageFallbackDirective,
 	],
 	templateUrl: './cover-edit-modal.component.html',
-	styleUrls: ['./cover-edit-modal.component.scss'],
+	styleUrl: './cover-edit-modal.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CoverEditModalComponent implements OnInit, OnChanges {
 	cover = input.required<Cover>();
-	close = input<(result: CoverEditSaveEvent | null) => void>();
+	/** The dialog waits for the returned promise, and stays open if nobody closes it. */
+	close =
+		input.required<(result: CoverEditSaveEvent | null) => Promise<void>>();
 
 	editedTitle = signal<string>('');
 	selectedFile = signal<File | null>(null);
 	previewUrl = signal<string | null>(null);
 
+	isSaving = signal(false);
+
 	hasImage = computed(() => !!this.previewUrl());
+
+	private filePreviewUrl: string | null = null;
+
+	constructor() {
+		inject(DestroyRef).onDestroy(() => this.releaseFilePreview());
+	}
 
 	ngOnInit(): void {
 		this.editedTitle.set(this.cover()?.title || '');
@@ -53,6 +64,7 @@ export class CoverEditModalComponent implements OnInit, OnChanges {
 	ngOnChanges(changes: SimpleChanges): void {
 		if (changes['cover'] && this.cover()) {
 			this.editedTitle.set(this.cover().title || '');
+			this.releaseFilePreview();
 			this.previewUrl.set(this.cover().url || null);
 			this.selectedFile.set(null);
 		}
@@ -62,7 +74,9 @@ export class CoverEditModalComponent implements OnInit, OnChanges {
 		const input = event.target as HTMLInputElement;
 		if (input.files && input.files.length > 0) {
 			this.selectedFile.set(input.files[0]);
-			this.previewUrl.set(URL.createObjectURL(input.files[0]));
+			this.releaseFilePreview();
+			this.filePreviewUrl = URL.createObjectURL(input.files[0]);
+			this.previewUrl.set(this.filePreviewUrl);
 		}
 	}
 
@@ -70,26 +84,25 @@ export class CoverEditModalComponent implements OnInit, OnChanges {
 		fileInput.click();
 	}
 
-	onSave(): void {
-		const closeFunc = this.close();
-		if (closeFunc) {
-			closeFunc({
-				id: this.cover().id,
-				title: this.editedTitle(),
-				file: this.selectedFile() || undefined,
-			});
-		}
+	async onSave(): Promise<void> {
+		if (this.isSaving()) return;
+
+		this.isSaving.set(true);
+		await this.close()({
+			id: this.cover().id,
+			title: this.editedTitle(),
+			file: this.selectedFile() || undefined,
+		});
+		this.isSaving.set(false);
 	}
 
 	onCancel(): void {
-		const file = this.selectedFile();
-		const preview = this.previewUrl();
-		if (file && preview) {
-			URL.revokeObjectURL(preview);
-		}
-		const closeFunc = this.close();
-		if (closeFunc) {
-			closeFunc(null);
-		}
+		if (this.isSaving()) return;
+		this.close()(null);
+	}
+
+	private releaseFilePreview(): void {
+		if (this.filePreviewUrl) URL.revokeObjectURL(this.filePreviewUrl);
+		this.filePreviewUrl = null;
 	}
 }

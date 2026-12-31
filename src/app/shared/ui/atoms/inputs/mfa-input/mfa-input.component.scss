@@ -15,7 +15,7 @@
 		font-weight: 600;
 		text-align: center;
 		outline: none;
-		transition: border-color 0.2s ease;
+		transition: border-color var(--motion-feedback) var(--motion-ease);
 
 		&:focus {
 			border-color: var(--primary-color);
@@ -27,6 +27,11 @@
 
 		&[aria-invalid]:focus {
 			box-shadow: 0 0 0 1px var(--danger-color);
+		}
+
+		&:disabled {
+			opacity: 0.5;
+			cursor: not-allowed;
 		}
 	}
 }

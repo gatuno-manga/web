@@ -1,10 +1,10 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
 const QUEUE_LABELS: Record<string, string> = {
-	'book-update-queue': 'Atualização de Livros',
-	'chapter-scraping': 'Scraping de Capítulos',
-	'cover-image-queue': 'Imagens de Capa',
-	'fix-chapter-queue': 'Correção de Capítulos',
+	'book-update-queue': 'Atualização de livros',
+	'chapter-scraping': 'Scraping de capítulos',
+	'cover-image-queue': 'Imagens de capa',
+	'fix-chapter-queue': 'Correção de capítulos',
 };
 
 @Pipe({

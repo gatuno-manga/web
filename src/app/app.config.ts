@@ -5,9 +5,11 @@ import {
 } from '@angular/common/http';
 import {
 	ApplicationConfig,
+	ErrorHandler,
 	inject,
 	isDevMode,
 	LOCALE_ID,
+	provideBrowserGlobalErrorListeners,
 	provideEnvironmentInitializer,
 	provideZonelessChangeDetection,
 } from '@angular/core';
@@ -25,6 +27,7 @@ import {
 	withRouterConfig,
 } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
+import { GlobalErrorHandler } from '@core/errors/global-error-handler';
 import { HttpClientRequestInterceptor } from '@core/interceptors/http-client-request.interceptor';
 import { httpClientResponseInterceptor } from '@core/interceptors/http-client-response.interceptor';
 import { isTransferable } from '@core/interceptors/transfer-cache';
@@ -40,6 +43,8 @@ import { routes } from './app.routes';
 export const appConfig: ApplicationConfig = {
 	providers: [
 		provideZonelessChangeDetection(),
+		{ provide: ErrorHandler, useClass: GlobalErrorHandler },
+		provideBrowserGlobalErrorListeners(),
 		provideRouter(
 			routes,
 			withRouterConfig({ onSameUrlNavigation: 'reload' }),

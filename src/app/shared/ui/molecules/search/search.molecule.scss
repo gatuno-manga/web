@@ -65,14 +65,9 @@
 	text-decoration: none;
 
 	// Estado de foco por teclado — idêntico ao hover do mixin
-	&.focused,
-	&:focus-visible {
+	&.focused {
 		background-color: var(--primary-color);
-		outline: none;
-	}
-
-	&:active {
-		transform: scale(0.97);
+		color: var(--black);
 	}
 
 	.book-mini-cover {
@@ -85,8 +80,7 @@
 	}
 
 	.book-title {
-		font-size: 0.9rem;
-		font-weight: 500;
+		font: inherit;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;

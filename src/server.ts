@@ -1,27 +1,37 @@
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { APP_BASE_HREF } from '@angular/common';
-import { CommonEngine, isMainModule } from '@angular/ssr/node';
+import {
+	AngularNodeAppEngine,
+	createNodeRequestHandler,
+	isMainModule,
+} from '@angular/ssr/node';
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import { parseAllowedHosts, validateRequestHost } from './allowed-hosts';
-import { BOOKS_LAYOUT_COOKIE } from './app/core/tokens/books-layout-cookie.token';
+import {
+	isHostAllowed,
+	isPathTarget,
+	parseAllowedHosts,
+	validateRequestHost,
+} from './allowed-hosts';
+import type { SsrRequestContext } from './app/app.config.server';
 import { compressedHashedFiles } from './compressed-files';
-import bootstrap from './main.server';
 import { cacheControlFor, looksLikeFile } from './static-files';
 import { withThemeFromCookie } from './theme-cookie';
 
 const serverDistFolder = dirname(fileURLToPath(import.meta.url));
 const browserDistFolder = resolve(serverDistFolder, '../browser');
-const indexHtml = join(serverDistFolder, 'index.server.html');
 
 const app = express();
-const allowedHosts = parseAllowedHosts(process.env['ALLOWED_HOSTS']);
-// CommonEngine prefers NG_ALLOWED_HOSTS over options.allowedHosts, which would
-// bypass the validation in parseAllowedHosts, so ALLOWED_HOSTS stays authoritative.
-delete process.env['NG_ALLOWED_HOSTS'];
-const commonEngine = new CommonEngine({ allowedHosts });
+const isEntryPoint = isMainModule(import.meta.url);
+// The build and `ng serve` import this file to render pages, without ALLOWED_HOSTS.
+const allowedHosts = isEntryPoint
+	? parseAllowedHosts(process.env['ALLOWED_HOSTS'])
+	: undefined;
+const angularApp = new AngularNodeAppEngine({
+	allowedHosts,
+	trustProxyHeaders: false,
+});
 app.use(compression());
 app.use(cookieParser());
 
@@ -45,7 +55,8 @@ app.get(
 	compressedHashedFiles(browserDistFolder),
 	express.static(browserDistFolder, {
 		cacheControl: false,
-		index: 'index.html',
+		index: false,
+		redirect: false,
 		setHeaders: (res, filePath) => {
 			const path = `/${relative(browserDistFolder, filePath)}`;
 			res.setHeader('Cache-Control', cacheControlFor(path));
@@ -61,45 +72,58 @@ app.get('/api/{*splat}', (_req, res) => {
 });
 
 app.get('/{*splat}', (req, res, next) => {
+	if (!isPathTarget(req.originalUrl)) {
+		res.status(400).send('Invalid request target');
+		return;
+	}
+
 	if (looksLikeFile(req.path)) {
 		res.status(404).set('Cache-Control', 'no-cache').send('Not found');
 		return;
 	}
 
-	const { protocol, originalUrl, baseUrl, headers } = req;
-	const host = validateRequestHost(headers.host);
-	if (!host) {
+	const host = validateRequestHost(req.headers.host);
+	// The engine also rejects a host that is not allowed, but logs an error for each request.
+	if (!host || (allowedHosts && !isHostAllowed(host, allowedHosts))) {
 		res.status(400).send('Invalid Host header');
 		return;
 	}
-	const requestUrl = `${protocol}://${host}${originalUrl}`;
 
-	commonEngine
-		.render({
-			bootstrap,
-			documentFilePath: indexHtml,
-			url: requestUrl,
-			publicPath: browserDistFolder,
-			providers: [
-				{ provide: APP_BASE_HREF, useValue: baseUrl },
-				{
-					provide: BOOKS_LAYOUT_COOKIE,
-					useValue: req.cookies?.['books-layout'],
-				},
-			],
+	// The engine ignores these headers, but logs a warning for each one the proxy sends.
+	for (const name of Object.keys(req.headers)) {
+		if (name === 'forwarded' || name.startsWith('x-forwarded-')) {
+			delete req.headers[name];
+		}
+	}
+
+	const context: SsrRequestContext = { cookies: req.cookies };
+	angularApp
+		.handle(req, context)
+		.then(async (response) => {
+			// The wildcard matches any address, so this is a page that failed to load.
+			if (!response) {
+				throw new Error(`Failed to render ${req.path}`);
+			}
+			const html = await response.text();
+			// The engine's ETag identifies the page before the theme is applied.
+			response.headers.delete('ETag');
+			res.status(response.status)
+				.set(Object.fromEntries(response.headers))
+				// The cookies of the visitor decide the theme and the books shown.
+				.set('Cache-Control', 'private, no-cache')
+				.send(withThemeFromCookie(html, req.cookies?.theme));
 		})
-		.then((html) => {
-			const themedHtml = withThemeFromCookie(html, req.cookies?.theme);
-			res.set('Cache-Control', 'no-cache').send(themedHtml);
-		})
-		.catch((err) => next(err));
+		.catch((err) => {
+			const visitorLeft = err?.name === 'AbortError';
+			if (!visitorLeft) next(err);
+		});
 });
 
 /**
  * Start the server if this module is the main entry point.
  * The server listens on the port defined by the `PORT` environment variable, or defaults to 4000.
  */
-if (isMainModule(import.meta.url)) {
+if (isEntryPoint) {
 	const { PORT: serverPort } = process.env;
 	const port = serverPort || 4000;
 	app.listen(port, () => {
@@ -109,4 +133,4 @@ if (isMainModule(import.meta.url)) {
 	});
 }
 
-export default app;
+export const reqHandler = createNodeRequestHandler(app);

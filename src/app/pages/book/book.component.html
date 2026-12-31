@@ -131,6 +131,7 @@
 						}
 						<div class="options-wrapper">
 							<app-icon-button
+								#optionsButton
 								name="more"
 								size="20px"
 								variant="outline"
@@ -141,7 +142,12 @@
 								(click)="toggleOptionsDropdown(); $event.stopPropagation()"
 							/>
 							@if (showOptionsDropdown()) {
-								<div class="options-dropdown">
+								<div
+									class="options-dropdown"
+									animate.enter="menu-enter"
+									animate.leave="menu-leave"
+									(click)="optionsButton.focus()"
+								>
 									@if (isLoggedIn() && userService.hasPermission('collections:manage')) {
 										<button type="button" (click)="openAddToCollectionModal()">
 											<app-icons name="bookmark" size="16" />
@@ -168,7 +174,7 @@
 										<app-icons name="share" size="16" />
 										<span>Compartilhar</span>
 									</button>
-									@if (isBookDownloaded() && userService.hasPermission('sync:all')) {
+									@if (hasSavedChapters() && userService.hasPermission('sync:all')) {
 										<div class="separator"></div>
 										<button
 											type="button"
@@ -185,6 +191,7 @@
 						@if (userService.hasPermission('internal:books:edit')) {
 							<div class="options-wrapper">
 								<app-icon-button
+									#adminButton
 									name="settings"
 									size="20px"
 									variant="outline"
@@ -195,7 +202,12 @@
 									(click)="toggleAdminDropdown(); $event.stopPropagation()"
 								/>
 								@if (showAdminDropdown()) {
-									<div class="options-dropdown">
+									<div
+										class="options-dropdown"
+										animate.enter="menu-enter"
+										animate.leave="menu-leave"
+										(click)="adminButton.focus()"
+									>
 										<button type="button" (click)="openBookEditModal()">
 											<app-icons name="edit" size="16" />
 											<span>Editar Livro</span>

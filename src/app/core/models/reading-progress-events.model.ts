@@ -12,6 +12,7 @@ export interface RemoteReadingProgress {
 	totalPages?: number;
 	completed?: boolean;
 	updatedAt?: Date;
+	deleted?: boolean;
 }
 
 /**
@@ -32,6 +33,15 @@ export interface SaveProgressDto {
 export interface SyncReadingProgressDto {
 	progress: SaveProgressDto[];
 	lastSyncAt?: Date;
+}
+
+/**
+ * Resposta da sincronização em lote.
+ */
+export interface SyncReadingProgressResult {
+	synced: RemoteReadingProgress[];
+	conflicts: { remote: RemoteReadingProgress }[];
+	lastSyncAt: Date;
 }
 
 /**

@@ -498,8 +498,8 @@ $bleed: 16px;
 
 	.selection-indicator {
 		position: absolute;
-		top: 8px;
-		left: 8px;
+		top: 6px;
+		left: 6px;
 		z-index: 3;
 		display: grid;
 		place-items: center;
@@ -552,10 +552,25 @@ $bleed: 16px;
 	color: var(--app-text-color-secondary);
 }
 
-.drag-placeholder {
-	aspect-ratio: 2 / 3;
-	border: 2px dashed var(--border-color);
-	border-radius: 8px;
+.item-leave {
+	pointer-events: none;
+	animation: item-out var(--motion-feedback) var(--motion-ease) both;
+}
+
+.indicator-enter {
+	animation: item-in var(--motion-feedback) var(--motion-ease) both;
+}
+
+@keyframes item-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes item-out {
+	to {
+		opacity: 0;
+	}
 }
 
 #extra-info {
@@ -701,13 +716,36 @@ $bleed: 16px;
 	gap: 24px;
 }
 
+// The global look of dragged rows, with !important, does not suit a cover.
+.cover.cdk-drag-placeholder {
+	opacity: 0.3 !important;
+	border: none !important;
+	background: none !important;
+}
+
 // The CDK moves the dragged cover to the <body>, out of the grid that sizes it.
 .cover.cdk-drag-preview {
 	flex-direction: column;
-	width: 180px;
+	align-items: stretch;
+	gap: 8px !important;
+	padding: 0 !important;
+	border: none !important;
+	background: none !important;
+	box-shadow: none !important;
+
+	// The CDK writes the transform of the preview itself, so its parts are
+	// tilted, both around the centre of the frame.
+	.cover-frame,
+	.cover-title {
+		rotate: 3deg;
+	}
 
 	.cover-frame {
-		width: 100%;
+		box-shadow: 0 16px 16px rgb(from var(--black) r g b / 0.4);
+	}
+
+	.cover-title {
+		transform-origin: 50% -143px;
 	}
 }
 

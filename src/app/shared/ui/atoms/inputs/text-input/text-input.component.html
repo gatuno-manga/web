@@ -14,6 +14,7 @@
     @if (leftIconInput()) {
       <app-icons
         [name]="leftIconInput()!"
+        [size]="appearance() === 'outlined' ? '16px' : '24px'"
         (click)="onLeftIconClick($event)"
         [ngClass]="{ clickable: !!leftIconClick() }"
         />
@@ -27,8 +28,9 @@
         [placeholder]="(isOutlined() || !showLabel() || isFocused || value()) ? placeholder() : ''"
         [autocomplete]="autocomplete()"
         [disabled]="isDisabled()"
+        [attr.aria-label]="ariaLabel()"
         [attr.aria-invalid]="messages.length ? 'true' : null"
-        [attr.aria-describedby]="describedByIds(messages.length > 0)"
+        [attr.aria-describedby]="describedByIds()"
         (input)="onInput($event)"
         (blur)="onBlur(value()); isFocused = false"
         (focus)="onFocus()"

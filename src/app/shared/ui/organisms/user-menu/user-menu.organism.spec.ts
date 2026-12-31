@@ -32,7 +32,9 @@ describe('UserMenuOrganismComponent', () => {
 				},
 				{
 					provide: UserService,
-					useValue: { profileSignal: signal({ name: 'Luna' }) },
+					useValue: {
+						profileSignal: signal({ id: 'u1', name: 'Luna' }),
+					},
 				},
 				{
 					provide: SensitiveContentService,
@@ -72,6 +74,29 @@ describe('UserMenuOrganismComponent', () => {
 		fixture.detectChanges();
 		expect(query('.login-link')).toBeNull();
 		expect(query('.logout-btn')).toBeTruthy();
+	});
+
+	it('should link to the public profile of who is logged in', () => {
+		loggedIn.set(true);
+		toggle();
+
+		expect(query('a[href="/users/u1"]')?.textContent).toContain('Luna');
+	});
+
+	it('should keep the focus in the menu when a list replaces the other', () => {
+		document.body.appendChild(fixture.nativeElement);
+		toggle();
+
+		query('[data-view=theme]')?.click();
+		fixture.detectChanges();
+		expect(document.activeElement?.getAttribute('aria-label')).toBe(
+			'Tema, voltar',
+		);
+		expect(query('[aria-pressed=true]')).toBeTruthy();
+
+		(document.activeElement as HTMLElement).click();
+		fixture.detectChanges();
+		expect(document.activeElement).toBe(query('[data-view=theme]'));
 	});
 
 	it('should close with Escape and return focus to the button', () => {

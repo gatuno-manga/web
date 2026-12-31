@@ -129,6 +129,7 @@
 								"
 								[languageCode]="currentChapter.languageCode"
 								(progressChange)="onTextProgress($event)"
+								(readerMove)="onReaderMove()"
 								(dyslexiaModeOff)="toggleDyslexiaMode()"
 							/>
 						}
@@ -141,6 +142,7 @@
 									[src]="currentChapter.documentPath || ''"
 									[languageCode]="currentChapter.languageCode"
 									(progressChange)="onTextProgress($event)"
+									(readerMove)="onReaderMove()"
 									(dyslexiaModeOff)="toggleDyslexiaMode()"
 								/>
 							}
@@ -153,12 +155,31 @@
 									[showPageNumbers]="settings().showPageNumbers"
 									[zoom]="pdfZoom()"
 									(pageChange)="onDocumentProgress($event)"
+									(readerMove)="onReaderMove()"
 								/>
 							}
 						}
 					}
 					@default {
 						@defer (on immediate) {
+							<ng-template #resumeDownload>
+								@if (!missingPagesLabel()) {
+									<!-- The book was deleted: there is nothing to complete. -->
+								} @else if (networkStatus.isOnline()) {
+									<button
+										type="button"
+										class="action"
+										[disabled]="isResuming()"
+										(click)="downloadMissingPages()"
+										(dblclick)="$event.stopPropagation()"
+									>
+										<app-icons name="download" size="20" />
+										{{ isResuming() ? 'Baixando…' : 'Baixar o que falta' }}
+									</button>
+								} @else {
+									<p class="offline-hint">Conecte-se à internet para baixar o que falta.</p>
+								}
+							</ng-template>
 							<app-image-reader
 								[pages]="currentChapter.pages"
 								[showPageNumbers]="settings().showPageNumbers"
@@ -166,11 +187,20 @@
 								[bookDominantColor]="bookDominantColor()"
 								[bookMetadata]="bookMetadata()"
 								[isBlurred]="privacyService.isBlurred()"
+								[missingPageAction]="resumeDownload"
 								(progressChange)="onImageProgress($event)"
+								(readerMove)="onReaderMove()"
 								(contextMenu)="
 									onContextMenu($event.event, $event.page, $event.index)
 								"
-							/>
+							>
+								@if (missingPagesLabel()) {
+									<section class="missing-pages" aria-label="Download incompleto">
+										<p>Download incompleto: {{ missingPagesLabel() }} deste capítulo.</p>
+										<ng-container [ngTemplateOutlet]="resumeDownload" />
+									</section>
+								}
+							</app-image-reader>
 						}
 					}
 				}
@@ -286,15 +316,19 @@
 			<div
 				class="progress"
 				#progressBarRef
-				role="progressbar"
-				aria-label="Progresso do capítulo"
-				aria-valuemin="0"
-				aria-valuemax="100"
-				[attr.aria-valuenow]="announcedProgress()"
+				role="slider"
+				tabindex="0"
+				aria-label="Posição no capítulo"
+				[attr.aria-valuemin]="slider().min"
+				[attr.aria-valuemax]="slider().max"
+				[attr.aria-valuenow]="slider().now"
+				[attr.aria-valuetext]="slider().text"
 				[class.with-pages]="pageMarks()"
 				[style.--pages]="pageMarks()"
 				(mousedown)="startDrag($event)"
 				(touchstart)="startDrag($event)"
+				(focusin)="barsVisible.set(true)"
+				(keydown)="onSliderKeydown($event)"
 			>
 				<div class="progress-track">
 					<div
@@ -334,6 +368,7 @@
 >
 	@if (listOpen() && epubReader(); as reader) {
 		<app-epub-toc
+			animate.leave="drawer-content-leave"
 			[dialogTitle]="chapter()?.bookTitle || 'Sumário'"
 			[entries]="reader.toc()"
 			[current]="reader.currentEntry()"
@@ -342,6 +377,7 @@
 		/>
 	} @else if (listOpen() && chapter(); as currentChapter) {
 		<app-chapter-list
+			animate.leave="drawer-content-leave"
 			[bookId]="currentChapter.bookId"
 			[bookTitle]="currentChapter.bookTitle"
 			[totalChapters]="currentChapter.totalChapters"
@@ -359,6 +395,7 @@
 
 @if (settingsOpen()) {
 	<app-reader-settings-panel
+		animate.leave="drawer-content-leave"
 		[contentType]="getContentType()"
 		(closed)="settingsOpen.set(false)"
 	/>

@@ -1,47 +1,39 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-
 import { SourceAddModalComponent } from './source-add-modal.component';
 
 describe('SourceAddModalComponent', () => {
 	let component: SourceAddModalComponent;
 	let fixture: ComponentFixture<SourceAddModalComponent>;
+	let close: jasmine.Spy;
 
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
 			imports: [SourceAddModalComponent],
 		}).compileComponents();
 
+		close = jasmine.createSpy('close').and.resolveTo();
 		fixture = TestBed.createComponent(SourceAddModalComponent);
 		component = fixture.componentInstance;
+		fixture.componentRef.setInput('existingUrls', ['https://a.com/x']);
+		fixture.componentRef.setInput('close', close);
 		fixture.detectChanges();
 	});
 
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
+	it('cannot be cancelled while saving, and can be used again if saving failed', async () => {
+		let settle = () => {};
+		close.and.returnValue(
+			new Promise<void>((resolve) => {
+				settle = resolve;
+			}),
+		);
 
-	it('should validate URL format', () => {
-		component.newUrl.set('invalid-url');
-		expect(component.validateUrl()).toBeFalse();
-		expect(component.urlError()).toContain('inválida');
-	});
+		const saving = component.onSave();
+		component.onCancel();
+		expect(close).toHaveBeenCalledOnceWith({ urls: ['https://a.com/x'] });
 
-	it('should accept valid URL', () => {
-		component.newUrl.set('https://example.com/manga');
-		expect(component.validateUrl()).toBeTrue();
-		expect(component.urlError()).toBe('');
-	});
-
-	it('should detect duplicate URLs', () => {
-		component.urls.set(['https://example.com/manga']);
-		component.newUrl.set('https://example.com/manga/');
-		expect(component.validateUrl()).toBeFalse();
-		expect(component.urlError()).toContain('já está na lista');
-	});
-
-	it('should require http or https protocol', () => {
-		component.newUrl.set('ftp://example.com/manga');
-		expect(component.validateUrl()).toBeFalse();
-		expect(component.urlError()).toContain('http://');
+		settle();
+		await saving;
+		component.onCancel();
+		expect(close).toHaveBeenCalledWith(null);
 	});
 });

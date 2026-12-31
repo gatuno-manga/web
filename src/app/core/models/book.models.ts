@@ -1,5 +1,10 @@
 import { PageRequest } from './miscellaneous.models';
 
+export interface CoverVariant {
+	width: number;
+	url: string;
+}
+
 export interface BookList {
 	id: string;
 	title: string;
@@ -14,7 +19,15 @@ export interface BookList {
 	originalLanguageCode?: string | null;
 
 	coverMetadata?: ImageMetadata;
+	/** Other sizes of the cover, for places that show it small. */
+	coverVariants?: CoverVariant[];
 	sensitiveContent?: SensitiveContentResponse[];
+	/** Missing when the request was anonymous. */
+	readingProgress?: {
+		chaptersRead: number;
+		lastChapter: { index: number; languageCode: string } | null;
+	};
+	chaptersPerLanguage?: { language: string; count: number }[] | null;
 }
 
 /** Book fields shown by the cards and the hero of the home page. */
@@ -285,6 +298,10 @@ export interface Page {
 	path: string;
 	blurHash?: string;
 	metadata?: ImageMetadata;
+	/** The offline copy of the chapter lacks this page, so there is no path. */
+	missing?: boolean;
+	/** In an offline copy, tells the page from the one that replaces it. */
+	key?: string;
 }
 
 export interface BookPageOptions extends PageRequest {

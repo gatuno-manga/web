@@ -12,6 +12,12 @@ import {
 } from '@angular/core';
 import { PDFDocumentProxy, PdfViewerModule } from 'ng2-pdf-viewer';
 
+// Sharpness that every page gets, even one so tall that it passes the limit below.
+const MIN_PIXEL_RATIO = 1.5;
+const MAX_MIN_SCALE = 3;
+// The limit pdf.js sets on phones: about 20 MB for each page kept drawn.
+const MAX_CANVAS_PIXELS = 5_242_880;
+
 @Component({
 	selector: 'app-pdf-page',
 	standalone: true,
@@ -113,16 +119,20 @@ export class PdfPageComponent implements OnChanges, AfterViewInit, OnDestroy {
 
 			if (!context) return;
 
-			// Use the container width to calculate scale
-			// We want high quality, so we render at higher scale if possible
-			// But for performance, let's start with a reasonable scale calculation
 			const containerWidth =
 				canvas.parentElement?.clientWidth || window.innerWidth;
 			const unscaledViewport = page.getViewport({ scale: 1 });
 			const scale = containerWidth / unscaledViewport.width;
 
-			// Limit max scale to avoid huge canvases
-			const finalScale = Math.min(scale * 1.5, 3.0);
+			const minScale = Math.min(scale * MIN_PIXEL_RATIO, MAX_MIN_SCALE);
+			const maxScale = Math.sqrt(
+				MAX_CANVAS_PIXELS /
+					(unscaledViewport.width * unscaledViewport.height),
+			);
+			const finalScale = Math.max(
+				Math.min(scale * window.devicePixelRatio, maxScale),
+				minScale,
+			);
 
 			const viewport = page.getViewport({ scale: finalScale });
 

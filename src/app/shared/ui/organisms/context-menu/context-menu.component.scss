@@ -4,14 +4,19 @@
 	@include dropdown.dropdown-menu-base;
 	position: fixed;
 	z-index: 10001;
-	pointer-events: auto;
+	outline: none;
 
 	.menu-item {
 		@include dropdown.dropdown-menu-item;
 
+		// Its background alone is too faint to show the focus.
+		&.danger:focus-visible {
+			outline: 2px solid currentColor;
+			outline-offset: -2px;
+		}
+
 		.icon {
 			@include dropdown.dropdown-menu-icon;
-			margin-right: 10px;
 		}
 
 		.label {
@@ -19,8 +24,8 @@
 		}
 
 		.shortcut {
-			margin-left: 15px;
-			font-size: 0.75rem;
+			font: inherit;
+			font-size: 12px;
 			opacity: 0.6;
 		}
 	}

@@ -17,6 +17,11 @@ export class ContextMenuService {
 		event.preventDefault();
 		event.stopPropagation();
 
+		if (!items.some((item) => item.type !== 'separator')) {
+			if (this.state().visible) this.close();
+			return;
+		}
+
 		this.state.set({
 			visible: true,
 			x: event.clientX,

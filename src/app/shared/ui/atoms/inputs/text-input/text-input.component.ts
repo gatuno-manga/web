@@ -53,6 +53,8 @@ export class TextInputComponent implements ControlValueAccessor {
 	placeholder = input<string>('');
 	autocomplete = input<string>('');
 	showLabel = input<boolean>(true);
+	/** Name of a field that shows no label. */
+	ariaLabel = input<string | null>(null);
 	appearance = input<TextInputAppearance>('floating');
 	/** Id of an outside message, such as the alert of the whole form. */
 	describedBy = input<string | null>(null);
@@ -73,7 +75,7 @@ export class TextInputComponent implements ControlValueAccessor {
 	strengthScore = computed(() => 0);
 
 	isFocused = false;
-	firstLostFocus = false;
+	firstLostFocus = signal(false);
 
 	protected readonly showPassword = signal(false);
 	protected readonly isPassword = computed(() => this.type() === 'password');
@@ -85,14 +87,16 @@ export class TextInputComponent implements ControlValueAccessor {
 		this.showPassword.update((shown) => !shown);
 	}
 
-	protected describedByIds(hasError: boolean): string | null {
+	protected readonly describedByIds = computed(() => {
 		const ids = [
 			this.describedBy(),
 			this.isPassword() && this.showRules() ? `${this.id()}-rules` : null,
-			hasError && this.id() ? `${this.id()}-error` : null,
+			this.errorMessages().length && this.id()
+				? `${this.id()}-error`
+				: null,
 		].filter(Boolean);
 		return ids.length ? ids.join(' ') : null;
-	}
+	});
 
 	inputErrorMessages: {
 		[key: string]: string;
@@ -132,7 +136,7 @@ export class TextInputComponent implements ControlValueAccessor {
 
 	onBlur(_value: string): void {
 		this.isFocused = false;
-		this.firstLostFocus = true;
+		this.firstLostFocus.set(true);
 		this.blur.emit();
 	}
 
@@ -193,13 +197,13 @@ export class TextInputComponent implements ControlValueAccessor {
 		return this.inputRef()?.nativeElement || null;
 	}
 
-	errorMessages(): string[] {
+	errorMessages = computed<string[]>(() => {
 		const errorsValue = this.errors();
 		// Outlined fields leave the moment to the form: an error that shows up on
 		// blur moves the button being clicked, and the click is lost.
 		const canShow = this.isOutlined()
 			? this.touched()
-			: this.firstLostFocus;
+			: this.firstLostFocus();
 		if (errorsValue && canShow) {
 			const errorKeys = Object.keys(errorsValue);
 			if (errorKeys.length > 0) {
@@ -232,7 +236,7 @@ export class TextInputComponent implements ControlValueAccessor {
 			}
 		}
 		return [];
-	}
+	});
 }
 
 @Component({

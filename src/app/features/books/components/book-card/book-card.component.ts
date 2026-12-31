@@ -1,4 +1,4 @@
-import { NgOptimizedImage } from '@angular/common';
+import { IMAGE_LOADER, ImageLoader, NgOptimizedImage } from '@angular/common';
 import {
 	ChangeDetectionStrategy,
 	Component,
@@ -10,7 +10,8 @@ import {
 import { RouterLink } from '@angular/router';
 import { DownloadBadgeComponent } from '@features/books/components/download-badge/download-badge.component';
 import { BookMenuService } from '@features/books/services/book-menu.service';
-import { BookSummary } from '@models/book.models';
+import { BookList, BookSummary } from '@models/book.models';
+import { coverForWidth } from '@shared/utils/cover-size';
 import { FlagPipe } from '@shared/utils/pipes/flag.pipe';
 import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
 
@@ -22,7 +23,8 @@ export type BookCardData = Pick<
 	| 'description'
 	| 'dominantColor'
 	| 'originalLanguageCode'
->;
+> &
+	Pick<BookList, 'coverVariants'>;
 
 export type BookCardLayout = 'grid' | 'list' | 'cover';
 
@@ -45,6 +47,18 @@ const regionNames = new Intl.DisplayNames(['pt-BR'], { type: 'region' });
 	styleUrl: './book-card.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 	providers: [BookMenuService],
+	viewProviders: [
+		{
+			provide: IMAGE_LOADER,
+			useFactory: (): ImageLoader => {
+				const card = inject(BookCardComponent);
+				return ({ src, width }) =>
+					width
+						? coverForWidth(src, card.book().coverVariants, width)
+						: src;
+			},
+		},
+	],
 	host: {
 		'[class]': '"layout-" + layout()',
 		'[class.has-cover-color]': '!!book().dominantColor',
@@ -79,10 +93,10 @@ export class BookCardComponent implements OnInit {
 		this.book().description?.slice(0, SYNOPSIS_MAX_LENGTH),
 	);
 
-	/** Covers of downloaded books are object URLs, which NgOptimizedImage rejects. */
+	/** Covers of downloaded books are object or data URLs, which NgOptimizedImage rejects. */
 	offlineCover = computed(() => {
 		const cover = this.book().cover;
-		return cover?.startsWith('blob:') ? cover : null;
+		return cover && /^(blob|data):/.test(cover) ? cover : null;
 	});
 
 	flag = computed(() => {

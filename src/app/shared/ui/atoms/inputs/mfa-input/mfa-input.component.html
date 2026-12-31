@@ -11,6 +11,7 @@
 			[attr.aria-label]="'Dígito ' + ($index + 1) + ' de 6'"
 			[attr.aria-invalid]="invalid() ? 'true' : null"
 			[attr.aria-describedby]="describedBy()"
+			[disabled]="isDisabled()"
 			[value]="digit"
 			(input)="onInput($index, $event)"
 			(keydown)="onKeyDown($index, $event)"

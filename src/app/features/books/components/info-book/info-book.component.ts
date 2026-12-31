@@ -23,6 +23,7 @@ import {
 	PLATFORM_ID,
 	QueryList,
 	signal,
+	Type,
 	ViewChild,
 	ViewChildren,
 } from '@angular/core';
@@ -35,28 +36,34 @@ import {
 } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
-import { NotificationSeverity } from '@core/services/notification';
+import {
+	NotificationComponentData,
+	NotificationSeverity,
+} from '@core/services/notification';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { BookService } from '@features/books/services/book.service';
 import { BookRelationshipService } from '@features/books/services/book-relationship.service';
-import { DownloadService } from '@features/books/services/download.service';
+import {
+	BookDeletedError,
+	BookDownload,
+	DownloadService,
+} from '@features/books/services/download.service';
 import { SavedPagesService } from '@features/books/services/saved-pages.service';
 import { ChapterService } from '@features/reading/services/chapter.service';
 import { UserService } from '@features/user/services/user.service';
 import {
-	Book,
 	BookBasic,
 	BookDetail,
 	Chapterlist,
 	ContentTypes,
 	Cover,
-	ImageMetadata,
 	ScrapingStatus,
 } from '@models/book.models';
 import { RelatedBookItem } from '@models/book-relationship.models';
 import { ContextMenuItem } from '@models/context-menu.models';
-import { DownloadStatus } from '@models/offline.models';
+import { ModalButton, ModalNotification } from '@models/notification.models';
+import { DownloadProgress, DownloadStatus } from '@models/offline.models';
 import { SavedPage } from '@models/saved-page.models';
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
 import { ChapterIndexPipe } from '@shared/utils/pipes/chapter-index.pipe';
@@ -84,7 +91,7 @@ import {
 } from '@ui/molecules/notification/custom-components/source-add-modal/source-add-modal.component';
 import { ContextMenuService } from '@ui/organisms/context-menu/context-menu.service';
 import { ImageViewerComponent } from '@ui/organisms/image-viewer/image-viewer.component';
-import { firstValueFrom, Subscription } from 'rxjs';
+import { firstValueFrom, Observable, Subscription } from 'rxjs';
 import { BookCardComponent } from '../book-card/book-card.component';
 import { BookReviewFormComponent } from '../book-review-form/book-review-form.component';
 import { BookReviewsListComponent } from '../book-reviews-list/book-reviews-list.component';
@@ -98,6 +105,9 @@ enum tab {
 	relatedBooks = 4,
 	reviews = 5,
 }
+
+/** The limit of the API. */
+const SAVED_PAGE_COMMENT_MAX_LENGTH = 1000;
 
 interface ModulesLoad {
 	load: ReturnType<typeof signal<boolean>>;
@@ -127,6 +137,7 @@ interface ModulesLoad {
 		FormsModule,
 		ImageFallbackDirective,
 	],
+	providers: [ChapterIndexPipe],
 	templateUrl: './info-book.component.html',
 	styleUrl: './info-book.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -148,6 +159,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	private router = inject(Router);
 	private route = inject(ActivatedRoute);
 	private location = inject(Location);
+	private chapterIndexPipe = inject(ChapterIndexPipe);
 	private resizeObserver?: ResizeObserver;
 	private mutationObserver?: MutationObserver;
 
@@ -258,7 +270,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 
 	covers = signal<Cover[]>([]);
 	originalCovers = signal<Cover[]>([]);
-	isReorderingCovers = signal(false);
+	isSavingCoversOrder = signal(false);
 	hasCoversChanged = signal(false);
 
 	savedPages = signal<SavedPage[]>([]);
@@ -304,10 +316,6 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	viewerImageUrl = signal('');
 	viewerImageTitle = signal('');
 	viewerImageDescription = signal('');
-	viewerImageMetadata = signal<ImageMetadata | undefined>(undefined);
-
-	// Cover edit modal state
-	editingCover = signal<Cover | null>(null);
 
 	@ViewChild('selector') selector!: ElementRef<HTMLDivElement>;
 	@ViewChildren('tabEl') tabEls!: QueryList<ElementRef<HTMLButtonElement>>;
@@ -359,6 +367,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 
 		this.subscribeToWebSocketEvents();
 
+		let applied = new Map<string, DownloadProgress>();
 		this.downloadSubscription =
 			this.downloadService.downloadProgress$.subscribe((progressMap) => {
 				const statusMap = new Map(this.chaptersDownloadStatus());
@@ -367,6 +376,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 				);
 
 				progressMap.forEach((progress, chapterId) => {
+					if (applied.get(chapterId) === progress) return;
 					statusMap.set(chapterId, progress.status);
 					if (progress.total > 0) {
 						progressValueMap.set(
@@ -382,7 +392,15 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 
 				this.chaptersDownloadStatus.set(statusMap);
 				this.chaptersDownloadProgress.set(progressValueMap);
+				applied = new Map(progressMap);
 			});
+		this.downloadSubscription.add(
+			this.downloadService.bookDeleted$.subscribe((bookId) => {
+				if (bookId !== this.id()) return;
+				this.forgetDownloads('downloaded');
+				void this.checkDownloadedChapters();
+			}),
+		);
 	}
 
 	ngOnDestroy() {
@@ -803,8 +821,9 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 							const statusMap = new Map(
 								this.chaptersDownloadStatus(),
 							);
-							for (const c of mappedChapters) {
-								statusMap.set(c.id, 'downloaded');
+							for (const { id, status } of offlineChapters) {
+								if (status === 'partial') continue;
+								statusMap.set(id, 'downloaded');
 							}
 							this.chaptersDownloadStatus.set(statusMap);
 							this.scheduleHeightUpdate();
@@ -817,19 +836,25 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	}
 
 	async checkDownloadedChapters() {
-		const statusMap = new Map(this.chaptersDownloadStatus());
 		for (const chapter of this.chapters()) {
 			const isDownloaded = await this.downloadService.isChapterDownloaded(
 				chapter.id,
 			);
-			if (isDownloaded) {
-				statusMap.set(chapter.id, 'downloaded');
+			if (
+				isDownloaded &&
+				this.chaptersDownloadStatus().get(chapter.id) !== 'downloaded'
+			) {
+				this.chaptersDownloadStatus.update((map) =>
+					new Map(map).set(chapter.id, 'downloaded'),
+				);
 			}
 		}
-		this.chaptersDownloadStatus.set(statusMap);
 	}
 
-	async downloadChapter(chapterList: Chapterlist): Promise<void> {
+	async downloadChapter(
+		chapterList: Chapterlist,
+		selection?: Promise<BookDownload>,
+	): Promise<void> {
 		if (
 			this.chaptersDownloadStatus().get(chapterList.id) ===
 				'downloaded' ||
@@ -846,23 +871,18 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 
 		try {
 			await this.ongoingWork.track(async () => {
-				// Fetch full chapter details first
-				const fullChapter = await firstValueFrom(
-					this.chapterService.getChapter(chapterList.id),
-				);
-
-				// Fetch full book details
-				const fullBookBasic = await firstValueFrom(
-					this.bookService.getBook(this.id()),
-				);
-
-				const bookToSave = fullBookBasic as unknown as Book;
-				await this.downloadService.downloadChapter(
-					bookToSave,
-					fullChapter,
-				);
+				const [download, fullChapter, fullBook] = await Promise.all([
+					selection ??
+						this.downloadService.startBookDownload(this.id()),
+					firstValueFrom(
+						this.chapterService.getChapter(chapterList.id),
+					),
+					firstValueFrom(this.bookService.getBook(this.id())),
+				]);
+				await download(fullBook, fullChapter);
 			});
 		} catch (e) {
+			if (selection && e instanceof BookDeletedError) throw e;
 			console.error('Download failed', e);
 		}
 	}
@@ -884,56 +904,97 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	}
 
 	async deleteChapterDownload(chapter: Chapterlist) {
-		this.modalService.show(
-			'Excluir Download',
-			`Deseja excluir o capítulo ${chapter.index}${chapter.title ? ` - ${chapter.title}` : ''} dos downloads?`,
-			[
-				{
-					label: 'Cancelar',
-					type: 'primary',
+		this.confirm(
+			'Excluir o download?',
+			`O capítulo ${this.chapterNumber(chapter)} sai deste aparelho.`,
+			{
+				label: 'Excluir',
+				type: 'danger',
+				callback: async () => {
+					await this.downloadService.deleteChapter(chapter.id);
+					this.chaptersDownloadStatus.update((map) => {
+						const newMap = new Map(map);
+						newMap.delete(chapter.id);
+						return newMap;
+					});
 				},
-				{
-					label: 'Excluir',
-					type: 'danger',
-					callback: async () => {
-						await this.downloadService.deleteChapter(chapter.id);
-						this.chaptersDownloadStatus.update((map) => {
-							const newMap = new Map(map);
-							newMap.delete(chapter.id);
-							return newMap;
-						});
-					},
-				},
-			],
-			'warning',
+			},
 		);
 	}
 
+	private chapterNumber(chapter: Chapterlist): string {
+		return this.chapterIndexPipe.transform(chapter.index);
+	}
+
+	private confirm(title: string, description: string, action: ModalButton) {
+		this.modalService.show(title, description, [
+			{ label: 'Cancelar', type: 'secondary' },
+			action,
+		]);
+	}
+
+	/** The dialogs of this page have their own button to cancel. */
+	private openDialog(
+		component: Type<object>,
+		componentData: NotificationComponentData,
+		size?: ModalNotification['size'],
+	) {
+		this.notificationService.notify({
+			message: '',
+			level: 'custom',
+			severity: NotificationSeverity.CRITICAL,
+			component,
+			componentData,
+			useBackdrop: true,
+			closeButton: false,
+			size,
+		});
+	}
+
+	/** A dialog that saves stays open, with what was typed, when saving fails. */
+	private closeAfter<T>(save: (result: T) => Promise<boolean>) {
+		return async (result: T | null) => {
+			if (result && !(await save(result))) return;
+			this.modalService.close();
+		};
+	}
+
+	private async succeeds(
+		request: Observable<unknown>,
+		errorMessage: string,
+	): Promise<boolean> {
+		try {
+			await firstValueFrom(request);
+			return true;
+		} catch (error) {
+			console.error(errorMessage, error);
+			this.notificationService.error(errorMessage);
+			return false;
+		}
+	}
+
 	confirmResetChapter(chapter: Chapterlist) {
-		this.modalService.show(
-			'Redefinir Capítulo',
-			`Tem certeza que deseja redefinir o capítulo ${chapter.index}${chapter.title ? ` - ${chapter.title}` : ''}?`,
-			[
-				{ label: 'Cancelar', type: 'primary' },
-				{
-					label: 'Redefinir',
-					type: 'danger',
-					callback: () => {
-						this.chapterService
-							.resetChapter(chapter.id)
-							.subscribe(() => {
-								this.notificationService.success(
-									`Capítulo ${chapter.index} redefinido com sucesso!`,
-								);
-								// Se estiver na aba de capítulos, recarregar a lista
-								if (this.selectedTab() === tab.chapters) {
-									this.loadChapters();
-								}
-							});
-					},
+		const number = this.chapterNumber(chapter);
+		this.confirm(
+			`Redefinir o capítulo ${number}?`,
+			'As páginas são buscadas de novo na fonte.',
+			{
+				label: 'Redefinir',
+				type: 'primary',
+				callback: () => {
+					this.chapterService
+						.resetChapter(chapter.id)
+						.subscribe(() => {
+							this.notificationService.success(
+								`Capítulo ${number} redefinido com sucesso!`,
+							);
+							// Se estiver na aba de capítulos, recarregar a lista
+							if (this.selectedTab() === tab.chapters) {
+								this.loadChapters();
+							}
+						});
 				},
-			],
-			'warning',
+			},
 		);
 	}
 
@@ -992,32 +1053,26 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		this.hasCoversChanged.set(true);
 	}
 
-	saveCoversOrder() {
+	async saveCoversOrder() {
 		const bookId = this.id();
-		if (!bookId) return;
+		if (!bookId || this.isSavingCoversOrder()) return;
 
 		const coversOrder = this.covers().map((cover, index) => ({
 			id: cover.id,
 			index: index,
 		}));
 
-		this.bookService.orderCovers(bookId, coversOrder).subscribe({
-			next: () => {
-				this.originalCovers.set(
-					JSON.parse(JSON.stringify(this.covers())),
-				);
-				this.hasCoversChanged.set(false);
-				this.notificationService.success(
-					'Ordem das capas salva com sucesso!',
-				);
-			},
-			error: (error) => {
-				console.error('Error saving covers order:', error);
-				this.notificationService.error(
-					'Erro ao salvar a ordem das capas.',
-				);
-			},
-		});
+		this.isSavingCoversOrder.set(true);
+		const saved = await this.succeeds(
+			this.bookService.orderCovers(bookId, coversOrder),
+			'Erro ao salvar a ordem das capas.',
+		);
+		this.isSavingCoversOrder.set(false);
+		if (!saved) return;
+
+		this.originalCovers.set(JSON.parse(JSON.stringify(this.covers())));
+		this.hasCoversChanged.set(false);
+		this.notificationService.success('Ordem das capas salva com sucesso!');
 	}
 
 	cancelCoversReorder() {
@@ -1041,36 +1096,34 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		const book = this.bookBasic();
 		if (!book) return;
 
-		this.notificationService.notify({
-			message: '',
-			level: 'custom',
-			severity: NotificationSeverity.CRITICAL,
-			component: BookAltTitlesModalComponent,
-			componentData: {
-				book: book,
-				close: (result: BookAltTitlesSaveEvent | null) => {
-					this.modalService.close();
-					if (result) {
-						this.bookService
-							.updateBook(result.id, result.data)
-							.subscribe({
-								next: () => {
-									this.notificationService.success(
-										'Títulos alternativos atualizados com sucesso!',
-									);
-									this.updated.emit();
-								},
-								error: (err) => {
-									this.notificationService.error(
-										'Erro ao atualizar títulos alternativos',
-									);
-									console.error(err);
-								},
-							});
-					}
-				},
+		this.openDialog(
+			BookAltTitlesModalComponent,
+			{
+				book,
+				close: this.closeAfter((result: BookAltTitlesSaveEvent) =>
+					this.saveAltTitles(result),
+				),
 			},
-		});
+			'medium',
+		);
+	}
+
+	private async saveAltTitles({
+		id,
+		data,
+	}: BookAltTitlesSaveEvent): Promise<boolean> {
+		const saved = await this.succeeds(
+			this.bookService.updateBook(id, data),
+			'Erro ao atualizar títulos alternativos.',
+		);
+		if (saved) {
+			this.notificationService.success(
+				'Títulos alternativos atualizados com sucesso!',
+			);
+			this.loadExtraInfo();
+			this.updated.emit();
+		}
+		return saved;
 	}
 
 	loadSavedPages() {
@@ -1102,49 +1155,37 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	}
 
 	openAddRelatedBookModal() {
-		this.notificationService.notify({
-			message: '',
-			level: 'custom',
-			severity: NotificationSeverity.CRITICAL,
-			component: AddRelatedBookModalComponent,
-			componentData: {
-				sourceBookId: this.id(),
-				close: (success: boolean) => {
-					this.modalService.close();
-					if (success) {
-						this.loadRelatedBooks();
-						this.updated.emit();
-					}
-				},
+		this.openDialog(AddRelatedBookModalComponent, {
+			sourceBookId: this.id(),
+			close: (success: boolean) => {
+				this.modalService.close();
+				if (success) {
+					this.loadRelatedBooks();
+					this.updated.emit();
+				}
 			},
-			useBackdrop: true,
-			backdropOpacity: 0.5,
 		});
 	}
 
 	confirmDeleteRelationship(rel: RelatedBookItem) {
-		this.modalService.show(
-			'Remover Relacionamento',
-			`Tem certeza que deseja remover o vínculo com "${rel.relatedBook.title}"?`,
-			[
-				{ label: 'Cancelar', type: 'primary' },
-				{
-					label: 'Remover',
-					type: 'danger',
-					callback: () => {
-						this.relationshipService
-							.deleteRelationship(this.id(), rel.relationId)
-							.subscribe(() => {
-								this.notificationService.success(
-									'Relacionamento removido com sucesso!',
-								);
-								this.loadRelatedBooks();
-								this.updated.emit();
-							});
-					},
+		this.confirm(
+			'Remover a relação?',
+			`O vínculo com “${rel.relatedBook.title}” some. Os livros continuam.`,
+			{
+				label: 'Remover',
+				type: 'danger',
+				callback: () => {
+					this.relationshipService
+						.deleteRelationship(this.id(), rel.relationId)
+						.subscribe(() => {
+							this.notificationService.success(
+								'Relacionamento removido com sucesso!',
+							);
+							this.loadRelatedBooks();
+							this.updated.emit();
+						});
 				},
-			],
-			'warning',
+			},
 		);
 	}
 
@@ -1160,19 +1201,18 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		}
 	}
 
-	hasCoversToSave = computed(() => {
-		return this.hasCoversChanged();
-	});
-
 	onSavedPageClick(savedPage: SavedPage) {
 		if (savedPage.page?.path) {
 			this.openImageViewer(
 				savedPage.page.path,
-				`Capítulo ${savedPage.chapter.index} - Página ${savedPage.page.index}`,
+				this.savedPagePlace(savedPage),
 				savedPage.comment,
-				savedPage.page.metadata,
 			);
 		}
+	}
+
+	private savedPagePlace({ chapter, page }: SavedPage): string {
+		return `Cap. ${this.chapterIndexPipe.transform(chapter.index)} · Pág. ${page.index}`;
 	}
 
 	onSavedPageContextMenu(event: MouseEvent, savedPage: SavedPage) {
@@ -1181,12 +1221,12 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 
 		const items: ContextMenuItem[] = [
 			{
-				label: 'Ver Imagem',
+				label: 'Ver página',
 				icon: 'eye',
 				action: () => this.onSavedPageClick(savedPage),
 			},
 			{
-				label: 'Abrir imagem em nova aba',
+				label: 'Abrir em nova aba',
 				icon: 'link',
 				action: () => {
 					if (savedPage.page.path) {
@@ -1195,7 +1235,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 				},
 			},
 			{
-				label: 'Baixar Imagem',
+				label: 'Baixar imagem',
 				icon: 'download',
 				action: () =>
 					this.downloadImage(
@@ -1204,64 +1244,14 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 					),
 			},
 			{
-				label: 'Editar Comentário',
+				label: 'Editar comentário',
 				icon: 'edit-2',
-				action: () => {
-					this.notificationService.notify({
-						message: '',
-						level: 'custom',
-						severity: NotificationSeverity.CRITICAL,
-						component: PromptModalComponent,
-						componentData: {
-							title: 'Editar Comentário',
-							message: 'Atualize o comentário desta página:',
-							placeholder: 'Comentário...',
-							value: savedPage.comment || '',
-							close: (newComment: string | null) => {
-								this.modalService.close();
-
-								if (newComment !== null) {
-									this.savedPagesService
-										.updateComment(savedPage.id, newComment)
-										.subscribe({
-											next: (_updatedPage) => {
-												// Update local state
-												this.savedPages.update(
-													(current) => {
-														return current.map(
-															(p) =>
-																p.id ===
-																savedPage.id
-																	? {
-																			...p,
-																			comment:
-																				newComment,
-																		}
-																	: p,
-														);
-													},
-												);
-												this.notificationService.success(
-													'Comentário atualizado!',
-												);
-											},
-											error: (err) => {
-												console.error(
-													'Error updating comment',
-													err,
-												);
-												this.notificationService.error(
-													'Erro ao atualizar comentário.',
-												);
-											},
-										});
-								}
-							},
-						},
-						useBackdrop: true,
-						backdropOpacity: 0.5,
-					});
-				},
+				action: () => this.openCommentPrompt(savedPage),
+			},
+			{
+				label: savedPage.isPublic ? 'Tornar privada' : 'Tornar pública',
+				icon: savedPage.isPublic ? 'lock' : 'globe',
+				action: () => this.toggleSavedPageVisibility(savedPage),
 			},
 			{ type: 'separator' },
 			{
@@ -1275,38 +1265,77 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		this.contextMenuService.open(event, items);
 	}
 
+	private openCommentPrompt(savedPage: SavedPage) {
+		this.openDialog(PromptModalComponent, {
+			title: 'Editar comentário',
+			message: this.savedPagePlace(savedPage),
+			value: savedPage.comment || '',
+			maxLength: SAVED_PAGE_COMMENT_MAX_LENGTH,
+			confirmLabel: 'Salvar',
+			close: async (comment: string | null) => {
+				if (comment !== null) {
+					try {
+						await firstValueFrom(
+							this.savedPagesService.updateComment(
+								savedPage.id,
+								comment,
+							),
+						);
+					} catch (error) {
+						console.error('Error updating comment', error);
+						return 'Não foi possível salvar o comentário. Tente de novo.';
+					}
+					this.patchSavedPage(savedPage.id, { comment });
+					this.notificationService.success('Comentário atualizado!');
+				}
+				this.modalService.close();
+				return null;
+			},
+		});
+	}
+
+	private async toggleSavedPageVisibility({ id, isPublic }: SavedPage) {
+		const saved = await this.succeeds(
+			this.savedPagesService.updateVisibility(id, !isPublic),
+			'Não foi possível mudar quem vê a página.',
+		);
+		if (!saved) return;
+
+		this.patchSavedPage(id, { isPublic: !isPublic });
+		this.notificationService.success(
+			isPublic
+				? 'Agora só você vê a página.'
+				: 'A página agora aparece no seu perfil.',
+		);
+	}
+
+	private patchSavedPage(id: string, changes: Partial<SavedPage>) {
+		this.savedPages.update((pages) =>
+			pages.map((page) =>
+				page.id === id ? { ...page, ...changes } : page,
+			),
+		);
+	}
+
 	confirmDeleteSavedPage(savedPage: SavedPage) {
-		this.modalService.show(
-			'Remover Página Salva',
-			'Tem certeza que deseja remover esta página dos seus salvos?',
-			[
-				{
-					label: 'Cancelar',
-					type: 'primary',
+		this.confirm(
+			'Remover a página salva?',
+			'A página sai dos seus salvos, com o comentário.',
+			{
+				label: 'Remover',
+				type: 'danger',
+				callback: async () => {
+					const removed = await this.succeeds(
+						this.savedPagesService.unsavePage(savedPage.id),
+						'Erro ao remover a página salva.',
+					);
+					if (!removed) return;
+
+					this.savedPages.update((current) =>
+						current.filter((p) => p.id !== savedPage.id),
+					);
 				},
-				{
-					label: 'Remover',
-					type: 'danger',
-					callback: () => {
-						this.savedPagesService
-							.unsavePage(savedPage.id)
-							.subscribe({
-								next: () => {
-									this.savedPages.update((current) =>
-										current.filter(
-											(p) => p.id !== savedPage.id,
-										),
-									);
-								},
-								error: (err) =>
-									console.error(
-										'Error removing saved page:',
-										err,
-									),
-							});
-					},
-				},
-			],
+			},
 		);
 	}
 
@@ -1382,18 +1411,28 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		});
 
 		await this.ongoingWork.track(async () => {
-			for (const chapterId of chaptersToDownload) {
+			const selection = this.downloadService.startBookDownload(this.id());
+			for (const [index, chapterId] of chaptersToDownload.entries()) {
 				const chapter = this.chapters().find((c) => c.id === chapterId);
 				if (chapter) {
 					try {
-						await this.downloadChapter(chapter);
+						await this.downloadChapter(chapter, selection);
 					} catch (e) {
+						if (e instanceof BookDeletedError) {
+							this.forgetDownloads(
+								'pending',
+								chaptersToDownload.slice(index),
+							);
+							break;
+						}
 						console.error(
 							'Failed to download chapter:',
 							chapterId,
 							e,
 						);
 					}
+					// Nothing was published when the chapter could not be fetched.
+					this.forgetDownloads('pending', [chapterId]);
 					// Delay maior para garantir que o download termine
 					await new Promise((resolve) => setTimeout(resolve, 300));
 				}
@@ -1401,6 +1440,22 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		});
 
 		this.clearSelection();
+	}
+
+	private forgetDownloads(
+		status: 'pending' | 'downloaded',
+		chapterIds?: string[],
+	) {
+		this.chaptersDownloadStatus.update(
+			(map) =>
+				new Map(
+					[...map].filter(
+						([id, current]) =>
+							current !== status ||
+							(chapterIds && !chapterIds.includes(id)),
+					),
+				),
+		);
 	}
 
 	deleteSelectedChaptersDownloads() {
@@ -1416,35 +1471,29 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 			return;
 		}
 
-		this.modalService.show(
-			'Excluir Downloads',
-			`Deseja excluir ${downloadedIds.length} capítulo(s) dos downloads?`,
-			[
-				{
-					label: 'Cancelar',
-					type: 'primary',
+		const count = downloadedIds.length;
+		this.confirm(
+			count === 1 ? 'Excluir o download?' : `Excluir ${count} downloads?`,
+			count === 1
+				? 'O capítulo sai deste aparelho.'
+				: 'Os capítulos saem deste aparelho.',
+			{
+				label: 'Excluir',
+				type: 'danger',
+				callback: async () => {
+					await this.ongoingWork.track(async () => {
+						for (const chapterId of downloadedIds) {
+							await this.downloadService.deleteChapter(chapterId);
+							this.chaptersDownloadStatus.update((map) => {
+								const newMap = new Map(map);
+								newMap.delete(chapterId);
+								return newMap;
+							});
+						}
+					});
+					this.clearSelection();
 				},
-				{
-					label: 'Excluir',
-					type: 'danger',
-					callback: async () => {
-						await this.ongoingWork.track(async () => {
-							for (const chapterId of downloadedIds) {
-								await this.downloadService.deleteChapter(
-									chapterId,
-								);
-								this.chaptersDownloadStatus.update((map) => {
-									const newMap = new Map(map);
-									newMap.delete(chapterId);
-									return newMap;
-								});
-							}
-						});
-						this.clearSelection();
-					},
-				},
-			],
-			'warning',
+			},
 		);
 	}
 
@@ -1667,171 +1716,165 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	}
 
 	confirmDeleteChapter(chapter: Chapterlist) {
-		this.modalService.show(
-			'Apagar Capítulo',
-			`Tem certeza que deseja apagar o capítulo ${chapter.index}${chapter.title ? ` - ${chapter.title}` : ''}? Esta ação é irreversível.`,
-			[
-				{ label: 'Cancelar', type: 'primary' },
-				{
-					label: 'Apagar',
-					type: 'danger',
-					callback: () => {
-						this.chapterService
-							.deleteChapter(chapter.id)
-							.subscribe(() => {
-								this.notificationService.success(
-									`Capítulo ${chapter.index} apagado com sucesso!`,
-								);
-								if (this.selectedTab() === tab.chapters) {
-									this.loadChapters();
-								}
-							});
-					},
+		const number = this.chapterNumber(chapter);
+		this.confirm(
+			`Apagar o capítulo ${number}?`,
+			`${chapter.title ? `“${chapter.title}”` : 'Ele'} some para todos. Não dá para desfazer.`,
+			{
+				label: 'Apagar',
+				type: 'danger',
+				callback: () => {
+					this.chapterService
+						.deleteChapter(chapter.id)
+						.subscribe(() => {
+							this.notificationService.success(
+								`Capítulo ${number} apagado com sucesso!`,
+							);
+							if (this.selectedTab() === tab.chapters) {
+								this.loadChapters();
+							}
+						});
 				},
-			],
-			'warning',
+			},
 		);
 	}
 
 	confirmBulkResetChapters() {
 		const selectedIds = Array.from(this.selectedChapters());
-		this.modalService.show(
-			'Resetar Capítulos',
-			`Tem certeza que deseja resetar ${selectedIds.length} capítulos?`,
-			[
-				{ label: 'Cancelar', type: 'primary' },
-				{
-					label: 'Resetar',
-					type: 'danger',
-					callback: async () => {
-						this.notificationService.info(
-							'Resetando capítulos...',
-							'Aguarde',
-						);
-						for (const id of selectedIds) {
-							try {
-								await firstValueFrom(
-									this.chapterService.resetChapter(id),
-								);
-							} catch (e) {
-								console.error('Error resetting chapter', id, e);
-							}
+		this.confirm(
+			`Redefinir ${selectedIds.length} capítulos?`,
+			'As páginas são buscadas de novo na fonte.',
+			{
+				label: 'Redefinir',
+				type: 'primary',
+				callback: async () => {
+					this.notificationService.info(
+						'Redefinindo capítulos...',
+						'Aguarde',
+					);
+					for (const id of selectedIds) {
+						try {
+							await firstValueFrom(
+								this.chapterService.resetChapter(id),
+							);
+						} catch (e) {
+							console.error('Error resetting chapter', id, e);
 						}
-						this.notificationService.success(
-							'Capítulos resetados!',
-						);
-						this.clearSelection();
-					},
+					}
+					this.notificationService.success('Capítulos redefinidos!');
+					this.clearSelection();
 				},
-			],
-			'warning',
+			},
 		);
 	}
 
 	confirmBulkDeleteChapters() {
 		const selectedIds = Array.from(this.selectedChapters());
-		this.modalService.show(
-			'Apagar Capítulos',
-			`Tem certeza que deseja apagar ${selectedIds.length} capítulos? Esta ação é irreversível.`,
-			[
-				{ label: 'Cancelar', type: 'primary' },
-				{
-					label: 'Apagar',
-					type: 'danger',
-					callback: async () => {
-						this.notificationService.info(
-							'Apagando capítulos...',
-							'Aguarde',
-						);
-						for (const id of selectedIds) {
-							try {
-								await firstValueFrom(
-									this.chapterService.deleteChapter(id),
-								);
-							} catch (e) {
-								console.error('Error deleting chapter', id, e);
-							}
+		this.confirm(
+			`Apagar ${selectedIds.length} capítulos?`,
+			'Eles somem para todos. Não dá para desfazer.',
+			{
+				label: 'Apagar',
+				type: 'danger',
+				callback: async () => {
+					this.notificationService.info(
+						'Apagando capítulos...',
+						'Aguarde',
+					);
+					for (const id of selectedIds) {
+						try {
+							await firstValueFrom(
+								this.chapterService.deleteChapter(id),
+							);
+						} catch (e) {
+							console.error('Error deleting chapter', id, e);
 						}
-						this.notificationService.success('Capítulos apagados!');
-						this.clearSelection();
-						if (this.selectedTab() === tab.chapters) {
-							this.loadChapters();
-						}
-					},
+					}
+					this.notificationService.success('Capítulos apagados!');
+					this.clearSelection();
+					if (this.selectedTab() === tab.chapters) {
+						this.loadChapters();
+					}
 				},
-			],
-			'warning',
+			},
 		);
 	}
 
 	confirmBulkFixCovers() {
 		const selectedIds = Array.from(this.selectedCovers());
-		this.modalService.show(
-			'Corrigir Capas',
-			`Tem certeza que deseja corrigir ${selectedIds.length} capas?`,
-			[
-				{ label: 'Cancelar', type: 'primary' },
-				{
-					label: 'Corrigir',
-					type: 'danger',
-					callback: async () => {
-						this.notificationService.info(
-							'Corrigindo capas...',
-							'Aguarde',
-						);
-						for (const id of selectedIds) {
-							try {
-								await firstValueFrom(
-									this.bookService.fixCover(this.id(), id),
-								);
-							} catch (e) {
-								console.error('Error fixing cover', id, e);
-							}
+		this.confirm(
+			`Corrigir ${selectedIds.length} capas?`,
+			'O sistema tenta baixar as capas de novo.',
+			{
+				label: 'Corrigir',
+				type: 'primary',
+				callback: async () => {
+					this.notificationService.info(
+						'Corrigindo capas...',
+						'Aguarde',
+					);
+					for (const id of selectedIds) {
+						try {
+							await firstValueFrom(
+								this.bookService.fixCover(this.id(), id),
+							);
+						} catch (e) {
+							console.error('Error fixing cover', id, e);
 						}
-						this.notificationService.success(
-							'Capas corrigidas com sucesso!',
-						);
-						this.clearCoverSelection();
-					},
+					}
+					this.notificationService.success(
+						'Capas corrigidas com sucesso!',
+					);
+					this.clearCoverSelection();
 				},
-			],
-			'warning',
+			},
 		);
 	}
 
 	confirmBulkDeleteCovers() {
 		const selectedIds = Array.from(this.selectedCovers());
-		this.modalService.show(
-			'Apagar Capas',
-			`Tem certeza que deseja apagar ${selectedIds.length} capas? Esta ação é irreversível.`,
-			[
-				{ label: 'Cancelar', type: 'primary' },
-				{
-					label: 'Apagar',
-					type: 'danger',
-					callback: async () => {
-						this.notificationService.info(
-							'Apagando capas...',
-							'Aguarde',
-						);
-						for (const id of selectedIds) {
-							try {
-								await firstValueFrom(
-									this.bookService.deleteCover(this.id(), id),
-								);
-							} catch (e) {
-								console.error('Error deleting cover', id, e);
-							}
+		this.confirm(
+			`Apagar ${selectedIds.length} capas?`,
+			'Elas somem para todos. Não dá para desfazer.',
+			{
+				label: 'Apagar',
+				type: 'danger',
+				callback: async () => {
+					this.notificationService.info(
+						'Apagando capas...',
+						'Aguarde',
+					);
+					let failed = 0;
+					for (const id of selectedIds) {
+						try {
+							await firstValueFrom(
+								this.bookService.deleteCover(this.id(), id),
+							);
+							this.dropCover(id);
+						} catch (e) {
+							failed++;
+							console.error('Error deleting cover', id, e);
 						}
+					}
+					if (failed) {
+						this.notificationService.error(
+							`${failed} de ${selectedIds.length} capas não foram apagadas.`,
+						);
+					} else {
 						this.notificationService.success(
 							'Capas apagadas com sucesso!',
 						);
-						this.clearCoverSelection();
-					},
+					}
+					this.clearCoverSelection();
 				},
-			],
-			'warning',
+			},
 		);
+	}
+
+	private dropCover(id: string) {
+		const isOther = (cover: Cover) => cover.id !== id;
+		this.covers.update((covers) => covers.filter(isOther));
+		this.originalCovers.update((covers) => covers.filter(isOther));
 	}
 
 	toggleCoversSelectionMode() {
@@ -1875,18 +1918,18 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 
 		const items: ContextMenuItem[] = [
 			{
-				label: 'Fazer Upload de Capa',
+				label: 'Enviar capa',
 				icon: 'upload',
 				action: () => this.redefineCover(),
 			},
 			{
-				label: 'Adicionar Capa via URL',
+				label: 'Adicionar capa por link',
 				icon: 'globe',
 				action: () => this.correctCover(),
 			},
 			{ type: 'separator' },
 			{
-				label: 'Corrigir Todas as Capas',
+				label: 'Corrigir todas as capas',
 				icon: 'refresh-ccw',
 				action: () => this.fixCovers(),
 			},
@@ -1896,18 +1939,44 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	}
 
 	onCoverContextMenu(event: MouseEvent, cover: Cover) {
+		const canEdit = this.userService.hasPermission('internal:books:edit');
+		const selectedCount = this.selectedCovers().size;
+
+		if (canEdit && selectedCount > 1 && this.isCoverSelected(cover.id)) {
+			this.contextMenuService.open(event, [
+				{
+					label: `Corrigir ${selectedCount} capas`,
+					icon: 'refresh-ccw',
+					action: () => this.confirmBulkFixCovers(),
+				},
+				{
+					label: `Apagar ${selectedCount} capas`,
+					icon: 'trash',
+					danger: true,
+					action: () => this.confirmBulkDeleteCovers(),
+				},
+				{ type: 'separator' },
+				{
+					label: 'Limpar seleção',
+					icon: 'close',
+					action: () => this.clearCoverSelection(),
+				},
+			]);
+			return;
+		}
+
 		const items: ContextMenuItem[] = [];
 
 		// Only show image-related options if cover has a URL
 		if (cover.url) {
 			items.push(
 				{
-					label: 'Copiar Imagem',
+					label: 'Copiar imagem',
 					icon: 'copy',
 					action: () => this.copyImage(cover.url),
 				},
 				{
-					label: 'Baixar Imagem',
+					label: 'Baixar imagem',
 					icon: 'download',
 					action: () =>
 						this.downloadImage(
@@ -1918,65 +1987,37 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 			);
 		}
 
-		if (this.userService.hasPermission('internal:books:edit')) {
-			if (items.length > 0) {
-				items.push({ type: 'separator' });
-			}
-
-			const selectedCount = this.selectedCovers().size;
-
-			if (selectedCount > 1 && this.selectedCovers().has(cover.id)) {
-				// Bulk options for covers
+		if (canEdit) {
+			if (cover.url) {
 				items.push(
-					{
-						label: `Corrigir ${selectedCount} Capas`,
-						icon: 'settings',
-						action: () => this.confirmBulkFixCovers(),
-					},
 					{ type: 'separator' },
 					{
-						label: `Apagar ${selectedCount} Capas`,
-						icon: 'trash',
-						danger: true,
-						action: () => this.confirmBulkDeleteCovers(),
-					},
-					{ type: 'separator' },
-					{
-						label: 'Limpar Seleção',
-						icon: 'close',
-						action: () => this.clearCoverSelection(),
-					},
-				);
-			} else {
-				if (cover.url) {
-					items.push({
-						label: 'Selecionar como Capa Principal',
+						label: 'Usar como capa principal',
 						icon: 'image',
 						action: () => this.selectCover(cover),
-					});
-				}
-
-				items.push(
-					{
-						label: 'Editar',
-						icon: 'settings',
-						action: () => this.openCoverEditModal(cover),
-					},
-					{ type: 'separator' },
-					{
-						label: 'Corrigir Capa',
-						icon: 'settings',
-						action: () => this.fixSpecificCover(cover),
-					},
-					{ type: 'separator' },
-					{
-						label: 'Apagar',
-						icon: 'trash',
-						danger: true,
-						action: () => this.confirmDeleteCover(cover),
 					},
 				);
 			}
+
+			items.push(
+				{
+					label: 'Editar',
+					icon: 'edit-2',
+					action: () => this.openCoverEditModal(cover),
+				},
+				{
+					label: 'Corrigir capa',
+					icon: 'refresh-ccw',
+					action: () => this.fixSpecificCover(cover),
+				},
+				{ type: 'separator' },
+				{
+					label: 'Apagar',
+					icon: 'trash',
+					danger: true,
+					action: () => this.confirmDeleteCover(cover),
+				},
+			);
 		}
 
 		this.contextMenuService.open(event, items);
@@ -1994,23 +2035,17 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		}
 
 		if (cover.url) {
-			this.openImageViewer(cover.url, cover.title, '', cover.metadata);
+			this.openImageViewer(cover.url, cover.title);
 		} else {
 			// Open edit modal for covers without image or with loading error
 			this.openCoverEditModal(cover);
 		}
 	}
 
-	openImageViewer(
-		url: string,
-		title: string,
-		description = '',
-		metadata?: ImageMetadata,
-	) {
+	openImageViewer(url: string, title: string, description = '') {
 		this.viewerImageUrl.set(url);
 		this.viewerImageTitle.set(title);
 		this.viewerImageDescription.set(description);
-		this.viewerImageMetadata.set(metadata);
 		this.showImageViewer.set(true);
 		this.lockScroll();
 	}
@@ -2020,7 +2055,6 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		this.viewerImageUrl.set('');
 		this.viewerImageTitle.set('');
 		this.viewerImageDescription.set('');
-		this.viewerImageMetadata.set(undefined);
 		this.unlockScroll();
 	}
 
@@ -2037,37 +2071,13 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	}
 
 	openCoverEditModal(cover: Cover) {
-		this.editingCover.set(cover);
-		this.notificationService.notify({
-			message: '',
-			level: 'custom',
-			severity: NotificationSeverity.CRITICAL,
-			component: CoverEditModalComponent,
-			componentData: {
-				cover: cover,
-				close: (result: CoverEditSaveEvent | null) => {
-					this.modalService.close();
-					if (result) {
-						this.onCoverEditSave(result);
-					}
-				},
-			},
-			useBackdrop: true,
-			backdropOpacity: 0.5,
+		this.openDialog(CoverEditModalComponent, {
+			cover,
+			close: this.closeAfter((result: CoverEditSaveEvent) =>
+				this.saveCover(result),
+			),
 		});
 	}
-
-	closeCoverEditModal() {
-		this.modalService.close();
-		this.editingCover.set(null);
-	}
-
-	handleCoverEditClose = (result: CoverEditSaveEvent | null): void => {
-		this.modalService.close();
-		if (result) {
-			this.onCoverEditSave(result);
-		}
-	};
 
 	openBookEditModal() {
 		const book = this.bookBasic();
@@ -2119,58 +2129,28 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	}
 
 	openSourceAddModal() {
-		this.notificationService.notify({
-			message: '',
-			level: 'custom',
-			severity: NotificationSeverity.CRITICAL,
-			component: SourceAddModalComponent,
-			componentData: {
+		this.openDialog(
+			SourceAddModalComponent,
+			{
 				existingUrls: this.extraInfo().originalUrl,
-				close: (result: SourceAddSaveEvent | null) => {
-					this.modalService.close();
-					if (result) {
-						this.onSourceAddSave(result);
-					}
-				},
+				close: this.closeAfter((result: SourceAddSaveEvent) =>
+					this.saveSources(result.urls),
+				),
 			},
-			useBackdrop: true,
-			backdropOpacity: 0.5,
-		});
+			'medium',
+		);
 	}
 
-	closeSourceAddModal() {
-		this.modalService.close();
-	}
-
-	handleSourceAddClose = (result: SourceAddSaveEvent | null): void => {
-		this.modalService.close();
-		if (result) {
-			this.onSourceAddSave(result);
+	private async saveSources(originalUrl: string[]): Promise<boolean> {
+		const saved = await this.succeeds(
+			this.bookService.updateBook(this.id(), { originalUrl }),
+			'Erro ao atualizar fontes.',
+		);
+		if (saved) {
+			this.extraInfo.update((info) => ({ ...info, originalUrl }));
+			this.notificationService.success('Fontes atualizadas com sucesso!');
 		}
-	};
-
-	onSourceAddSave(data: SourceAddSaveEvent) {
-		// Chamar API para atualizar o livro com a nova lista (incluindo ordem)
-		this.bookService
-			.updateBook(this.id(), { originalUrl: data.urls })
-			.subscribe({
-				next: () => {
-					// Atualizar estado local
-					this.extraInfo.update((info) => ({
-						...info,
-						originalUrl: data.urls,
-					}));
-					this.closeSourceAddModal();
-					this.notificationService.success(
-						'Fontes atualizadas com sucesso!',
-					);
-				},
-				error: (error) => {
-					console.error('Error updating sources:', error);
-					this.notificationService.error('Erro ao atualizar fontes.');
-					this.closeSourceAddModal();
-				},
-			});
+		return saved;
 	}
 
 	onSourceContextMenu(event: MouseEvent, source: string, index: number) {
@@ -2186,11 +2166,11 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 				action: () => window.open(source, '_blank'),
 			},
 			{
-				label: 'Copiar URL',
+				label: 'Copiar link',
 				icon: 'copy',
 				action: () => {
 					navigator.clipboard.writeText(source);
-					this.notificationService.success('URL copiada!');
+					this.notificationService.success('Link copiado!');
 				},
 			},
 			{ type: 'separator' },
@@ -2207,18 +2187,14 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 
 	confirmRemoveSource(index: number) {
 		const source = this.extraInfo().originalUrl[index];
-		this.modalService.show(
-			'Remover Fonte',
-			`Tem certeza que deseja remover a fonte "${this.urlTransform(source)}"?`,
-			[
-				{ label: 'Cancelar', type: 'primary' },
-				{
-					label: 'Remover',
-					type: 'danger',
-					callback: () => this.removeSource(index),
-				},
-			],
-			'warning',
+		this.confirm(
+			'Remover a fonte?',
+			`${this.urlTransform(source)} deixa de ser usada para buscar capítulos.`,
+			{
+				label: 'Remover',
+				type: 'danger',
+				callback: () => this.removeSource(index),
+			},
 		);
 	}
 
@@ -2246,99 +2222,70 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 			});
 	}
 
-	onCoverEditSave(data: CoverEditSaveEvent) {
-		if (data.file) {
-			// Replace existing cover image
-			this.bookService
-				.replaceCoverImage(this.id(), data.id, data.file, data.title)
-				.subscribe({
-					next: (updatedCover) => {
-						this.covers.update((current) => {
-							const next = [...current];
-							const coverIndex = next.findIndex(
-								(c) => c.id === data.id,
-							);
-							if (coverIndex !== -1) {
-								if (
-									updatedCover.url &&
-									!updatedCover.url.includes('?')
-								) {
-									updatedCover.url = `${updatedCover.url}?t=${Date.now()}`;
-								}
-								next[coverIndex] = updatedCover;
-							}
-							return next;
-						});
-						this.closeCoverEditModal();
-					},
-					error: (error: Error) => {
-						console.error('Error replacing cover image:', error);
-					},
-				});
-		} else {
-			// Just update the title
-			this.bookService
-				.updateCover(this.id(), data.id, { title: data.title })
-				.subscribe({
-					next: () => {
-						this.covers.update((current) => {
-							const next = [...current];
-							const coverIndex = next.findIndex(
-								(c) => c.id === data.id,
-							);
-							if (coverIndex !== -1) {
-								next[coverIndex] = {
-									...next[coverIndex],
-									title: data.title,
-								};
-							}
-							return next;
-						});
-						this.closeCoverEditModal();
-					},
-					error: (error: Error) => {
-						console.error('Error updating cover:', error);
-					},
-				});
+	private async saveCover({
+		id,
+		title,
+		file,
+	}: CoverEditSaveEvent): Promise<boolean> {
+		let changes: Partial<Cover> = { title };
+		try {
+			if (file) {
+				const cover = await firstValueFrom(
+					this.bookService.replaceCoverImage(
+						this.id(),
+						id,
+						file,
+						title,
+					),
+				);
+				// The address may be the same, with the old image in the cache.
+				const isFresh = !cover.url || cover.url.includes('?');
+				changes = isFresh
+					? cover
+					: { ...cover, url: `${cover.url}?t=${Date.now()}` };
+			} else {
+				await firstValueFrom(
+					this.bookService.updateCover(this.id(), id, { title }),
+				);
+			}
+		} catch (error) {
+			console.error('Error updating cover:', error);
+			this.notificationService.error('Erro ao salvar a capa.');
+			return false;
 		}
+		this.covers.update((covers) =>
+			covers.map((cover) =>
+				cover.id === id ? { ...cover, ...changes } : cover,
+			),
+		);
+		return true;
 	}
 
 	confirmDeleteCover(cover: Cover) {
-		this.modalService.show(
-			'Remover Capa',
-			`Tem certeza que deseja remover esta capa${cover.title ? ` "${cover.title}"` : ''}?`,
-			[
-				{
-					label: 'Cancelar',
-					type: 'primary',
-				},
-				{
-					label: 'Remover',
-					type: 'danger',
-					callback: () => this.deleteCover(cover),
-				},
-			],
+		this.confirm(
+			'Apagar a capa?',
+			`${cover.title ? `“${cover.title}”` : 'A capa'} some para todos. Não dá para desfazer.`,
+			{
+				label: 'Apagar',
+				type: 'danger',
+				callback: () => this.deleteCover(cover),
+			},
 		);
 	}
 
-	deleteCover(cover: Cover) {
-		this.bookService.deleteCover(this.id(), cover.id).subscribe({
-			next: () => {
-				this.covers.update((current) =>
-					current.filter((c) => c.id !== cover.id),
-				);
-			},
-			error: (error: Error) => {
-				console.error('Error deleting cover:', error);
-			},
-		});
+	async deleteCover(cover: Cover) {
+		const deleted = await this.succeeds(
+			this.bookService.deleteCover(this.id(), cover.id),
+			'Erro ao apagar a capa.',
+		);
+		if (deleted) this.dropCover(cover.id);
 	}
 
 	copyImage(url: string) {
 		navigator.clipboard
 			.writeText(url)
 			.then(() => {
-				// console.log('Image URL copied');
+				this.notificationService.success('Link da imagem copiado!');
 			})
 			.catch((err) => {
 				console.error('Failed to copy: ', err);
@@ -2364,55 +2311,41 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	}
 
 	selectCover(cover: Cover) {
-		this.modalService.show(
-			'Confirmar troca de capa',
-			'Tem certeza que deseja trocar a capa do livro?',
-			[
-				{
-					label: 'Cancelar',
-					type: 'primary',
+		this.confirm(
+			'Trocar a capa principal?',
+			`${cover.title ? `“${cover.title}”` : 'A capa'} passa a aparecer no site inteiro.`,
+			{
+				label: 'Trocar',
+				type: 'primary',
+				callback: () => {
+					this.bookService
+						.selectCover(this.id(), cover.id)
+						.subscribe({
+							next: () => {
+								this.notificationService.success(
+									'Capa alterada com sucesso!',
+								);
+								this.updated.emit();
+								this.loadCovers();
+							},
+						});
 				},
-				{
-					label: 'Sim',
-					type: 'danger',
-					callback: () => {
-						this.bookService
-							.selectCover(this.id(), cover.id)
-							.subscribe({
-								next: () => {
-									this.notificationService.success(
-										'Capa alterada com sucesso!',
-									);
-									this.updated.emit();
-									this.loadCovers();
-								},
-							});
-					},
-				},
-			],
+			},
 		);
 	}
 
 	redefineCover() {
-		this.notificationService.notify({
-			message: '',
-			level: 'custom',
-			severity: NotificationSeverity.CRITICAL,
-			component: PromptModalComponent,
-			componentData: {
-				title: 'Adicionar Nova Capa',
-				message: 'Informe um nome para a nova capa:',
-				placeholder: 'Ex: Capa Volume 1...',
-				value: '',
-				close: (title: string | null) => {
-					this.modalService.close();
-					if (title !== null) {
-						this.openFileSelectorForUpload(title.trim());
-					}
-				},
+		this.openDialog(PromptModalComponent, {
+			title: 'Nova capa',
+			message: 'Dê um nome. Depois você escolhe a imagem.',
+			placeholder: 'Ex.: Volume 1',
+			confirmLabel: 'Salvar',
+			close: (title: string | null) => {
+				this.modalService.close();
+				if (title !== null) {
+					this.openFileSelectorForUpload(title.trim());
+				}
 			},
-			useBackdrop: true,
-			backdropOpacity: 0.5,
 		});
 	}
 
@@ -2445,135 +2378,97 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	}
 
 	correctCover() {
-		this.notificationService.notify({
-			message: '',
-			level: 'custom',
-			severity: NotificationSeverity.CRITICAL,
-			component: PromptModalComponent,
-			componentData: {
-				title: 'Capturar Capa por URL',
-				message: 'Informe a URL da imagem externa:',
-				placeholder: 'https://...',
-				value: '',
-				close: (url: string | null) => {
-					this.modalService.close();
-					if (url && url.trim().length > 0) {
-						this.promptForScrapeTitle(url.trim());
-					}
-				},
+		this.openDialog(PromptModalComponent, {
+			title: 'Adicionar capa por link',
+			message: 'Cole o endereço da imagem.',
+			placeholder: 'https://',
+			confirmLabel: 'Salvar',
+			close: (url: string | null) => {
+				this.modalService.close();
+				if (url && url.trim().length > 0) {
+					this.promptForScrapeTitle(url.trim());
+				}
 			},
-			useBackdrop: true,
-			backdropOpacity: 0.5,
 		});
 	}
 
 	private promptForScrapeTitle(url: string) {
-		this.notificationService.notify({
-			message: '',
-			level: 'custom',
-			severity: NotificationSeverity.CRITICAL,
-			component: PromptModalComponent,
-			componentData: {
-				title: 'Nome da Capa',
-				message: 'Informe um nome para esta nova capa:',
-				placeholder: 'Ex: Capa Alternativa...',
-				value: '',
-				close: (title: string | null) => {
-					this.modalService.close();
-					if (title !== null) {
-						this.bookService
-							.scrapeCover(this.id(), url, title.trim())
-							.subscribe({
-								next: () => {
-									this.notificationService.success(
-										'Tarefa de captura de capa agendada.',
-										'Processando',
-									);
-									// O backend geralmente processa isso via job,
-									// mas vamos recarregar para ver se já aparece algo
-									setTimeout(() => this.loadCovers(), 2000);
-								},
-								error: (err: Error) => {
-									console.error('Error scraping cover:', err);
-									this.notificationService.error(
-										'Erro ao agendar captura de capa.',
-									);
-								},
-							});
-					}
-				},
+		this.openDialog(PromptModalComponent, {
+			title: 'Nova capa',
+			message: 'Dê um nome.',
+			placeholder: 'Ex.: Volume 1',
+			confirmLabel: 'Salvar',
+			close: (title: string | null) => {
+				this.modalService.close();
+				if (title !== null) {
+					this.bookService
+						.scrapeCover(this.id(), url, title.trim())
+						.subscribe({
+							next: () => {
+								this.notificationService.success(
+									'Tarefa de captura de capa agendada.',
+									'Processando',
+								);
+								// O backend geralmente processa isso via job,
+								// mas vamos recarregar para ver se já aparece algo
+								setTimeout(() => this.loadCovers(), 2000);
+							},
+							error: (err: Error) => {
+								console.error('Error scraping cover:', err);
+								this.notificationService.error(
+									'Erro ao agendar captura de capa.',
+								);
+							},
+						});
+				}
 			},
-			useBackdrop: true,
-			backdropOpacity: 0.5,
 		});
 	}
 
 	fixCovers() {
-		const bookTitle = this.bookBasic()?.title || 'este livro';
-		this.modalService.show(
-			'Corrigir Capas',
-			`Deseja tentar corrigir automaticamente as capas do livro "${bookTitle}"?`,
-			[
-				{ label: 'Cancelar', type: 'primary' },
-				{
-					label: 'Corrigir',
-					type: 'danger',
-					callback: () => {
-						this.bookService.fixAllCovers(this.id()).subscribe({
-							next: () => {
-								this.notificationService.success(
-									'Tarefa de correção de capas agendada.',
-									'Processando',
-								);
-								this.modalService.close();
-							},
-							error: (err) => {
-								console.error('Error fixing covers:', err);
-								this.notificationService.error(
-									'Erro ao agendar correção de capas.',
-								);
-								this.modalService.close();
-							},
-						});
-					},
+		const bookTitle = this.bookBasic()?.title;
+		this.confirm(
+			'Corrigir todas as capas?',
+			`O sistema tenta baixar de novo as capas de ${bookTitle ? `“${bookTitle}”` : 'este livro'}.`,
+			{
+				label: 'Corrigir',
+				type: 'primary',
+				callback: async () => {
+					const scheduled = await this.succeeds(
+						this.bookService.fixAllCovers(this.id()),
+						'Erro ao agendar correção de capas.',
+					);
+					if (scheduled) {
+						this.notificationService.success(
+							'Tarefa de correção de capas agendada.',
+							'Processando',
+						);
+					}
 				},
-			],
-			'info',
+			},
 		);
 	}
 
 	fixSpecificCover(cover: Cover) {
-		this.modalService.show(
-			'Corrigir Capa',
-			`Deseja tentar corrigir automaticamente a capa "${cover.title || cover.id}"?`,
-			[
-				{ label: 'Cancelar', type: 'primary' },
-				{
-					label: 'Corrigir',
-					type: 'danger',
-					callback: () => {
-						this.bookService
-							.fixCover(this.id(), cover.id)
-							.subscribe({
-								next: () => {
-									this.notificationService.success(
-										'Tarefa de correção da capa agendada.',
-										'Processando',
-									);
-									this.modalService.close();
-								},
-								error: (err) => {
-									console.error('Error fixing cover:', err);
-									this.notificationService.error(
-										'Erro ao agendar correção da capa.',
-									);
-									this.modalService.close();
-								},
-							});
-					},
+		this.confirm(
+			'Corrigir a capa?',
+			`O sistema tenta baixar ${cover.title ? `“${cover.title}”` : 'a imagem'} de novo.`,
+			{
+				label: 'Corrigir',
+				type: 'primary',
+				callback: async () => {
+					const scheduled = await this.succeeds(
+						this.bookService.fixCover(this.id(), cover.id),
+						'Erro ao agendar correção da capa.',
+					);
+					if (scheduled) {
+						this.notificationService.success(
+							'Tarefa de correção da capa agendada.',
+							'Processando',
+						);
+					}
 				},
-			],
-			'info',
+			},
 		);
 	}
 }

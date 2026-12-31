@@ -5,7 +5,12 @@
 >
 	<div class="sidebar">
 		@if (sidebarOpen() && !isLargeScreen()) {
-			<div class="sidebar-overlay" (click)="closeSideNav()"></div>
+			<div
+				class="sidebar-overlay"
+				animate.enter="backdrop-enter"
+				animate.leave="backdrop-leave"
+				(click)="closeSideNav()"
+			></div>
 		}
 		<div
 			#sidebarContent

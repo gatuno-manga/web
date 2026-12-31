@@ -8,13 +8,16 @@ import { UserTokenService } from '@core/services/auth/user-token.service';
 import { MqttService } from '@core/services/realtime/mqtt.service';
 import {
 	BookBasic,
+	BookPageOptions,
 	HomeBooksData,
 	HomeBooksRequest,
 } from '@models/book.models';
 import { OfflineBook } from '@models/offline.models';
+import { firstValueFrom } from 'rxjs';
 import { BookService } from './book.service';
 import { DownloadService } from './download.service';
 import { SensitiveContentService } from './sensitive-content.service';
+import { TagsService } from './tags.service';
 
 describe('BookService', () => {
 	let service: BookService;
@@ -139,9 +142,27 @@ describe('BookService', () => {
 		);
 		sensitiveContentServiceSpy.getContentAllow.and.returnValue([]); // Default: allow nothing
 
-		// Mock URL.createObjectURL
 		spyOn(URL, 'createObjectURL').and.returnValue('blob:url');
-		spyOn(URL, 'revokeObjectURL');
+	});
+
+	describe('randomBook', () => {
+		const excludedTagsOf = (options?: BookPageOptions) => {
+			TestBed.inject(TagsService).excludedTagsSignal.set(['horror']);
+			service.randomBook(options).subscribe();
+			return TestBed.inject(HttpTestingController)
+				.expectOne((request) => request.url === 'books/random')
+				.request.params.getAll('excludeTags');
+		};
+
+		it('never draws a tag that the reader chose not to see', () => {
+			expect(excludedTagsOf()).toEqual(['horror']);
+		});
+
+		it('keeps the exclusions of the filters in use', () => {
+			expect(excludedTagsOf({ excludeTags: ['horror', 'gore'] })).toEqual(
+				['horror', 'gore'],
+			);
+		});
 	});
 
 	describe('getBooksByIds', () => {
@@ -430,14 +451,25 @@ describe('BookService', () => {
 				});
 		});
 
-		it('should map cover Blobs to object URLs', (done) => {
-			sensitiveContentServiceSpy.getContentAllow.and.returnValue([]);
+		it('should keep the covers on screen valid after their book is deleted and another list is loaded', async () => {
+			const cover = new Blob(['capa'], { type: 'image/webp' });
+			downloadServiceSpy.getAllBooks.and.resolveTo([
+				{ ...mockOfflineBooks[0], cover },
+			]);
+			const { data } = await firstValueFrom(service.getOfflineBooks({}));
 
-			service.getOfflineBooks({}).subscribe((page) => {
-				expect(URL.createObjectURL).toHaveBeenCalled();
-				expect(page.data[0].cover).toBe('blob:url');
-				done();
-			});
+			downloadServiceSpy.getAllBooks.and.resolveTo([]);
+			await firstValueFrom(service.getOfflineBooks({ search: 'x' }));
+
+			expect(data[0].cover).toBe(
+				`data:image/webp;base64,${btoa('capa')}`,
+			);
+		});
+
+		it('should create no object URL, which nobody could tell when to revoke', async () => {
+			await firstValueFrom(service.getOfflineBooks({}));
+
+			expect(URL.createObjectURL).not.toHaveBeenCalled();
 		});
 	});
 

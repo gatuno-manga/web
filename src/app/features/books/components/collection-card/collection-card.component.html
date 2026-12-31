@@ -1,0 +1,28 @@
+<article class="card" [class.linked]="link()">
+	<div class="frame">
+		<app-collection-cover class="cover" [covers]="covers()" />
+	</div>
+
+	<div class="footer">
+		<div class="texts">
+			<h3 class="title">
+				@if (link(); as link) {
+					<a class="link" [routerLink]="link">{{ name() }}</a>
+				} @else {
+					{{ name() }}
+				}
+			</h3>
+			<p class="meta">{{ meta() }}</p>
+		</div>
+		@if (hasMenu()) {
+			<app-icon-button
+				class="menu"
+				name="more"
+				size="20px"
+				shape="square"
+				[aria-label]="'Opções de ' + name()"
+				(click)="openMenu.emit($event)"
+			/>
+		}
+	</div>
+</article>

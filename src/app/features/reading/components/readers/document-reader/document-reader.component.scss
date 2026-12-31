@@ -27,6 +27,8 @@
 	position: relative;
 	display: flex;
 	justify-content: center;
+	// The height comes from the ratio alone, or drawing a page would move the next ones.
+	min-height: 0;
 	background: var(--secondary-color);
 
 	pdf-viewer {

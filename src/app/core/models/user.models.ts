@@ -47,6 +47,11 @@ export enum Role {
 	ADMIN = 'admin',
 }
 
+export interface UserProfileRole {
+	id: string;
+	name: string;
+}
+
 export interface UserProfile {
 	id: string;
 	email: string;
@@ -54,7 +59,7 @@ export interface UserProfile {
 	name?: string;
 	profileImageUrl?: string;
 	profileBannerUrl?: string;
-	roles: Role[];
+	roles: UserProfileRole[];
 	permissions?: string[];
 	createdAt: string;
 	updatedAt: string;

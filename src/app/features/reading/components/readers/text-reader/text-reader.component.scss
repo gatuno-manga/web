@@ -1,4 +1,5 @@
 @use 'mixins' as *;
+@use 'motion';
 :host {
 	display: block;
 	width: 100%;
@@ -83,6 +84,7 @@
 	font-size: 13px;
 	font-weight: 500;
 	cursor: pointer;
+	@include motion.feedback;
 
 	span {
 		font-family: inherit;

@@ -42,4 +42,8 @@ COPY --chown=node:node --from=builder /usr/src/app/dist ./dist
 
 EXPOSE 4000
 
+# A static file answers for any Host, while a page would need 127.0.0.1 in ALLOWED_HOSTS.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \
+	CMD ["node", "-e", "fetch('http://127.0.0.1:' + (process.env.PORT || 4000) + '/manifest.webmanifest').then((res) => process.exit(res.ok ? 0 : 1), () => process.exit(1))"]
+
 CMD ["node", "dist/front/server/server.mjs"]

@@ -1,0 +1,49 @@
+@use '../../../user/styles/settings';
+@use '../../styles/dashboard';
+
+:host {
+	flex: 1 0 0;
+	min-width: var(--card-min-width, 160px);
+}
+
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 16px;
+	border-radius: 12px;
+	background-color: var(--secondary-color);
+}
+
+a.card {
+	transition: background-color var(--motion-feedback) var(--motion-ease);
+	@include settings.focus-ring;
+
+	&:hover {
+		background-color: color-mix(in srgb, var(--app-text-color) 6%, var(--secondary-color));
+	}
+
+	&:active {
+		background-color: color-mix(in srgb, var(--app-text-color) 12%, var(--secondary-color));
+	}
+}
+
+.label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	@include settings.description;
+}
+
+.value {
+	font-family: var(--font-ui);
+	font-size: 24px;
+	font-weight: 600;
+	line-height: 32px;
+	color: var(--app-text-color);
+}
+
+.skeleton {
+	margin: 4px 0;
+	@include dashboard.skeleton(64px, 24px);
+}

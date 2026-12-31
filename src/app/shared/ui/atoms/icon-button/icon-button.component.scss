@@ -1,3 +1,5 @@
+@use 'motion';
+
 :host {
 	display: inline-block;
 }
@@ -8,7 +10,6 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	transition: background-color 0.2s, border-color 0.2s, opacity 0.2s;
 	border-radius: 50%;
 	position: relative;
 	overflow: hidden;
@@ -19,6 +20,7 @@
     padding: 0;
     margin: 0;
     outline: none;
+	@include motion.feedback;
 
 	&:focus-visible {
 		outline: 2px solid var(--primary-color);
@@ -84,28 +86,6 @@
 	}
 }
 
-.ripple-effect {
-	position: absolute;
-	border-radius: 50%;
-	transform: scale(0);
-	animation: ripple-animation 0.6s linear;
-	background-color: rgb(from var(--black, #000) r g b / 0.2);
-	pointer-events: none;
-
-	// Centraliza inicialmente (as props left e top virão do estilo inline via TS)
-	width: 100px;
-	height: 100px;
-	margin-left: -50px;
-	margin-top: -50px;
-}
-
-@keyframes ripple-animation {
-	to {
-		transform: scale(2);
-		opacity: 0;
-	}
-}
-
 /* Tratamento especial para o modo dark na variante ghost */
 :host-context([data-theme='dark']) {
     .icon-button.ghost {
@@ -119,16 +99,9 @@
     }
 }
 
-/* Tratamento de cores do ripple para modo dark ou variante overlay */
-:host-context([data-theme='dark']) .ripple-effect,
-.icon-button.overlay .ripple-effect {
-	background-color: rgb(from var(--white, #fff) r g b / 0.3);
-}
-
 :host-context([data-theme]) .icon-button.square {
 	&.ghost:hover:not(:disabled),
-	&.ghost:active:not(:disabled),
-	.ripple-effect {
+	&.ghost:active:not(:disabled) {
 		background-color: var(--hover-color);
 	}
 }
