@@ -193,6 +193,117 @@ describe('ImageReaderComponent', () => {
 		expect(page.offsetHeight).toBe(600);
 	});
 
+	it('should report a page that is short or was already read when sent to it', async () => {
+		document.body.style.paddingBottom = '100vh';
+		fixture.nativeElement.style.width = '300px';
+		fixture.componentRef.setInput(
+			'pages',
+			Array.from({ length: 30 }, (_, index) => ({
+				index: `${index}`,
+				path: '',
+				metadata: { width: 300, height: 100 },
+			})),
+		);
+		let reported = -1;
+		component.progressChange.subscribe((e) => {
+			reported = e.pageIndex;
+		});
+		fixture.detectChanges();
+		const settle = () => new Promise((r) => setTimeout(r, 250));
+		await settle();
+
+		for (const index of [20, 19, 15]) {
+			component.scrollToPage(index);
+			await settle();
+			expect(reported).toBe(index);
+		}
+		document.body.style.paddingBottom = '';
+		window.scrollTo(0, 0);
+	});
+
+	for (const anchoring of ['none', 'auto']) {
+		it(`should stay on the requested page while images of unknown size load (overflow-anchor: ${anchoring})`, async () => {
+			const image = document.createElement('canvas');
+			image.width = 300;
+			image.height = 100;
+			document.documentElement.style.overflowAnchor = anchoring;
+			document.body.style.paddingBottom = '100vh';
+			fixture.nativeElement.style.width = '390px';
+			fixture.componentRef.setInput(
+				'pages',
+				Array.from({ length: 20 }, (_, index) => ({
+					index: `${index}`,
+					path: image.toDataURL(),
+				})),
+			);
+			const reported: number[] = [];
+			component.progressChange.subscribe((e) =>
+				reported.push(e.pageIndex),
+			);
+			fixture.autoDetectChanges();
+			const settle = () => new Promise((r) => setTimeout(r, 400));
+			await settle();
+
+			component.scrollToPage(8);
+			await settle();
+			expect(fixture.nativeElement.querySelector('#page-7').offsetHeight)
+				.withContext('image before the page loaded')
+				.toBe(130);
+			expect(reported.at(-1)).toBe(8);
+			expect(Math.max(...reported)).toBe(8);
+
+			document.documentElement.style.overflowAnchor = '';
+			document.body.style.paddingBottom = '';
+			window.scrollTo(0, 0);
+		});
+	}
+
+	describe('position in a long chapter', () => {
+		const page = (index: number): HTMLElement =>
+			fixture.nativeElement.querySelector(`#page-${index}`);
+		const settle = () => new Promise((r) => setTimeout(r, 300));
+		let reported: number[];
+
+		const open = async (count: number, metadata?: object) => {
+			fixture.nativeElement.style.width = '390px';
+			document.body.style.paddingBottom = '100vh';
+			fixture.componentRef.setInput(
+				'pages',
+				Array.from({ length: count }, (_, index) => ({
+					index: `${index}`,
+					path: '',
+					metadata,
+				})),
+			);
+			reported = [];
+			component.progressChange.subscribe((e) =>
+				reported.push(e.pageIndex),
+			);
+			fixture.autoDetectChanges();
+			await settle();
+		};
+
+		afterEach(() => {
+			document.body.style.paddingBottom = '';
+			window.scrollTo(0, 0);
+		});
+
+		it('should report every jump past the end, not only the first', async () => {
+			await open(10, { width: 390, height: 600 });
+			const jumpPastEnd = async () => {
+				window.scrollTo(0, document.documentElement.scrollHeight);
+				await settle();
+			};
+			await jumpPastEnd();
+			expect(reported.at(-1)).toBe(9);
+			component.scrollToPage(3);
+			await settle();
+			expect(reported.at(-1)).toBe(3);
+			await jumpPastEnd();
+			expect(reported.at(-1)).toBe(9);
+		});
+	});
+
 	it('should leave no observer behind, even when closed before they start', fakeAsync(() => {
 		const active = new Set<unknown>();
 		class FakeObserver {

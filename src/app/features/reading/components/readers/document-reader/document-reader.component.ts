@@ -438,13 +438,14 @@ export class DocumentReaderComponent
 	}
 
 	scrollToPage(pageIndex: number) {
-		const targetElement = this.pageRefs.get(pageIndex);
-		if (targetElement) {
-			targetElement.nativeElement.scrollIntoView({
-				behavior: 'auto',
-				block: 'start',
-			});
-		}
+		const page: HTMLElement | undefined =
+			this.pageRefs.get(pageIndex)?.nativeElement;
+		// A short page at the top would leave another one as the page being read.
+		const isShort = !!page && page.offsetHeight < window.innerHeight / 2;
+		page?.scrollIntoView({
+			behavior: 'auto',
+			block: isShort ? 'center' : 'start',
+		});
 	}
 
 	getPageRefs(): QueryList<ElementRef> {

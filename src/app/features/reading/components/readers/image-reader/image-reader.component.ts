@@ -60,6 +60,7 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 			this.pages();
 			this.loadedPages.clear();
 			this.loadedRatios.clear();
+			this.lastJump = null;
 			this.shouldLoadPages.clear();
 			this.cdr.markForCheck();
 		});
@@ -76,6 +77,8 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	private lazyLoadObserver: IntersectionObserver | null = null;
 	private maxReadPageIndex = 0;
 	private currentPageIndex = 0;
+	/** Last page the reader was sent to, and the scroll position it gave. */
+	private lastJump: { pageIndex: number; scrollY: number } | null = null;
 
 	settings = toSignal(this.settingsService.settings$, {
 		initialValue: this.settingsService.getSettings(),
@@ -93,6 +96,13 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 		);
 		this.loadedPages.add(index);
 		this.cdr.markForCheck();
+
+		// Images of unknown size move the pages after them as they load.
+		const { lastJump } = this;
+		if (lastJump?.scrollY === window.scrollY) {
+			this.cdr.detectChanges();
+			this.scrollToPage(lastJump.pageIndex);
+		}
 	}
 
 	ngOnInit() {
@@ -189,11 +199,12 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 						10,
 					);
 
-					this.currentPageIndex = index;
-
-					// Emite apenas para atualizar a persistência se necessário
 					if (index > this.maxReadPageIndex) {
 						this.maxReadPageIndex = index;
+					}
+					// After a jump, the scroll event came before the new page was known.
+					if (index !== this.currentPageIndex) {
+						this.currentPageIndex = index;
 						this.progressChange.emit({
 							pageIndex: index,
 							totalPages: this.pages().length,
@@ -246,14 +257,13 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 		if (height === 0 || bottom >= window.innerHeight / 2) return;
 
 		const index = this.pages().length - 1;
+		if (index === this.currentPageIndex) return;
 		this.currentPageIndex = index;
-		if (index > this.maxReadPageIndex) {
-			this.maxReadPageIndex = index;
-			this.progressChange.emit({
-				pageIndex: index,
-				totalPages: this.pages().length,
-			});
-		}
+		this.maxReadPageIndex = index;
+		this.progressChange.emit({
+			pageIndex: index,
+			totalPages: this.pages().length,
+		});
 	}
 
 	onContextMenu(event: MouseEvent, page: Page, index: number) {
@@ -262,13 +272,15 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	}
 
 	scrollToPage(pageIndex: number) {
-		const targetElement = this.pageRefs.get(pageIndex);
-		if (targetElement) {
-			targetElement.nativeElement.scrollIntoView({
-				behavior: 'auto',
-				block: 'start',
-			});
-		}
+		const page: HTMLElement | undefined =
+			this.pageRefs.get(pageIndex)?.nativeElement;
+		// A short page at the top would leave another one as the page being read.
+		const isShort = !!page && page.offsetHeight < window.innerHeight / 2;
+		page?.scrollIntoView({
+			behavior: 'auto',
+			block: isShort ? 'center' : 'start',
+		});
+		if (page) this.lastJump = { pageIndex, scrollY: window.scrollY };
 	}
 
 	getPageRefs(): QueryList<ElementRef> {

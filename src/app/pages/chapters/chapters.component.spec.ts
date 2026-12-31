@@ -888,6 +888,125 @@ describe('ChaptersComponent', () => {
 			expect(next).toHaveBeenCalledTimes(1);
 		});
 
+		describe('position slider', () => {
+			const slider = () =>
+				host().querySelector('[role="slider"]') as HTMLElement;
+			const value = (name: string) =>
+				slider().getAttribute(`aria-value${name}`);
+			const pressOnSlider = (
+				key: string,
+				init: KeyboardEventInit = {},
+			) => {
+				const event = new KeyboardEvent('keydown', {
+					key,
+					bubbles: true,
+					cancelable: true,
+					...init,
+				});
+				slider().dispatchEvent(event);
+				fixture.detectChanges();
+				return event;
+			};
+			const useReader = (name: string) => {
+				const reader = jasmine.createSpyObj(name, [
+					'scrollToPage',
+					'scrollToPercentage',
+				]);
+				Object.defineProperty(component, name, {
+					get: () => reader,
+					set: () => {},
+				});
+				return reader;
+			};
+			let changeChapter: jasmine.Spy;
+
+			beforeEach(() => {
+				changeChapter = spyOn<any>(
+					component,
+					'handleChapterTransition',
+				).and.resolveTo();
+			});
+
+			for (const { contentType, name } of [
+				{ contentType: 'image', name: 'imageReader' },
+				{ contentType: 'document', name: 'documentReader' },
+			]) {
+				it(`should move by page in a chapter of type ${contentType}`, async () => {
+					const reader = useReader(name);
+					await open({ contentType });
+					(component as any).handlePagedProgress({
+						pageIndex: 3,
+						totalPages: 10,
+					});
+					fixture.detectChanges();
+					expect(slider().tabIndex).toBe(0);
+					expect(value('min')).toBe('1');
+					expect(value('max')).toBe('10');
+					expect(value('now')).toBe('4');
+					expect(value('text')).toBe('Página 4 de 10');
+
+					for (const [key, page] of [
+						['ArrowRight', 5],
+						['ArrowLeft', 4],
+						['ArrowUp', 5],
+						['ArrowDown', 4],
+						['Home', 1],
+						['ArrowLeft', 1],
+						['End', 10],
+						['ArrowRight', 10],
+					] as const) {
+						expect(pressOnSlider(key).defaultPrevented)
+							.withContext(key)
+							.toBeTrue();
+						expect(value('now')).withContext(key).toBe(`${page}`);
+						expect(reader.scrollToPage)
+							.withContext(key)
+							.toHaveBeenCalledWith(page - 1);
+						reader.scrollToPage.calls.reset();
+					}
+					expect(changeChapter).not.toHaveBeenCalled();
+				});
+			}
+
+			it('should move by percentage in a text chapter', async () => {
+				const reader = useReader('textReader');
+				await open();
+				component.onTextProgress({
+					pageIndex: 1,
+					totalPages: 4,
+					scrollPercentage: 40.4,
+				});
+				fixture.detectChanges();
+				expect(value('min')).toBe('0');
+				expect(value('max')).toBe('100');
+				expect(value('now')).toBe('40');
+				expect(value('text')).toBe('40%');
+
+				pressOnSlider('ArrowRight');
+				expect(reader.scrollToPercentage).toHaveBeenCalledWith(45);
+				expect(value('now')).toBe('45');
+				pressOnSlider('End');
+				expect(reader.scrollToPercentage).toHaveBeenCalledWith(100);
+				pressOnSlider('ArrowRight');
+				expect(value('now')).toBe('100');
+				pressOnSlider('Home');
+				expect(reader.scrollToPercentage).toHaveBeenCalledWith(0);
+				expect(changeChapter).not.toHaveBeenCalled();
+			});
+
+			it('should leave the other keys to the page and to the browser', async () => {
+				useReader('textReader');
+				await open();
+				expect(
+					pressOnSlider('ArrowLeft', { altKey: true })
+						.defaultPrevented,
+				).toBeFalse();
+				expect(pressOnSlider('Tab').defaultPrevented).toBeFalse();
+				pressOnSlider('s');
+				expect(component.settingsOpen()).toBeTrue();
+			});
+		});
+
 		it('should change the font size only in text chapters', async () => {
 			await open();
 			const size = settings().getSettings().fontSize ?? 0;

@@ -74,6 +74,7 @@ import { resolveResumePageIndex } from './resume-position';
 
 const MAX_PAGE_MARKS = 60;
 const MIN_SCROLL_TO_TOGGLE_BARS = 4;
+const TEXT_SLIDER_STEP = 5;
 const MIN_PDF_ZOOM = 50;
 const MAX_PDF_ZOOM = 150;
 
@@ -263,6 +264,23 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		this.isTextReader()
 			? `${Math.round(this.progress())}%`
 			: `${this.currentPage() + 1} de ${this.totalPages()}`,
+	);
+
+	/** Pages count from 1; a text, which has none, goes from 0 to 100%. */
+	protected slider = computed(() =>
+		this.isTextReader()
+			? {
+					min: 0,
+					max: 100,
+					now: Math.round(this.progress()),
+					text: this.positionLabel(),
+				}
+			: {
+					min: 1,
+					max: this.totalPages(),
+					now: this.currentPage() + 1,
+					text: `Página ${this.positionLabel()}`,
+				},
 	);
 
 	private textMinutes = computed(() =>
@@ -838,6 +856,38 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		}
 	}
 
+	private seekToPage(pageIndex: number) {
+		this.currentPage.set(pageIndex);
+		(this.imageReader ?? this.documentReader)?.scrollToPage(pageIndex);
+	}
+
+	onSliderKeydown(event: KeyboardEvent) {
+		if (event.altKey || event.ctrlKey || event.metaKey) return;
+
+		const { min, max, now } = this.slider();
+		const step = this.isTextReader() ? TEXT_SLIDER_STEP : 1;
+		const targets: Record<string, number | undefined> = {
+			ArrowRight: now + step,
+			ArrowUp: now + step,
+			ArrowLeft: now - step,
+			ArrowDown: now - step,
+			Home: min,
+			End: max,
+		};
+		const target = targets[event.key];
+		if (target === undefined) return;
+
+		// Also tells onKeydown() not to change the chapter.
+		event.preventDefault();
+		const value = Math.min(max, Math.max(min, target));
+		if (this.isTextReader()) {
+			this.readingProgress.set(value);
+			this.textReader?.scrollToPercentage(value);
+		} else {
+			this.seekToPage(value - 1);
+		}
+	}
+
 	startDrag(event: MouseEvent | TouchEvent) {
 		const progressBar = this.progressBarRef()?.nativeElement;
 		if (!progressBar) return;
@@ -866,8 +916,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 					Math.floor((percentage / 100) * total),
 					total - 1,
 				);
-				this.currentPage.set(pageIndex);
-				this.documentReader.scrollToPage(pageIndex);
+				this.seekToPage(pageIndex);
 			} else if (this.imageReader) {
 				const total = chapter.pages?.length || 0;
 				if (total > 0) {
@@ -875,8 +924,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 						Math.floor((percentage / 100) * total),
 						total - 1,
 					);
-					this.currentPage.set(pageIndex);
-					this.imageReader.scrollToPage(pageIndex);
+					this.seekToPage(pageIndex);
 				}
 			}
 		};
