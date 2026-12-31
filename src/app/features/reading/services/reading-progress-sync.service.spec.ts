@@ -11,7 +11,10 @@ import { ENVIRONMENT } from '@core/tokens/environment.token';
 import { WINDOW } from '@core/tokens/window.token';
 import { SyncResponse } from '@models/reading-progress-events.model';
 import { BehaviorSubject, Subject } from 'rxjs';
-import { ReadingProgressService } from './reading-progress.service';
+import {
+	ReadingProgress,
+	ReadingProgressService,
+} from './reading-progress.service';
 import { ReadingProgressSyncService } from './reading-progress-sync.service';
 
 describe('ReadingProgressSyncService', () => {
@@ -37,6 +40,7 @@ describe('ReadingProgressSyncService', () => {
 	beforeEach(() => {
 		const userTokenSpy = jasmine.createSpyObj('UserTokenService', [], {
 			accessToken: 'mock-token',
+			csrfToken: 'mock-csrf',
 			hasValidAccessToken: true,
 			hasValidRefreshToken: false,
 			userIdSignal: () => 'u1',
@@ -46,13 +50,18 @@ describe('ReadingProgressSyncService', () => {
 			[
 				'saveProgress',
 				'getProgress',
+				'storeServerProgress',
+				'markRefused',
+				'isGuestUser',
 				'enqueueSync',
+				'getUnsentProgress',
 				'getCurrentUserId',
 				'enqueuePendingReadMark',
 				'getPendingReadMarks',
 				'removePendingReadMarks',
 			],
 		);
+		localProgressSpy.getUnsentProgress.and.resolveTo([]);
 		localProgressSpy.enqueuePendingReadMark.and.returnValue(
 			Promise.resolve(),
 		);
@@ -73,7 +82,7 @@ describe('ReadingProgressSyncService', () => {
 		networkStatusSpy.isOffline.and.returnValue(false);
 		const backgroundSyncSpy = jasmine.createSpyObj(
 			'BackgroundSyncRegistrationService',
-			['register'],
+			['register', 'onSync'],
 		);
 		backgroundSyncSpy.register.and.returnValue(Promise.resolve());
 
@@ -114,6 +123,7 @@ describe('ReadingProgressSyncService', () => {
 		localProgressServiceSpy = TestBed.inject(
 			ReadingProgressService,
 		) as jasmine.SpyObj<ReadingProgressService>;
+		localProgressServiceSpy.getCurrentUserId.and.returnValue('u1');
 		_networkStatusServiceSpy = TestBed.inject(
 			NetworkStatusService,
 		) as jasmine.SpyObj<NetworkStatusService>;
@@ -169,10 +179,82 @@ describe('ReadingProgressSyncService', () => {
 		req.error(new ProgressEvent('Network error'));
 		tick();
 
-		expect(localProgressServiceSpy.enqueueSync).toHaveBeenCalled();
+		expect(localProgressServiceSpy.enqueueSync).toHaveBeenCalledWith({
+			...progressData,
+			userId: 'u1',
+			accessToken: 'mock-token',
+			csrfToken: 'mock-csrf',
+			url: 'http://localhost:3000/users/me/reading-progress',
+		});
 		expect(backgroundSyncServiceSpy.register).toHaveBeenCalledWith(
 			'sync-reading-progress',
 		);
+	}));
+
+	it('should not queue the token of another account with a page of the one that read it', fakeAsync(() => {
+		service.saveProgress({ chapterId: 'c1', bookId: 'b1', pageIndex: 1 });
+		const spyOnProperty = (name: 'accessToken' | 'userIdSignal') =>
+			Object.getOwnPropertyDescriptor(_userTokenServiceSpy, name)
+				?.get as jasmine.Spy;
+		spyOnProperty('accessToken').and.returnValue('token-u2');
+		spyOnProperty('userIdSignal').and.returnValue(() => 'u2');
+
+		httpMock
+			.expectOne('users/me/reading-progress')
+			.error(new ProgressEvent('Network error'));
+		tick();
+
+		const [item] =
+			localProgressServiceSpy.enqueueSync.calls.mostRecent().args;
+		expect(item.userId).toBe('u1');
+		expect(item.accessToken).toBeUndefined();
+		expect(item.csrfToken).toBeUndefined();
+	}));
+
+	it('should not queue a page the server refuses', fakeAsync(() => {
+		service.saveProgress({ chapterId: 'c1', bookId: 'b1', pageIndex: 1 });
+		httpMock
+			.expectOne('users/me/reading-progress')
+			.flush(null, { status: 400, statusText: 'Bad Request' });
+		tick();
+
+		expect(localProgressServiceSpy.enqueueSync).not.toHaveBeenCalled();
+		expect(service.syncStatus().pendingChanges).toBe(0);
+	}));
+
+	it('should log when Background Sync cannot be registered', fakeAsync(() => {
+		const log = spyOn(console, 'error');
+		backgroundSyncServiceSpy.register.and.rejectWith(
+			new Error('Permission denied'),
+		);
+		service.saveProgress({ chapterId: 'c1', bookId: 'b1', pageIndex: 1 });
+		httpMock
+			.expectOne('users/me/reading-progress')
+			.error(new ProgressEvent('Network error'));
+		tick();
+
+		expect(JSON.stringify(log.calls.allArgs())).toContain(
+			'Permission denied',
+		);
+	}));
+
+	it('should not queue a page that failed after a newer one was sent', fakeAsync(() => {
+		const save = (pageIndex: number) =>
+			service.saveProgress({
+				chapterId: 'c1',
+				bookId: 'b1',
+				pageIndex,
+				timestamp: pageIndex,
+			});
+		save(1);
+		save(2);
+		const [older, newer] = httpMock.match('users/me/reading-progress');
+		newer.flush({ data: { updatedAt: new Date() } });
+		tick();
+		older.error(new ProgressEvent('Network error'));
+		tick();
+
+		expect(localProgressServiceSpy.enqueueSync).not.toHaveBeenCalled();
 	}));
 
 	it('should return local progress in getProgress', async () => {
@@ -196,6 +278,32 @@ describe('ReadingProgressSyncService', () => {
 		const result = await getProgressPromise;
 		expect(result).toEqual(mockLocalProgress);
 	});
+
+	it('should open at the local page when the server takes too long, because nothing is stored meanwhile', fakeAsync(() => {
+		const local = { pageIndex: 5 } as ReadingProgress;
+		localProgressServiceSpy.getProgress.and.resolveTo(local);
+		let opened: ReadingProgress | undefined;
+		service.getProgress('c1').then((progress) => {
+			opened = progress;
+		});
+		tick();
+		const stalled = httpMock.expectOne(
+			'users/me/reading-progress/chapter/c1',
+		);
+
+		tick(4_999);
+		expect(opened).toBeUndefined();
+		tick(1);
+		expect(opened).toBe(local);
+
+		// A resposta atrasada ainda vale para a próxima abertura.
+		const remote = { chapterId: 'c1', pageIndex: 9 };
+		stalled.flush({ data: remote });
+		tick();
+		const [stored] =
+			localProgressServiceSpy.storeServerProgress.calls.mostRecent().args;
+		expect(stored).toEqual(jasmine.objectContaining(remote));
+	}));
 
 	describe('chapter read marking and offline flush', () => {
 		it('should POST chapters/:id/read when online and authenticated', fakeAsync(() => {
@@ -223,7 +331,7 @@ describe('ReadingProgressSyncService', () => {
 			httpMock.expectNone('chapters/ch-offline/read');
 			expect(
 				localProgressServiceSpy.enqueuePendingReadMark,
-			).toHaveBeenCalledWith('ch-offline');
+			).toHaveBeenCalledWith('ch-offline', 'u1');
 		});
 
 		it('should enqueue read mark on 5xx or status 0 errors', fakeAsync(() => {
@@ -236,7 +344,7 @@ describe('ReadingProgressSyncService', () => {
 			tick();
 			expect(
 				localProgressServiceSpy.enqueuePendingReadMark,
-			).toHaveBeenCalledWith('ch-500');
+			).toHaveBeenCalledWith('ch-500', 'u1');
 
 			service.markChapterRead('ch-0');
 			const req0 = httpMock.expectOne('chapters/ch-0/read');
@@ -244,7 +352,7 @@ describe('ReadingProgressSyncService', () => {
 			tick();
 			expect(
 				localProgressServiceSpy.enqueuePendingReadMark,
-			).toHaveBeenCalledWith('ch-0');
+			).toHaveBeenCalledWith('ch-0', 'u1');
 		}));
 
 		it('should log and drop 4xx errors without enqueueing', fakeAsync(() => {
@@ -269,7 +377,7 @@ describe('ReadingProgressSyncService', () => {
 			tick();
 			expect(
 				localProgressServiceSpy.enqueuePendingReadMark,
-			).toHaveBeenCalledWith('ch-401');
+			).toHaveBeenCalledWith('ch-401', 'u1');
 
 			service.markChapterRead('ch-429');
 			const req429 = httpMock.expectOne('chapters/ch-429/read');
@@ -280,7 +388,7 @@ describe('ReadingProgressSyncService', () => {
 			tick();
 			expect(
 				localProgressServiceSpy.enqueuePendingReadMark,
-			).toHaveBeenCalledWith('ch-429');
+			).toHaveBeenCalledWith('ch-429', 'u1');
 		}));
 
 		it('should flush pending read marks via batch endpoint and remove succeeded or not-found items', fakeAsync(() => {

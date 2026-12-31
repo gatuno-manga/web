@@ -1,0 +1,75 @@
+.checkbox-container {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	// The baseline moves with the mark of each state, and would move the box.
+	vertical-align: middle;
+	gap: 8px;
+	cursor: pointer;
+
+	&.disabled {
+		cursor: not-allowed;
+	}
+}
+
+// Kept over the whole control, and not display: none, so that the keyboard and
+// screen readers still reach it.
+input {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	opacity: 0;
+	cursor: inherit;
+}
+
+.checkmark {
+	display: grid;
+	flex-shrink: 0;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	// 65% keeps the border at 3:1 or more over the surfaces of every theme.
+	border: 2px solid rgb(from var(--app-text-color) r g b / 0.65);
+	border-radius: 4px;
+	transition:
+		background-color var(--motion-feedback) var(--motion-ease),
+		border-color var(--motion-feedback) var(--motion-ease);
+}
+
+input:checked ~ .checkmark,
+input:indeterminate ~ .checkmark {
+	border-color: var(--primary-color);
+	background-color: var(--primary-color);
+
+	// Only black passes AA over the primary colour of every theme.
+	&::before {
+		content: '';
+		border: solid var(--black);
+	}
+}
+
+input:checked ~ .checkmark::before {
+	width: 6px;
+	height: 11px;
+	margin-top: -3px;
+	border-width: 0 2px 2px 0;
+	transform: rotate(45deg);
+}
+
+input:indeterminate ~ .checkmark::before {
+	width: 10px;
+	height: 0;
+	margin-top: 0;
+	border-width: 2px 0 0;
+	transform: none;
+}
+
+input:focus-visible ~ .checkmark {
+	outline: 2px solid var(--app-text-color);
+	outline-offset: 2px;
+}
+
+input:disabled ~ .checkmark {
+	opacity: 0.5;
+}

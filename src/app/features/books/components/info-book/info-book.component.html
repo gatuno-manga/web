@@ -124,7 +124,7 @@
 									class="read-icon"
 								/>
 								<span class="read-label">{{ chapter.read ? 'Lido' : 'Não lido' }}</span>
-								@if (chapter.scrapingStatus === ScrapingStatus.PROCESSING || chapter.scrapingStatus === ScrapingStatus.ERROR) {
+								@if (userService.hasPermission('internal:books:edit') && (chapter.scrapingStatus === ScrapingStatus.PROCESSING || chapter.scrapingStatus === ScrapingStatus.ERROR)) {
 									<span
 										class="scraping-status"
 										[class.error]="chapter.scrapingStatus === ScrapingStatus.ERROR"

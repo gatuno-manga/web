@@ -4,9 +4,16 @@
 	@include dropdown.dropdown-menu-base;
 	position: fixed;
 	z-index: 10001;
+	outline: none;
 
 	.menu-item {
 		@include dropdown.dropdown-menu-item;
+
+		// Its background alone is too faint to show the focus.
+		&.danger:focus-visible {
+			outline: 2px solid currentColor;
+			outline-offset: -2px;
+		}
 
 		.icon {
 			@include dropdown.dropdown-menu-icon;

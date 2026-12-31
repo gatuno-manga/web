@@ -1,10 +1,12 @@
-import { PLATFORM_ID, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { PLATFORM_ID, RESPONSE_INIT, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
 	ActivatedRoute,
 	convertToParamMap,
 	ParamMap,
 	provideRouter,
+	Router,
 } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { MetaDataService } from '@core/services/browser/meta-data.service';
@@ -364,6 +366,7 @@ describe('BookComponent reading state', () => {
 					useValue: {
 						hasValidAccessTokenSignal: loggedIn,
 						isAdminSignal: signal(false),
+						userIdSignal: signal('user-1'),
 					},
 				},
 				{
@@ -512,5 +515,63 @@ describe('BookComponent setMetaData publicURL resolution', () => {
 				url: '/books/book-123',
 			}),
 		);
+	});
+});
+
+describe('BookComponent on the server', () => {
+	const openOnServer = async (
+		response: ReturnType<BookService['getBook']>,
+	) => {
+		const responseInit: ResponseInit = {};
+		await TestBed.configureTestingModule({
+			imports: [BookComponent, SharedTestingModule],
+			providers: [
+				{ provide: PLATFORM_ID, useValue: 'server' },
+				{ provide: RESPONSE_INIT, useValue: responseInit },
+				{
+					provide: ActivatedRoute,
+					useValue: { paramMap: of(convertToParamMap({ id: 'b1' })) },
+				},
+			],
+		}).compileComponents();
+		spyOn(TestBed.inject(BookService), 'getBook').and.returnValue(response);
+		const navigate = spyOn(TestBed.inject(Router), 'navigate');
+
+		const fixture = TestBed.createComponent(BookComponent);
+		fixture.detectChanges();
+		return {
+			book: fixture.componentInstance.book,
+			navigate,
+			responseInit,
+		};
+	};
+
+	it('should leave a restricted book to the browser, which tells the reader why it is not shown', async () => {
+		const { book, navigate } = await openOnServer(
+			of({ id: 'b1', sensitiveContent: [{ name: 'gore' }] } as any),
+		);
+
+		expect(book()).toBeUndefined();
+		expect(navigate).not.toHaveBeenCalled();
+	});
+
+	const failure = (status: number) =>
+		throwError(() => new HttpErrorResponse({ status }));
+
+	it('should answer 404 for a book that does not exist', async () => {
+		const { responseInit } = await openOnServer(failure(404));
+
+		expect(responseInit.status).toBe(404);
+	});
+
+	it('should not say a book does not exist when the API only failed to answer', async () => {
+		for (const status of [0, 403, 500, 503]) {
+			TestBed.resetTestingModule();
+			const { responseInit } = await openOnServer(failure(status));
+
+			expect(responseInit.status)
+				.withContext(`API status ${status}`)
+				.toBeUndefined();
+		}
 	});
 });

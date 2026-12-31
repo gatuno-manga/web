@@ -32,16 +32,22 @@ export class ContextMenuComponent {
 
 	@ViewChild('menu') menuElement!: ElementRef<HTMLDivElement>;
 
+	private opener: HTMLElement | null = null;
+
 	constructor() {
 		effect(() => {
 			if (this.state().visible) {
 				// Logic to keep menu within viewport bounds could go here
 				// We need to wait for render to get dimensions
 				if (isPlatformBrowser(this.platformId)) {
-					requestAnimationFrame(() => this.adjustPosition());
+					requestAnimationFrame(() => {
+						this.adjustPosition();
+						this.takeFocus();
+					});
 				}
 				this.bodyScrollService.disableScroll();
 			} else {
+				this.returnFocus();
 				this.bodyScrollService.enableScroll();
 			}
 		});
@@ -66,12 +72,47 @@ export class ContextMenuComponent {
 			this.state().visible &&
 			!this.elementRef.nativeElement.contains(event.target)
 		) {
-			this.contextMenuService.close();
+			this.closeMenu();
 		}
 	}
 
 	closeMenu() {
+		this.returnFocus();
 		this.contextMenuService.close();
+	}
+
+	onKeydown(event: KeyboardEvent) {
+		// O Tab segue o seu caminho, a partir do elemento que abriu o menu.
+		if (event.key === 'Tab') {
+			this.closeMenu();
+			return;
+		}
+
+		event.stopPropagation();
+		const items = this.menuItems();
+		const current = items.indexOf(document.activeElement as HTMLElement);
+
+		switch (event.key) {
+			case 'ArrowDown':
+				items[(current + 1) % items.length]?.focus();
+				break;
+			case 'ArrowUp':
+				items.at(current > 0 ? current - 1 : -1)?.focus();
+				break;
+			case 'Home':
+				items[0]?.focus();
+				break;
+			case 'End':
+				items.at(-1)?.focus();
+				break;
+			case 'Escape':
+				this.closeMenu();
+				break;
+			default:
+				return;
+		}
+
+		event.preventDefault();
 	}
 
 	onItemClick(
@@ -81,10 +122,40 @@ export class ContextMenuComponent {
 		event.stopPropagation();
 		if (item.disabled || item.type === 'separator') return;
 
-		if (item.action) {
-			item.action();
+		// Antes da ação: um modal aberto por ela guarda o elemento com foco
+		// para devolvê-lo ao fechar.
+		this.closeMenu();
+		item.action?.();
+	}
+
+	private menuItems(): HTMLElement[] {
+		return Array.from(
+			this.menuElement.nativeElement.querySelectorAll<HTMLElement>(
+				'[role=menuitem]',
+			),
+		);
+	}
+
+	private takeFocus() {
+		if (!this.menuElement || !this.state().visible) return;
+
+		const focused = document.activeElement as HTMLElement | null;
+		if (!this.menuElement.nativeElement.contains(focused)) {
+			this.opener = focused;
 		}
-		this.contextMenuService.close();
+		this.menuItems()[0]?.focus({ preventScroll: true });
+	}
+
+	private returnFocus() {
+		const menu = this.menuElement?.nativeElement;
+		if (!menu?.contains(document.activeElement)) return;
+
+		this.opener?.focus({ preventScroll: true });
+		// O menu fica na página até a animação de saída terminar, e o elemento
+		// que o abriu pode não aceitar o foco.
+		if (menu.contains(document.activeElement)) {
+			(document.activeElement as HTMLElement).blur();
+		}
 	}
 
 	private adjustPosition() {
