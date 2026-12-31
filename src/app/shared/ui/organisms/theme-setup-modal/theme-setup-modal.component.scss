@@ -1,3 +1,12 @@
+:host {
+	--accent-text-color: var(--primary-color);
+}
+
+// The orange of this theme stays below 4.5:1 as small text.
+:host-context([data-theme='light']) {
+	--accent-text-color: color-mix(in srgb, var(--primary-color) 65%, var(--app-text-color));
+}
+
 dialog {
 	position: fixed;
 	inset: 0;

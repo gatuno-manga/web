@@ -78,12 +78,12 @@ describe('ChaptersComponent', () => {
 
 		const [title, description, buttons, type] =
 			showSpy.calls.mostRecent().args;
-		expect(title).toBe('Erro ao carregar capítulo');
-		expect(description).toBe('Erro ao carregar o capítulo.');
+		expect(title).toBe('O capítulo não abriu');
+		expect(description).toBe('Confira a internet e tente de novo.');
 		expect(type).toBe('error');
 		expect(buttons.length).toBe(2);
-		expect(buttons[0].label).toBe('Tentar novamente');
-		expect(buttons[1].label).toBe('Voltar');
+		expect(buttons[0].label).toBe('Voltar');
+		expect(buttons[1].label).toBe('Tentar de novo');
 	});
 
 	it('should show error modal when resolved chapter is null', async () => {
