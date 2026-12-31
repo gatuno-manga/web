@@ -178,188 +178,112 @@
 	}
 }
 
-// Estilos dos Toasts
-.toasts-container {
+.toasts {
 	position: fixed;
-	top: 20px;
+	top: 88px;
 	right: 20px;
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
 	z-index: 10002;
-	max-width: 420px;
-	width: calc(100% - 40px);
-	pointer-events: none;
-
-	.toast-notification {
-		pointer-events: all;
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		padding: 14px 18px;
-		border-radius: 8px;
-		border-left: 4px solid var(--primary-color);
-		background: var(--app-background-color);
-		color: var(--app-text-color);
-		box-shadow: 0 4px 16px rgba(var(--shadow-base), 0.18);
-		animation: slideIn 0.5s cubic-bezier(0.32, 0.72, 0, 1);
-
-		.toast-content {
-			flex: 1;
-			p {
-				margin: 0;
-				line-height: 1.5;
-				font-size: 0.925rem;
-			}
-		}
-
-		.close-btn {
-			background: transparent;
-			border: none;
-			font-size: 20px;
-			cursor: pointer;
-			opacity: 0.5;
-			margin-left: 12px;
-			padding: 0 4px;
-			line-height: 1;
-			color: var(--app-text-color, #333);
-			transition: opacity 0.2s;
-
-			&:hover {
-				opacity: 1;
-			}
-		}
-
-		&.success {
-			border-left-color: var(--success, #28a745);
-			background: color-mix(
-				in srgb,
-				var(--success) 8%,
-				var(--app-background-color)
-			);
-		}
-		&.error {
-			border-left-color: var(--danger, #dc3545);
-			background: color-mix(
-				in srgb,
-				var(--danger) 8%,
-				var(--app-background-color)
-			);
-		}
-		&.warning {
-			border-left-color: var(--yellow, #ffc107);
-			background: color-mix(
-				in srgb,
-				var(--yellow) 8%,
-				var(--app-background-color)
-			);
-		}
-		&.info {
-			border-left-color: var(--cyan, #17a2b8);
-			background: color-mix(
-				in srgb,
-				var(--cyan) 8%,
-				var(--app-background-color)
-			);
-		}
-	}
-}
-
-// Estilos dos Overlays (Notificações Flutuantes)
-.overlays-container {
-	position: fixed;
-	top: 80px;
-	left: 50%;
-	transform: translateX(-50%);
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	z-index: 1000;
-	max-width: 600px;
-	width: calc(100% - 40px);
-	pointer-events: none;
+	width: 380px;
 
-	.overlay-notification {
-		pointer-events: all;
-		background: var(--app-background-color);
-		color: var(--app-text-color);
-		border-radius: 8px;
-		padding: 16px 20px;
-		box-shadow: 0 4px 12px rgba(var(--shadow-base), 0.15);
-		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		position: relative;
-		border-left: 4px solid var(--primary-color);
-
-		.overlay-content {
-			flex: 1;
-			.overlay-header {
-				strong {
-					display: block;
-					margin-bottom: 4px;
-				}
-				p {
-					margin: 0;
-					line-height: 1.4;
-				}
-			}
-		}
-
-		.close-btn {
-			background: transparent;
-			border: none;
-			font-size: 20px;
-			cursor: pointer;
-			opacity: 0.5;
-			margin-left: 12px;
-			&:hover {
-				opacity: 1;
-			}
-		}
-
-		&.error {
-			border-left-color: var(--danger, #dc3545);
-			background: color-mix(
-				in srgb,
-				var(--danger) 8%,
-				var(--app-background-color)
-			);
-		}
-		&.success {
-			border-left-color: var(--success, #28a745);
-			background: color-mix(
-				in srgb,
-				var(--success) 8%,
-				var(--app-background-color)
-			);
-		}
-		&.warning {
-			border-left-color: var(--yellow, #ffc107);
-			background: color-mix(
-				in srgb,
-				var(--yellow) 8%,
-				var(--app-background-color)
-			);
-		}
-		&.info {
-			border-left-color: var(--cyan, #17a2b8);
-			background: color-mix(
-				in srgb,
-				var(--cyan) 8%,
-				var(--app-background-color)
-			);
-		}
+	@include mobile {
+		top: 76px;
+		right: 16px;
+		left: 16px;
+		width: auto;
 	}
 }
 
-@keyframes slideIn {
-	from {
-		opacity: 0;
-		transform: translateY(-20px);
+.toast {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 14px 12px 14px 16px;
+	border: 1px solid var(--border-color);
+	border-radius: 12px;
+	background: var(--secondary-color);
+	box-shadow: 0 4px 12px rgb(from var(--shadow-color) r g b / 0.5);
+	color: var(--app-text-color);
+	pointer-events: auto;
+
+	&.toast-leave {
+		pointer-events: none;
 	}
-	to {
-		opacity: 1;
-		transform: translateY(0);
+}
+
+.toast-icon {
+	flex-shrink: 0;
+
+	.success & {
+		color: var(--success-color);
+	}
+
+	.error & {
+		color: var(--danger-color);
+	}
+
+	.warning & {
+		color: var(--primary-color);
+	}
+}
+
+.toast-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	font-family: var(--font-ui);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+
+	strong,
+	p {
+		margin: 0;
+		font: inherit;
+	}
+
+	strong + p {
+		color: var(--app-text-color-secondary);
+		font-size: 12px;
+		font-weight: 400;
+	}
+}
+
+.toast-close {
+	--icon-stroke-width: 2.4;
+	position: relative;
+	display: flex;
+	flex-shrink: 0;
+	padding: 0;
+	border: none;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--app-text-color-secondary);
+	cursor: pointer;
+	transition: color var(--motion-feedback) var(--motion-ease);
+
+	// Área de toque de 40px sem aumentar o cartão.
+	&::after {
+		position: absolute;
+		inset: -11px;
+		content: '';
+	}
+
+	&:hover {
+		color: var(--app-text-color);
+	}
+
+	&:active {
+		color: var(--primary-color);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--app-text-color);
+		outline-offset: 2px;
 	}
 }
