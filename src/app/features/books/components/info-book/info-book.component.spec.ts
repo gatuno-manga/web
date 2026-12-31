@@ -162,6 +162,33 @@ describe('InfoBookComponent', () => {
 		expect(component).toBeTruthy();
 	});
 
+	it('shows the scraping status only to who can edit books', async () => {
+		const badge = () =>
+			fixture.nativeElement.querySelector('.scraping-status');
+		const permission = signal(false);
+		mockUserService.hasPermission.and.callFake(
+			(name: string) => name === 'internal:books:edit' && permission(),
+		);
+		await fixture.whenStable();
+		component.selectTab(component.tab.chapters);
+		component.chapters.update((chapters) =>
+			chapters.map((chapter) => ({
+				...chapter,
+				scrapingStatus: ScrapingStatus.ERROR,
+			})),
+		);
+		fixture.detectChanges();
+		await fixture.whenStable();
+		fixture.detectChanges();
+
+		expect(fixture.nativeElement.querySelector('.chapter')).toBeTruthy();
+		expect(badge()).toBeNull();
+
+		permission.set(true);
+		fixture.detectChanges();
+		expect(badge()).toBeTruthy();
+	});
+
 	it('urlTransform should return hostname', () => {
 		const host = component.urlTransform('https://sub.example.com/path?x=1');
 		expect(host).toBe('sub.example.com');
@@ -514,6 +541,9 @@ describe('InfoBookComponent', () => {
 		});
 
 		it('shows the status only of chapters that are not ready to read', async () => {
+			mockUserService.hasPermission.and.callFake(
+				(name: string) => name === 'internal:books:edit',
+			);
 			const tab = await renderChapters(
 				[
 					{ id: 'a', index: 1, scrapingStatus: ScrapingStatus.READY },

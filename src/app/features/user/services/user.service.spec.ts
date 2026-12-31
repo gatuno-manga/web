@@ -21,7 +21,8 @@ describe('UserService', () => {
 		email: 'test@example.com',
 		userName: 'testuser',
 		name: 'Test User',
-		roles: [Role.USER],
+		roles: [{ id: 'r1', name: Role.USER }],
+		permissions: ['profile:manage'],
 		createdAt: new Date().toISOString(),
 		updatedAt: new Date().toISOString(),
 	};
@@ -100,10 +101,66 @@ describe('UserService', () => {
 		});
 	});
 
+	describe('hasPermission', () => {
+		const load = (profile: UserProfile) => {
+			service.fetchMe().subscribe();
+			httpMock.expectOne('/users/me').flush({ data: profile });
+		};
+
+		it('grants everything to the admin role sent by the API', () => {
+			load({
+				...mockProfile,
+				roles: [{ id: 'r2', name: Role.ADMIN }],
+				permissions: [],
+			});
+
+			expect(service.hasPermission(Role.ADMIN)).toBeTrue();
+			expect(service.hasPermission('internal:books:edit')).toBeTrue();
+		});
+
+		it('grants other roles only their own permissions', () => {
+			load(mockProfile);
+
+			expect(service.hasPermission('profile:manage')).toBeTrue();
+			expect(service.hasPermission(Role.ADMIN)).toBeFalse();
+			expect(service.hasPermission('internal:books:edit')).toBeFalse();
+		});
+
+		it('keeps the permissions and images after an update that omits them', () => {
+			load({ ...mockProfile, profileImageUrl: 'avatar-url' });
+			const { permissions: _, ...entity } = mockProfile;
+
+			service.updateProfile({ name: 'New' }).subscribe();
+			httpMock
+				.expectOne('/users')
+				.flush({ data: { ...entity, name: 'New' } });
+
+			expect(service.profileSignal()?.name).toBe('New');
+			expect(service.profileSignal()?.profileImageUrl).toBe('avatar-url');
+			expect(service.hasPermission('profile:manage')).toBeTrue();
+		});
+
+		it('keeps the permissions after an upload that empties them', () => {
+			load(mockProfile);
+			const file = new File([''], 'image.png', { type: 'image/png' });
+			const data = { ...mockProfile, permissions: [] };
+
+			service.uploadAvatar(file).subscribe();
+			httpMock.expectOne('/users/me/avatar').flush({ data });
+			expect(service.hasPermission('profile:manage')).toBeTrue();
+
+			service.uploadBanner(file).subscribe();
+			httpMock.expectOne('/users/me/banner').flush({ data });
+			expect(service.hasPermission('profile:manage')).toBeTrue();
+		});
+	});
+
 	describe('updateProfile', () => {
 		it('should update profile and local state', () => {
 			const updateData = { name: 'New Name' };
 			const updatedProfile = { ...mockProfile, ...updateData };
+			service.fetchMe().subscribe();
+			httpMock.expectOne('/users/me').flush({ data: mockProfile });
 
 			service.updateProfile(updateData).subscribe((profile) => {
 				expect(profile).toEqual(updatedProfile);
@@ -124,6 +181,8 @@ describe('UserService', () => {
 				...mockProfile,
 				profileImageUrl: 'new-avatar-url',
 			};
+			service.fetchMe().subscribe();
+			httpMock.expectOne('/users/me').flush({ data: mockProfile });
 
 			service.uploadAvatar(file).subscribe((profile) => {
 				expect(profile).toEqual(updatedProfile);
@@ -134,6 +193,47 @@ describe('UserService', () => {
 			expect(req.request.method).toBe('PATCH');
 			expect(req.request.body instanceof FormData).toBeTrue();
 			req.flush({ data: updatedProfile });
+		});
+	});
+
+	describe('an update answered without a loaded profile', () => {
+		const { permissions: _, ...entity } = mockProfile;
+
+		it('loads the full profile instead of storing the reply', () => {
+			userTokenServiceMock.hasValidAccessTokenSignal.set(true);
+			TestBed.tick();
+			httpMock
+				.expectOne('/users/me')
+				.flush(null, { status: 500, statusText: 'Server Error' });
+
+			service.updateProfile({ name: 'New' }).subscribe();
+			httpMock
+				.expectOne('/users')
+				.flush({ data: { ...entity, name: 'New' } });
+			expect(service.profileSignal()).toBeNull();
+			httpMock
+				.expectOne('/users/me')
+				.flush({ data: { ...mockProfile, name: 'New' } });
+
+			expect(service.profileSignal()?.name).toBe('New');
+			expect(service.hasPermission('profile:manage')).toBeTrue();
+		});
+
+		it('stores nothing after signing out', () => {
+			userTokenServiceMock.hasValidAccessTokenSignal.set(true);
+			TestBed.tick();
+			httpMock.expectOne('/users/me').flush({ data: mockProfile });
+			service.updateProfile({ name: 'New' }).subscribe();
+
+			userTokenServiceMock.hasValidAccessTokenSignal.set(false);
+			TestBed.tick();
+			httpMock.expectOne('/users').flush({ data: entity });
+			httpMock.expectNone('/users/me');
+
+			userTokenServiceMock.hasValidAccessTokenSignal.set(true);
+			TestBed.tick();
+			httpMock.expectOne('/users/me').flush({ data: mockProfile });
+			expect(service.hasPermission('profile:manage')).toBeTrue();
 		});
 	});
 });

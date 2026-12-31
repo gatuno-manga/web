@@ -51,7 +51,8 @@ export class UserService {
 		if (!profile) return false;
 
 		// Admin bypassing permissions just in case
-		if (profile.roles.includes(Role.ADMIN)) return true;
+		if (profile.roles?.some((role) => role.name === Role.ADMIN))
+			return true;
 
 		const permissionsToCheck = Array.isArray(permission)
 			? permission
@@ -63,7 +64,7 @@ export class UserService {
 	updateProfile(data: { userName?: string; name?: string }) {
 		return this.http.patch<{ data: UserProfile }>('/users', data).pipe(
 			map((res) => res.data),
-			tap((profile) => this._profile.set(profile)),
+			tap((profile) => this.mergeProfile(profile)),
 		);
 	}
 
@@ -75,7 +76,7 @@ export class UserService {
 			.patch<{ data: UserProfile }>('/users/me/avatar', formData)
 			.pipe(
 				map((res) => res.data),
-				tap((profile) => this._profile.set(profile)),
+				tap((profile) => this.mergeProfile(profile)),
 			);
 	}
 
@@ -87,7 +88,21 @@ export class UserService {
 			.patch<{ data: UserProfile }>('/users/me/banner', formData)
 			.pipe(
 				map((res) => res.data),
-				tap((profile) => this._profile.set(profile)),
+				tap((profile) => this.mergeProfile(profile)),
 			);
+	}
+
+	/** Só o GET /users/me traz as permissões; as respostas de PATCH vêm sem elas. */
+	private mergeProfile(update: UserProfile) {
+		const current = this._profile();
+		if (current?.id === update.id) {
+			const { permissions } = current;
+			this._profile.set({ ...current, ...update, permissions });
+		} else if (
+			!current &&
+			this.userTokenService.hasValidAccessTokenSignal()
+		) {
+			this.fetchMe().subscribe();
+		}
 	}
 }
