@@ -1,6 +1,6 @@
 <article class="card" [class.has-flag]="flag()">
 	<div class="frame">
-		<div class="cover">
+		<div class="cover" #cover>
 			@if (reveal()?.pending()) {
 				<app-halftone
 					class="cover-dots"
@@ -81,7 +81,7 @@
 
 	<div class="texts">
 		<h3 class="title">
-			<a class="link" [routerLink]="['/books', book().id]">{{ book().title }}</a>
+			<a class="link" [routerLink]="['/books', book().id]" (click)="travellingCover.choose(book().id, cover)">{{ book().title }}</a>
 		</h3>
 		@if (layout() === 'list' && synopsis()) {
 			<p class="summary">{{ synopsis() }}</p>

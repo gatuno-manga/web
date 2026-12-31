@@ -85,6 +85,18 @@
 	opacity: 0.4;
 }
 
+.travelling {
+	view-transition-name: book-cover;
+}
+
+.cover-preview {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
 .cover-blur {
 	position: absolute;
 	inset: 0;

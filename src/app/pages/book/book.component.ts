@@ -18,6 +18,7 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { MetaDataService } from '@core/services/browser/meta-data.service';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
+import { TravellingCoverService } from '@core/services/browser/travelling-cover.service';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import {
@@ -110,6 +111,12 @@ export class BookComponent implements OnInit, OnDestroy {
 	);
 	isLoading = signal(true);
 	protected readonly motion = inject(MotionService);
+	protected readonly travellingCover = inject(TravellingCoverService);
+	/** The cover of the card that was clicked, which is better than a blur. */
+	protected coverPreview = computed(() => {
+		const cover = this.travellingCover.arrived();
+		return cover?.bookId === this.book()?.id ? cover?.image : null;
+	});
 	private coverAddress = computed(() => this.book()?.cover);
 	/** The cover is shown. Another cover, or another book, starts over. */
 	protected isImageLoaded = linkedSignal({
@@ -134,7 +141,8 @@ export class BookComponent implements OnInit, OnDestroy {
 	protected onCoverLoad(cover: HTMLImageElement) {
 		const book = this.book();
 		const hasHash = book?.blurHash || book?.coverMetadata?.blurHash;
-		if (hasHash && !this.motion.reduced()) this.loadedCover.set(cover);
+		const flows = hasHash && !this.coverPreview() && !this.motion.reduced();
+		if (flows) this.loadedCover.set(cover);
 		else this.isImageLoaded.set(true);
 	}
 

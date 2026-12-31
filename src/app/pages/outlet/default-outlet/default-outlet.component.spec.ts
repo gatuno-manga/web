@@ -54,6 +54,24 @@ describe('DefaultOutletComponent', () => {
 		expect(header().classList).toContain('solid');
 	});
 
+	it('should move the page along with the side nav only on large screens', () => {
+		const content: HTMLElement =
+			fixture.nativeElement.querySelector('.content-wrapper');
+		const animate = spyOn(content, 'animate');
+
+		component.isLargeScreen.set(false);
+		component.openSideNav();
+		fixture.detectChanges();
+		component.closeSideNav();
+		fixture.detectChanges();
+		expect(animate).not.toHaveBeenCalled();
+
+		component.isLargeScreen.set(true);
+		component.openSideNav();
+		fixture.detectChanges();
+		expect(animate).toHaveBeenCalledTimes(1);
+	});
+
 	it('should leave the screen to a page that hides the header', () => {
 		component.openSideNav();
 		mockHeaderState.isHiddenSignal.set(true);

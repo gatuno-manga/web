@@ -1,5 +1,5 @@
 <div class="page">
-	@defer (when !isLoading()) {
+	@defer (when !isLoading() && !travellingCover.moving()) {
 		@if (book(); as b) {
 			<div class="backdrop" aria-hidden="true">
 				<div
@@ -32,7 +32,9 @@
 							<app-icons name="image" size="48" />
 						</div>
 						@if (b.cover) {
-							@if (b.blurHash || b.coverMetadata?.blurHash; as hash) {
+							@if (coverPreview(); as preview) {
+								<img class="cover-preview" [src]="preview" alt="" />
+							} @else if (b.blurHash || b.coverMetadata?.blurHash; as hash) {
 								@if (!isImageLoaded()) {
 									<div class="cover-blur" animate.leave="placeholder-leave">
 										@if (motion.reduced()) {
@@ -292,7 +294,11 @@
 		<div class="content skeleton" aria-hidden="true">
 			<div class="back placeholder"></div>
 			<div class="book">
-				<div class="book-cover placeholder"></div>
+				<div class="book-cover placeholder" [class.travelling]="travellingCover.moving()">
+					@if (travellingCover.arrived()?.image; as image) {
+						<img class="cover-preview" [src]="image" alt="" />
+					}
+				</div>
 				<div class="heading">
 					<div class="placeholder skeleton-title"></div>
 					<div class="placeholder skeleton-byline"></div>

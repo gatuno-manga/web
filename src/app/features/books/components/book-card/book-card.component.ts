@@ -9,6 +9,7 @@ import {
 	viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { TravellingCoverService } from '@core/services/browser/travelling-cover.service';
 import { DownloadBadgeComponent } from '@features/books/components/download-badge/download-badge.component';
 import { BookMenuService } from '@features/books/services/book-menu.service';
 import { BookList, BookSummary } from '@models/book.models';
@@ -74,6 +75,7 @@ const regionNames = new Intl.DisplayNames(['pt-BR'], { type: 'region' });
 })
 export class BookCardComponent implements OnInit {
 	protected bookMenu = inject(BookMenuService);
+	protected travellingCover = inject(TravellingCoverService);
 
 	book = input.required<BookCardData>();
 	layout = input<BookCardLayout>('grid');

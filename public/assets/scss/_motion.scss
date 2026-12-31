@@ -22,6 +22,9 @@
 	--motion-ease: cubic-bezier(0, 0, 0.2, 1);
 	--motion-feedback: calc(150ms * var(--motion-scale));
 	--motion-cover: calc(200ms * var(--motion-scale));
+	// Between pages, and for the cover that goes from a card to its book.
+	--motion-page: calc(200ms * var(--motion-scale));
+	--motion-travel: calc(300ms * var(--motion-scale));
 	--motion-menu-in: calc(150ms * var(--motion-scale));
 	--motion-menu-out: calc(100ms * var(--motion-scale));
 	--motion-dialog-in: calc(200ms * var(--motion-scale));
@@ -130,6 +133,24 @@
 	// be gone before the drawer is.
 	.drawer-content-leave {
 		animation: motion-hold var(--motion-drawer-out);
+	}
+
+	::view-transition-old(root),
+	::view-transition-new(root) {
+		animation-duration: var(--motion-page);
+	}
+
+	// The only thing that changes size in a movement: it is the same cover.
+	::view-transition-group(book-cover) {
+		animation-duration: var(--motion-travel);
+		animation-timing-function: var(--motion-ease);
+	}
+
+	::view-transition-old(book-cover),
+	::view-transition-new(book-cover) {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 
 	// Fades an image in over its placeholder, which stays until it is covered.
