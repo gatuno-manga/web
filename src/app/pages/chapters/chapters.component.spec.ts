@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { signal } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
@@ -8,6 +8,7 @@ import { ModalNotificationService } from '@core/services/notification/modal-noti
 import { NotificationService } from '@core/services/notification/notification.service';
 import { BookService } from '@features/books/services/book.service';
 import { DownloadService } from '@features/books/services/download.service';
+import { DocumentReaderComponent } from '@features/reading/components/readers';
 import { ChapterService } from '@features/reading/services/chapter.service';
 import { ReadingProgressService } from '@features/reading/services/reading-progress.service';
 import { UnifiedReadingProgressService } from '@features/reading/services/unified-reading-progress.service';
@@ -368,6 +369,103 @@ describe('ChaptersComponent', () => {
 		it('should start over an image chapter that was read to the last page', async () => {
 			await openChapterSavedAt(9, { contentType: 'image', pages });
 			expect(component.savedPageIndex()).toBe(0);
+		});
+	});
+
+	describe('saved position of a PDF', () => {
+		@Component({ template: '' })
+		class EmptyPage {
+			src = input<unknown>();
+			page = input<unknown>();
+			zoom = input<unknown>();
+			onLoadComplete = input<unknown>();
+			onError = input<unknown>();
+		}
+		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+		const loadPdf = async () => {
+			component.documentReader?.pdfPageComponent.set(EmptyPage);
+			component.documentReader?.onPdfLoaded({
+				numPages: 10,
+				getPage: async () => ({
+					getViewport: () => ({ width: 600, height: 800 }),
+				}),
+			} as any);
+			await wait(500);
+		};
+		let saveSpy: jasmine.Spy;
+		let readSpy: jasmine.Spy;
+		let answerProgress: (pageIndex?: number) => void;
+
+		beforeEach(async () => {
+			spyOn<any>(
+				DocumentReaderComponent.prototype,
+				'loadPdfComponent',
+			).and.resolveTo();
+			spyOn<any>(component, 'resolveChapterData').and.callFake(
+				async (id: unknown) => {
+					// Long enough for the reader of the last chapter to go away.
+					await wait(50);
+					return {
+						id,
+						bookId: 'b',
+						index: 1,
+						contentType: 'document',
+						documentFormat: 'pdf',
+						documentPath: `/${id}.pdf`,
+						pages: [],
+					};
+				},
+			);
+			const progress = TestBed.inject(UnifiedReadingProgressService);
+			saveSpy = spyOn(progress, 'saveProgress');
+			readSpy = spyOn(progress, 'markChapterRead').and.resolveTo();
+			spyOn(progress, 'getProgress').and.callFake((id) =>
+				id === 'A'
+					? Promise.resolve({ pageIndex: 8 } as any)
+					: new Promise((resolve) => {
+							answerProgress = (pageIndex) =>
+								resolve(
+									pageIndex === undefined
+										? undefined
+										: ({ pageIndex } as any),
+								);
+						}),
+			);
+			fixture.autoDetectChanges();
+			await component.loadChapter('A');
+			await wait(50);
+			void component.loadChapter('B');
+			await wait(150);
+			component['cdr'].markForCheck();
+			await wait(50);
+			expect(component.documentReader?.src()).toBe('/B.pdf');
+		});
+
+		afterEach(() => window.scrollTo(0, 0));
+
+		it('should not be passed on to the next chapter', async () => {
+			answerProgress();
+			await loadPdf();
+			expect(saveSpy).not.toHaveBeenCalledWith('B', 'b', 8);
+			expect(readSpy).not.toHaveBeenCalled();
+			expect(component.currentPage()).toBe(0);
+		});
+
+		it('should be restored when it arrives after the PDF', async () => {
+			await loadPdf();
+			expect(saveSpy).not.toHaveBeenCalled();
+			answerProgress(4);
+			await wait(500);
+			expect(component.currentPage()).toBe(4);
+			expect(readSpy).not.toHaveBeenCalled();
+		});
+
+		it('should be restored when it arrives before the PDF', async () => {
+			answerProgress(4);
+			await wait(300);
+			await loadPdf();
+			expect(component.currentPage()).toBe(4);
+			expect(readSpy).not.toHaveBeenCalled();
 		});
 	});
 

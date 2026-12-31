@@ -506,6 +506,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		this.chapterRead.set(false);
 		this.barsVisible.set(true);
 		this.pdfZoom.set(100);
+		this.savedPageIndex.set(0);
 		this.chapter.set(null);
 		this.revokeObjectUrls();
 		try {
