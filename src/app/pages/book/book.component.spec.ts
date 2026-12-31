@@ -1,12 +1,17 @@
-import { PLATFORM_ID } from '@angular/core';
+import { PLATFORM_ID, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, ParamMap } from '@angular/router';
+import { UserTokenService } from '@core/services/auth/user-token.service';
 import { MetaDataService } from '@core/services/browser/meta-data.service';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
+import { MqttService } from '@core/services/realtime/mqtt.service';
 import { ENVIRONMENT } from '@core/tokens/environment.token';
 import { BookService } from '@features/books/services/book.service';
+import { ChapterService } from '@features/reading/services/chapter.service';
+import { UnifiedReadingProgressService } from '@features/reading/services/unified-reading-progress.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
-import { Subject } from 'rxjs';
+import { BehaviorSubject, EMPTY, of, Subject } from 'rxjs';
 import { BookComponent } from './book.component';
 
 describe('BookComponent', () => {
@@ -70,6 +75,127 @@ describe('BookComponent', () => {
 		chapters.next([]);
 		await saved;
 		expect(ongoingWork.isWorking()).toBeFalse();
+	});
+});
+
+describe('BookComponent reading state', () => {
+	let component: BookComponent;
+	let fixture: ComponentFixture<BookComponent>;
+	let params: BehaviorSubject<ParamMap>;
+	let bookService: BookService;
+	let progress: Record<string, { chapterId: string; pageIndex: number }>;
+	const loggedIn = signal(true);
+	const chapters: Record<string, any> = {
+		c1: {
+			id: 'c1',
+			index: 1,
+			languageCode: 'pt-BR',
+			pages: [{}, {}],
+			next: 'c2',
+		},
+		c2: { id: 'c2', index: 2.5, languageCode: 'pt-BR', pages: [{}, {}] },
+	};
+
+	const open = async (id: string) => {
+		params.next(convertToParamMap({ id }));
+		// The component does not expose when the progress is loaded.
+		await new Promise((resolve) => setTimeout(resolve));
+	};
+
+	beforeEach(async () => {
+		loggedIn.set(true);
+		progress = {};
+		params = new BehaviorSubject(convertToParamMap({ id: 'new' }));
+
+		await TestBed.configureTestingModule({
+			imports: [BookComponent, SharedTestingModule],
+			providers: [
+				{ provide: ActivatedRoute, useValue: { paramMap: params } },
+				{
+					provide: UnifiedReadingProgressService,
+					useValue: {
+						getLastProgressForBook: async (id: string) =>
+							progress[id],
+					},
+				},
+				{
+					provide: ChapterService,
+					useValue: { getChapter: (id: string) => of(chapters[id]) },
+				},
+				{
+					provide: UserTokenService,
+					useValue: {
+						hasValidAccessTokenSignal: loggedIn,
+						isAdminSignal: signal(false),
+					},
+				},
+				{
+					provide: MqttService,
+					useValue: {
+						isConnected: () => true,
+						watchBook: () => EMPTY,
+					},
+				},
+			],
+		})
+			.overrideComponent(BookComponent, { set: { template: '' } })
+			.compileComponents();
+
+		bookService = TestBed.inject(BookService);
+		spyOn(bookService, 'getBook').and.callFake((id) =>
+			of({ id, title: 'Lâmina Rubra' } as any),
+		);
+		spyOn(bookService, 'getReadStates').and.returnValue(
+			of([
+				{ languageCode: 'pt-BR', read: true },
+				{ languageCode: 'pt-BR', read: false },
+				{ languageCode: 'en', read: false },
+			]),
+		);
+		fixture = TestBed.createComponent(BookComponent);
+		component = fixture.componentInstance;
+		fixture.detectChanges();
+		await fixture.whenStable();
+	});
+
+	it('invites to start a book that was never opened', () => {
+		expect(component.readingLabel()).toBe('Começar a ler');
+		expect(component.readCount()).toBeNull();
+	});
+
+	it('names the chapter that is still being read', async () => {
+		progress['b1'] = { chapterId: 'c1', pageIndex: 0 };
+		await open('b1');
+
+		expect(component.readingLabel()).toBe('Continuar · Cap. 1');
+		expect(component.readCount()).toEqual({ read: 1, total: 2 });
+	});
+
+	it('names the next chapter once the last one was finished, as that is what opens', async () => {
+		progress['b1'] = { chapterId: 'c1', pageIndex: 1 };
+		await open('b1');
+
+		expect(component.readingLabel()).toBe('Continuar · Cap. 2,5');
+	});
+
+	it('does not carry the reading state over to another book', async () => {
+		progress['b1'] = { chapterId: 'c1', pageIndex: 0 };
+		await open('b1');
+		await open('b2');
+
+		expect(component.lastReadChapterId).toBeNull();
+		expect(component.hasReadPartially()).toBeFalse();
+		expect(component.readingLabel()).toBe('Começar a ler');
+		expect(component.readCount()).toBeNull();
+	});
+
+	it('does not ask for the read chapters of an anonymous reader', async () => {
+		loggedIn.set(false);
+		progress['b1'] = { chapterId: 'c1', pageIndex: 0 };
+		await open('b1');
+
+		expect(component.readingLabel()).toBe('Continuar · Cap. 1');
+		expect(bookService.getReadStates).not.toHaveBeenCalled();
 	});
 });
 

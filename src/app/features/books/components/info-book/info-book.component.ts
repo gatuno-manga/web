@@ -66,7 +66,6 @@ import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
 import { SelectComponent } from '@ui/atoms/inputs/select/select.component';
 import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
-import { BlurhashComponent } from '@ui/molecules/blurhash/blurhash.component';
 import {
 	AddRelatedBookModalComponent,
 	BookAltTitlesModalComponent,
@@ -86,10 +85,10 @@ import {
 import { ContextMenuService } from '@ui/organisms/context-menu/context-menu.service';
 import { ImageViewerComponent } from '@ui/organisms/image-viewer/image-viewer.component';
 import { firstValueFrom, Subscription } from 'rxjs';
+import { BookCardComponent } from '../book-card/book-card.component';
 import { BookReviewFormComponent } from '../book-review-form/book-review-form.component';
 import { BookReviewsListComponent } from '../book-reviews-list/book-reviews-list.component';
 import { ChapterGroupComponent } from '../chapter-group/chapter-group.component';
-import { ItemBookComponent } from '../item-book/item-book.component';
 
 enum tab {
 	chapters = 0,
@@ -119,8 +118,7 @@ interface ModulesLoad {
 		SelectComponent,
 		ChapterGroupComponent,
 		ImageViewerComponent,
-		BlurhashComponent,
-		ItemBookComponent,
+		BookCardComponent,
 		DragDropModule,
 		BookReviewFormComponent,
 		BookReviewsListComponent,
@@ -220,8 +218,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 			[
 				{
 					value: 'all',
-					label: 'Todos os Idiomas',
-					imageUrl: flagPipe.transform('un'),
+					label: 'Todos os idiomas',
 				},
 			];
 		for (const lang of this.availableLanguages()) {
@@ -313,7 +310,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	editingCover = signal<Cover | null>(null);
 
 	@ViewChild('selector') selector!: ElementRef<HTMLDivElement>;
-	@ViewChildren('tabEl') tabEls!: QueryList<ElementRef<HTMLSpanElement>>;
+	@ViewChildren('tabEl') tabEls!: QueryList<ElementRef<HTMLButtonElement>>;
 	@ViewChild('container') containerElement!: ElementRef<HTMLDivElement>;
 	@ViewChild('scrollSentinel') scrollSentinel?: ElementRef<HTMLDivElement>;
 
@@ -475,10 +472,10 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		});
 		this.location.replaceState(this.router.serializeUrl(urlTree));
 
-		let clickedElement: HTMLSpanElement | undefined;
+		let clickedElement: HTMLButtonElement | undefined;
 
 		if (event) {
-			clickedElement = event.target as HTMLSpanElement;
+			clickedElement = event.target as HTMLButtonElement;
 		} else {
 			// Find element by tab name if no event
 			const index = this.tabsList.findIndex((t) => t.id === tabName);
@@ -507,7 +504,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		this.observeActiveTab();
 	}
 
-	private updateSelectorPosition(element?: HTMLSpanElement) {
+	private updateSelectorPosition(element?: HTMLButtonElement) {
 		if (!this.selector?.nativeElement) return;
 
 		let targetElement = element;
@@ -654,7 +651,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		const contentType = chapter.contentType || ContentTypes.IMAGE;
 		switch (contentType) {
 			case ContentTypes.TEXT:
-				return 'book';
+				return 'type';
 			case ContentTypes.DOCUMENT:
 				return 'file';
 			default:
@@ -832,15 +829,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		this.chaptersDownloadStatus.set(statusMap);
 	}
 
-	async downloadChapter(
-		chapterList: Chapterlist,
-		event?: Event,
-	): Promise<void> {
-		if (event) {
-			event.preventDefault();
-			event.stopPropagation();
-		}
-
+	async downloadChapter(chapterList: Chapterlist): Promise<void> {
 		if (
 			this.chaptersDownloadStatus().get(chapterList.id) ===
 				'downloaded' ||
@@ -878,12 +867,23 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		}
 	}
 
-	async deleteChapterDownload(chapter: Chapterlist, event?: Event) {
-		if (event) {
-			event.preventDefault();
-			event.stopPropagation();
-		}
+	onDownloadClick(chapter: Chapterlist, event: Event) {
+		// The download control is inside the link that opens the chapter.
+		event.preventDefault();
+		event.stopPropagation();
 
+		const status = this.chaptersDownloadStatus().get(chapter.id);
+		if (status === 'downloaded') {
+			this.deleteChapterDownload(chapter);
+		} else if (
+			status !== 'pending' &&
+			this.userService.hasPermission('books:download')
+		) {
+			this.downloadChapter(chapter);
+		}
+	}
+
+	async deleteChapterDownload(chapter: Chapterlist) {
 		this.modalService.show(
 			'Excluir Download',
 			`Deseja excluir o capítulo ${chapter.index}${chapter.title ? ` - ${chapter.title}` : ''} dos downloads?`,
