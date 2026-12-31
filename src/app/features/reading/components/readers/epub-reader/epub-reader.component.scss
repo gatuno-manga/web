@@ -1,4 +1,5 @@
 @use 'mixins' as *;
+@use 'motion';
 
 :host {
 	display: block;
@@ -28,6 +29,7 @@ app-text-reader:focus {
 	word-spacing: 0;
 	text-align: left;
 	cursor: pointer;
+	@include motion.feedback;
 
 	span {
 		flex: 1;

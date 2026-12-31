@@ -1,4 +1,5 @@
 @use 'mixins';
+@use 'motion';
 
 // Height of the side panels in the design; they grow on taller screens.
 $scene-height: 1024px;
@@ -101,6 +102,7 @@ $panel-reach: 545px;
 	border: none;
 	border-radius: 8px;
 	cursor: pointer;
+	@include motion.feedback;
 
 	span {
 		font-family: var(--font-ui);
@@ -170,17 +172,13 @@ $panel-reach: 545px;
 .cat-closed {
 	position: absolute;
 	inset: 0;
-	visibility: hidden;
+	opacity: 0;
+	transition: opacity var(--motion-login-cat) var(--motion-ease);
 }
 
-.cat--eyes-closed {
-	.cat-open {
-		visibility: hidden;
-	}
-
-	.cat-closed {
-		visibility: visible;
-	}
+// The closed eyes come with the whole face, which hides the open ones under it.
+.cat--eyes-closed .cat-closed {
+	opacity: 1;
 }
 
 .paw {

@@ -1,3 +1,5 @@
+@use 'motion';
+
 :host,
 .list {
 	display: flex;
@@ -62,6 +64,7 @@ li {
 	min-height: 52px;
 	padding: 8px 12px;
 	border-radius: 8px;
+	@include motion.feedback;
 
 	&:hover {
 		background-color: var(--hover-color);
@@ -149,6 +152,7 @@ footer {
 		font-size: 14px;
 		font-weight: 500;
 		cursor: pointer;
+		@include motion.feedback;
 
 		&:hover {
 			color: var(--primary-color);

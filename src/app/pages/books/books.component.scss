@@ -1,4 +1,5 @@
 @use 'mixins';
+@use 'motion';
 
 :host {
 	display: block;
@@ -79,7 +80,7 @@
 	font-family: var(--font-ui);
 	font-size: 14px;
 	font-weight: 600;
-	transition: border-color 0.2s ease-out;
+	@include motion.feedback;
 
 	&:hover {
 		border-color: var(--primary-color);
@@ -148,6 +149,10 @@
 		display: inline-block;
 		animation: dot-pulse 1.4s infinite ease-in-out both;
 		transform: translateZ(0);
+
+		@media (prefers-reduced-motion: reduce) {
+			animation: none;
+		}
 
 		&:nth-child(1) {
 			animation-delay: -0.32s;

@@ -3,7 +3,6 @@ import {
 	Component,
 	ElementRef,
 	input,
-	signal,
 	viewChild,
 } from '@angular/core';
 import { IconsComponent } from '../icons/icons.component';
@@ -57,38 +56,13 @@ export class IconButtonComponent {
 	/** Estado ligado/desligado, quando o botão é um alternador */
 	ariaPressed = input<boolean | null>(null, { alias: 'aria-pressed' });
 
-	/** Ativa o efeito de onda ao clicar */
-	hasRipple = input<boolean>(true);
-
 	/** Faz com que o botão fique transparente e só apareça no hover */
 	hoverOnly = input<boolean>(false);
-
-	/** Estado interno para gerenciar múltiplos ripples simulâneos */
-	ripples = signal<{ x: number; y: number; id: number }[]>([]);
-	private rippleId = 0;
 
 	private button =
 		viewChild.required<ElementRef<HTMLButtonElement>>('button');
 
 	focus() {
 		this.button().nativeElement.focus();
-	}
-
-	createRipple(event: MouseEvent) {
-		if (!this.hasRipple() || this.disabled()) return;
-
-		const button = event.currentTarget as HTMLElement;
-		const rect = button.getBoundingClientRect();
-
-		const x = event.clientX - rect.left;
-		const y = event.clientY - rect.top;
-
-		const id = this.rippleId++;
-		this.ripples.update((r) => [...r, { x, y, id }]);
-
-		// Remove o ripple após a animação (600ms)
-		setTimeout(() => {
-			this.ripples.update((r) => r.filter((ripple) => ripple.id !== id));
-		}, 600);
 	}
 }

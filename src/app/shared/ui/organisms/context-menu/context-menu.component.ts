@@ -47,6 +47,7 @@ export class ContextMenuComponent {
 				}
 				this.bodyScrollService.disableScroll();
 			} else {
+				this.returnFocus();
 				this.bodyScrollService.enableScroll();
 			}
 		});
@@ -76,9 +77,7 @@ export class ContextMenuComponent {
 	}
 
 	closeMenu() {
-		if (this.menuElement?.nativeElement.contains(document.activeElement)) {
-			this.opener?.focus({ preventScroll: true });
-		}
+		this.returnFocus();
 		this.contextMenuService.close();
 	}
 
@@ -138,13 +137,25 @@ export class ContextMenuComponent {
 	}
 
 	private takeFocus() {
-		if (!this.menuElement) return;
+		if (!this.menuElement || !this.state().visible) return;
 
 		const focused = document.activeElement as HTMLElement | null;
 		if (!this.menuElement.nativeElement.contains(focused)) {
 			this.opener = focused;
 		}
 		this.menuItems()[0]?.focus({ preventScroll: true });
+	}
+
+	private returnFocus() {
+		const menu = this.menuElement?.nativeElement;
+		if (!menu?.contains(document.activeElement)) return;
+
+		this.opener?.focus({ preventScroll: true });
+		// O menu fica na página até a animação de saída terminar, e o elemento
+		// que o abriu pode não aceitar o foco.
+		if (menu.contains(document.activeElement)) {
+			(document.activeElement as HTMLElement).blur();
+		}
 	}
 
 	private adjustPosition() {

@@ -1,4 +1,5 @@
 @use 'mixins';
+@use 'motion';
 
 $stacked-card: 600px;
 
@@ -113,7 +114,9 @@ $stacked-card: 600px;
 		'cover chapters chapters';
 	row-gap: 12px;
 	border-color: rgb(from var(--app-text-color) r g b / 0.1);
-	transition: background-color 0.2s ease-out, border-color 0.2s ease-out;
+	transition:
+		background-color var(--motion-cover) var(--motion-ease),
+		border-color var(--motion-cover) var(--motion-ease);
 
 	&::before {
 		content: '';
@@ -123,7 +126,7 @@ $stacked-card: 600px;
 		box-shadow: 0 6px 26px color-mix(in srgb, var(--glow-color) 50%, transparent);
 		opacity: 0;
 		pointer-events: none;
-		transition: opacity 0.2s ease-out;
+		transition: opacity var(--motion-cover) var(--motion-ease);
 	}
 }
 
@@ -262,7 +265,7 @@ $stacked-card: 600px;
 	font-weight: 600;
 	line-height: 1.2;
 	cursor: pointer;
-	transition: filter 0.2s ease-out, background-color 0.2s ease-out;
+	@include motion.feedback;
 
 	&:hover {
 		background-color: var(--hover-color);
@@ -443,13 +446,5 @@ $stacked-card: 600px;
 
 	.resume {
 		height: 44px;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.card,
-	.card::before,
-	.action {
-		transition: none;
 	}
 }

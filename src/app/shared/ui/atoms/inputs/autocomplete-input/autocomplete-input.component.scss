@@ -13,7 +13,9 @@
 	border: 2px solid transparent;
 	border-radius: 8px;
 	height: 48px;
-	transition: border-color 0.3s ease, box-shadow 0.3s ease;
+	transition:
+		border-color var(--motion-feedback) var(--motion-ease),
+		box-shadow var(--motion-feedback) var(--motion-ease);
 
 	&.focused {
 		border-color: var(--primary-color);
@@ -81,7 +83,7 @@
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	transition: background 0.2s;
+	transition: background-color var(--motion-feedback) var(--motion-ease);
 
 	&:hover {
 		background: rgba(255, 255, 255, 0.1);

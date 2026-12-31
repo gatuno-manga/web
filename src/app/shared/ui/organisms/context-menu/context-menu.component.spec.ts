@@ -69,6 +69,19 @@ describe('ContextMenuComponent', () => {
 		expect(service.state().visible).toBeFalse();
 	});
 
+	it('does not run a disabled item, and stays open', () => {
+		const spy = jasmine.createSpy('action');
+		service.open(new MouseEvent('contextmenu'), [
+			{ label: 'Action', action: spy, disabled: true },
+		]);
+		fixture.detectChanges();
+
+		fixture.debugElement.query(By.css('.menu-item')).nativeElement.click();
+
+		expect(spy).not.toHaveBeenCalled();
+		expect(service.state().visible).toBeTrue();
+	});
+
 	it('should close on outside click', () => {
 		service.open(new MouseEvent('contextmenu'), [{ label: 'Test' }]);
 		fixture.detectChanges();
@@ -200,6 +213,32 @@ describe('ContextMenuComponent', () => {
 			press('Escape');
 
 			expect(service.state().visible).toBeFalse();
+			expect(document.activeElement).toBe(opener);
+		});
+
+		it('does not keep the focus in the menu that leaves when nothing opened it', async () => {
+			opener.blur();
+			await open();
+			expect(focusedLabel()).toBe('Abrir');
+			press('Escape');
+
+			expect(document.activeElement).toBe(document.body);
+		});
+
+		it('does not take the focus when it closes before the first frame', async () => {
+			service.open(new MouseEvent('contextmenu'), [{ label: 'Abrir' }]);
+			fixture.detectChanges();
+			service.close();
+			await nextFrame();
+
+			expect(document.activeElement).toBe(opener);
+		});
+
+		it('gives the focus back when the service closes the menu', async () => {
+			await open();
+			service.close();
+			fixture.detectChanges();
+
 			expect(document.activeElement).toBe(opener);
 		});
 
