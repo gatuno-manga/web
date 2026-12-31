@@ -306,5 +306,16 @@ describe('AuthService', () => {
 			});
 			req.flush(mockRes);
 		});
+
+		it('verifyPasskeyAuthentication should call verify endpoint without email', () => {
+			service.verifyPasskeyAuthentication(mockAssertion).subscribe();
+
+			const req = httpMock.expectOne(
+				'/auth/passkeys/authenticate/verify',
+			);
+			expect(req.request.method).toBe('POST');
+			expect(req.request.body).toEqual({ response: mockAssertion });
+			req.flush({});
+		});
 	});
 });
