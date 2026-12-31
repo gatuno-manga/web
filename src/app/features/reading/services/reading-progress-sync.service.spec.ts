@@ -11,7 +11,10 @@ import { ENVIRONMENT } from '@core/tokens/environment.token';
 import { WINDOW } from '@core/tokens/window.token';
 import { SyncResponse } from '@models/reading-progress-events.model';
 import { BehaviorSubject, Subject } from 'rxjs';
-import { ReadingProgressService } from './reading-progress.service';
+import {
+	ReadingProgress,
+	ReadingProgressService,
+} from './reading-progress.service';
 import { ReadingProgressSyncService } from './reading-progress-sync.service';
 
 describe('ReadingProgressSyncService', () => {
@@ -46,6 +49,8 @@ describe('ReadingProgressSyncService', () => {
 			[
 				'saveProgress',
 				'getProgress',
+				'storeServerProgress',
+				'markSynced',
 				'enqueueSync',
 				'getCurrentUserId',
 				'enqueuePendingReadMark',
@@ -196,6 +201,32 @@ describe('ReadingProgressSyncService', () => {
 		const result = await getProgressPromise;
 		expect(result).toEqual(mockLocalProgress);
 	});
+
+	it('should open at the local page when the server takes too long, because nothing is stored meanwhile', fakeAsync(() => {
+		const local = { pageIndex: 5 } as ReadingProgress;
+		localProgressServiceSpy.getProgress.and.resolveTo(local);
+		let opened: ReadingProgress | undefined;
+		service.getProgress('c1').then((progress) => {
+			opened = progress;
+		});
+		tick();
+		const stalled = httpMock.expectOne(
+			'users/me/reading-progress/chapter/c1',
+		);
+
+		tick(4_999);
+		expect(opened).toBeUndefined();
+		tick(1);
+		expect(opened).toBe(local);
+
+		// A resposta atrasada ainda vale para a próxima abertura.
+		const remote = { chapterId: 'c1', pageIndex: 9 };
+		stalled.flush({ data: remote });
+		tick();
+		const [stored] =
+			localProgressServiceSpy.storeServerProgress.calls.mostRecent().args;
+		expect(stored).toEqual(jasmine.objectContaining(remote));
+	}));
 
 	describe('chapter read marking and offline flush', () => {
 		it('should POST chapters/:id/read when online and authenticated', fakeAsync(() => {

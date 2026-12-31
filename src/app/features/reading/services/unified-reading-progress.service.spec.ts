@@ -1,8 +1,14 @@
+import {
+	HttpClientTestingModule,
+	HttpTestingController,
+} from '@angular/common/http/testing';
 import { PLATFORM_ID, signal } from '@angular/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
-import { Subject } from 'rxjs';
+import { MqttService } from '@core/services/realtime/mqtt.service';
+import { NetworkStatusService } from '@core/services/realtime/network-status.service';
+import { EMPTY, Subject } from 'rxjs';
 import { ReadingProgressService } from './reading-progress.service';
 import { ReadingProgressSyncService } from './reading-progress-sync.service';
 import { UnifiedReadingProgressService } from './unified-reading-progress.service';
@@ -299,4 +305,168 @@ describe('UnifiedReadingProgressService pending sync', () => {
 
 		expect(sentPages()).toEqual([]);
 	}));
+});
+
+describe('UnifiedReadingProgressService following the server', () => {
+	const API = 'users/me/reading-progress';
+	const T1 = '2026-01-01T10:00:00.000Z';
+	const T2 = '2026-01-01T12:00:00.000Z';
+	let service: UnifiedReadingProgressService;
+	let local: ReadingProgressService;
+	let http: HttpTestingController;
+
+	const serverRow = (pageIndex: number, updatedAt: string) => ({
+		id: 'row-1',
+		chapterId: 'follow-1',
+		bookId: 'book-1',
+		pageIndex,
+		updatedAt,
+	});
+
+	const request = async (method: string, url: string) => {
+		for (let attempt = 0; attempt < 100; attempt++) {
+			const [found] = http.match({ method, url });
+			if (found) return found;
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		}
+		throw new Error(`${method} ${url} was not sent`);
+	};
+
+	const saveAndSync = async (pageIndex: number, updatedAt: string) => {
+		const saved = service.saveProgressImmediate(
+			'follow-1',
+			'book-1',
+			pageIndex,
+		);
+		(await request('POST', API)).flush({
+			data: serverRow(pageIndex, updatedAt),
+		});
+		await saved;
+	};
+
+	const openWithServerAt = async (pageIndex: number, updatedAt: string) => {
+		const opened = service.getProgress('follow-1');
+		(await request('GET', `${API}/chapter/follow-1`)).flush({
+			data: serverRow(pageIndex, updatedAt),
+		});
+		return (await opened)?.pageIndex;
+	};
+
+	beforeEach(async () => {
+		const token = [
+			btoa(JSON.stringify({ alg: 'HS256' })),
+			btoa(JSON.stringify({ sub: 'user-follow' })),
+			'sig',
+		].join('.');
+		TestBed.configureTestingModule({
+			imports: [HttpClientTestingModule],
+			providers: [
+				{ provide: PLATFORM_ID, useValue: 'browser' },
+				{
+					provide: MqttService,
+					useValue: { connected$: EMPTY, progressSynced$: EMPTY },
+				},
+				{
+					provide: NetworkStatusService,
+					useValue: { wentOnline$: EMPTY, isOffline: () => false },
+				},
+				{
+					provide: UserTokenService,
+					useValue: {
+						accessToken: token,
+						userIdSignal: signal('user-follow'),
+						hasValidAccessToken: true,
+						hasValidRefreshToken: true,
+					},
+				},
+			],
+		});
+		service = TestBed.inject(UnifiedReadingProgressService);
+		local = TestBed.inject(ReadingProgressService);
+		http = TestBed.inject(HttpTestingController);
+		await local.deleteProgress('follow-1');
+	});
+
+	it('should open at the page read later on another device and keep it for offline use', async () => {
+		await saveAndSync(3, T1);
+
+		expect(await openWithServerAt(9, T2)).toBe(9);
+		expect((await local.getProgress('follow-1'))?.pageIndex).toBe(9);
+	});
+
+	it('should follow another device that went back, because the newest wins and not the highest page', async () => {
+		await saveAndSync(9, T1);
+
+		expect(await openWithServerAt(2, T2)).toBe(2);
+		expect((await local.getProgress('follow-1'))?.pageIndex).toBe(2);
+	});
+
+	it('should keep a page this browser has not sent yet, whatever the server has', async () => {
+		await saveAndSync(3, T1);
+		await local.saveProgress('follow-1', 'book-1', 5);
+
+		expect(await openWithServerAt(9, '2100-01-01T00:00:00.000Z')).toBe(5);
+		expect((await local.getProgress('follow-1'))?.pageIndex).toBe(5);
+	});
+
+	it('should ignore a list fetched before a newer save was accepted', async () => {
+		const synced = service.syncAll();
+		const list = await request('GET', API);
+		await saveAndSync(9, T2);
+
+		list.flush({ data: [serverRow(3, T1)] });
+		await synced;
+
+		expect((await local.getProgress('follow-1'))?.pageIndex).toBe(9);
+	});
+
+	it('should still treat as unsent a page turned while the previous one was being sent', async () => {
+		const saved = service.saveProgressImmediate('follow-1', 'book-1', 3);
+		const sent = await request('POST', API);
+		await local.saveProgress(
+			'follow-1',
+			'book-1',
+			4,
+			undefined,
+			new Date(Date.now() + 1_000),
+		);
+		sent.flush({ data: serverRow(3, T1) });
+		await saved;
+
+		expect(await openWithServerAt(3, T1)).toBe(4);
+	});
+
+	it('should follow the server for every chapter in the login sync, except the unsent ones', async () => {
+		await saveAndSync(9, T1);
+		await local.deleteProgress('follow-2');
+		await local.saveProgress('follow-2', 'book-1', 1);
+
+		const synced = service.syncAll();
+		(await request('GET', API)).flush({
+			data: [
+				serverRow(2, T2),
+				{ ...serverRow(8, T2), chapterId: 'follow-2' },
+			],
+		});
+		await synced;
+
+		expect((await local.getProgress('follow-1'))?.pageIndex).toBe(2);
+		expect((await local.getProgress('follow-2'))?.pageIndex).toBe(1);
+	});
+
+	it('should follow the server after it settles a bulk upload', async () => {
+		await local.saveProgress('follow-1', 'book-1', 5);
+
+		const uploaded = service.syncLocalHistoryToServer();
+		(await request('POST', `${API}/sync`)).flush({
+			data: {
+				synced: [],
+				conflicts: [{ remote: serverRow(8, T1) }],
+				lastSyncAt: T1,
+			},
+		});
+		await uploaded;
+
+		expect((await local.getProgress('follow-1'))?.pageIndex).toBe(8);
+	});
 });

@@ -1,5 +1,6 @@
 import { isPlatformBrowser } from '@angular/common';
 import { Inject, Injectable, PLATFORM_ID } from '@angular/core';
+import { RemoteReadingProgress } from '@models/reading-progress-events.model';
 
 export interface ReadingProgress {
 	id: string; // Chave composta: `${userId}_${chapterId}`
@@ -8,6 +9,11 @@ export interface ReadingProgress {
 	userId: string; // 'guest' para usuários não logados
 	pageIndex: number;
 	updatedAt: Date;
+	/**
+	 * Data do servidor para a versão gravada aqui. `null` é um progresso ainda
+	 * não aceito pelo servidor; ausente, um registro anterior a este campo.
+	 */
+	syncedAt?: Date | null;
 }
 
 export interface SyncQueueItem {
@@ -163,6 +169,7 @@ export class ReadingProgressService {
 					userId: targetUserId,
 					pageIndex,
 					updatedAt: updatedAt || new Date(),
+					syncedAt: null,
 				};
 
 				const request = store.put(progress);
@@ -178,6 +185,83 @@ export class ReadingProgressService {
 		} catch (error) {
 			console.error('Erro ao salvar progresso de leitura:', error);
 		}
+	}
+
+	/**
+	 * Segue o progresso do servidor, mesmo para uma página menor, exceto se
+	 * este navegador tem um progresso ainda não enviado. Devolve o que valeu.
+	 */
+	async storeServerProgress(
+		remote: RemoteReadingProgress,
+		userId?: string,
+	): Promise<ReadingProgress | undefined> {
+		const serverDate = new Date(remote.updatedAt ?? remote.timestamp);
+
+		return this.updateProgress(remote.chapterId, userId, (local, key) =>
+			local && this.isAheadOfServer(local, serverDate)
+				? local
+				: {
+						...key,
+						chapterId: remote.chapterId,
+						bookId: remote.bookId,
+						pageIndex: remote.pageIndex,
+						updatedAt: serverDate,
+						syncedAt: serverDate,
+					},
+		);
+	}
+
+	/**
+	 * Registra que o servidor aceitou o progresso gravado em `savedAt`. Uma
+	 * página virada durante o envio continua pendente.
+	 */
+	async markSynced(
+		chapterId: string,
+		savedAt: Date,
+		syncedAt: Date,
+		userId?: string,
+	): Promise<void> {
+		await this.updateProgress(chapterId, userId, (local) =>
+			local && new Date(local.updatedAt) <= savedAt
+				? { ...local, syncedAt }
+				: local,
+		);
+	}
+
+	/** Uma resposta do servidor pode chegar depois de outra mais nova. */
+	private isAheadOfServer(local: ReadingProgress, serverDate: Date): boolean {
+		return (
+			local.syncedAt === null ||
+			new Date(local.syncedAt ?? local.updatedAt) > serverDate
+		);
+	}
+
+	/** Lê e grava na mesma transação, para não desfazer uma página virada no meio. */
+	private async updateProgress(
+		chapterId: string,
+		userId: string | undefined,
+		update: (
+			local: ReadingProgress | undefined,
+			key: { id: string; userId: string },
+		) => ReadingProgress | undefined,
+	): Promise<ReadingProgress | undefined> {
+		if (!this.isBrowser || !this.dbPromise) return undefined;
+
+		const targetUserId = userId || this.currentUserId;
+		const id = this.generateKey(chapterId, targetUserId);
+
+		const db = await this.dbPromise;
+		const transaction = db.transaction([this.storeName], 'readwrite');
+		const store = transaction.objectStore(this.storeName);
+		const request = store.get(id);
+		let result: ReadingProgress | undefined;
+		request.onsuccess = () => {
+			const local = request.result as ReadingProgress | undefined;
+			result = update(local, { id, userId: targetUserId });
+			if (result && result !== local) store.put(result);
+		};
+		await this.awaitWriteTransaction(transaction);
+		return result;
 	}
 
 	/**

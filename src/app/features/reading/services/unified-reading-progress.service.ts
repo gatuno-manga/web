@@ -10,10 +10,7 @@ import {
 import { toObservable as signalToObservable } from '@angular/core/rxjs-interop';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
-import {
-	RemoteReadingProgress,
-	SaveProgressDto,
-} from '@models/reading-progress-events.model';
+import { SaveProgressDto } from '@models/reading-progress-events.model';
 import { payloadToken } from '@models/user.models';
 import { jwtDecode } from 'jwt-decode';
 import { fromEvent, merge, Subject } from 'rxjs';
@@ -138,6 +135,7 @@ export class UnifiedReadingProgressService implements OnDestroy {
 
 		// Garante que o índice da página nunca seja negativo
 		const safePageIndex = Math.max(0, pageIndex);
+		const timestamp = Date.now();
 
 		// Se usuário está autenticado, sincroniza com DEBOUNCE. Agenda antes de
 		// esperar o IndexedDB, porque a página pode ser fechada nesse intervalo.
@@ -146,14 +144,20 @@ export class UnifiedReadingProgressService implements OnDestroy {
 				chapterId,
 				bookId,
 				pageIndex: safePageIndex,
-				timestamp: Date.now(),
+				timestamp,
 				totalPages,
 				completed,
 			});
 		}
 
 		// Salva localmente INSTANTANEAMENTE
-		await this.localService.saveProgress(chapterId, bookId, safePageIndex);
+		await this.localService.saveProgress(
+			chapterId,
+			bookId,
+			safePageIndex,
+			undefined,
+			new Date(timestamp),
+		);
 	}
 
 	/**
@@ -169,13 +173,20 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		if (!this.isBrowser) return;
 
 		const safePageIndex = Math.max(0, pageIndex);
+		const timestamp = Date.now();
 
 		// Substitui o sync pendente deste capítulo
 		this.flushPendingSyncOfOtherChapter(chapterId);
 		this.cancelPendingSync();
 
 		// Salva localmente
-		await this.localService.saveProgress(chapterId, bookId, safePageIndex);
+		await this.localService.saveProgress(
+			chapterId,
+			bookId,
+			safePageIndex,
+			undefined,
+			new Date(timestamp),
+		);
 
 		// Sincroniza imediatamente se autenticado
 		if (this.userTokenService.hasValidAccessToken) {
@@ -183,7 +194,7 @@ export class UnifiedReadingProgressService implements OnDestroy {
 				chapterId,
 				bookId,
 				pageIndex: safePageIndex,
-				timestamp: Date.now(),
+				timestamp,
 				totalPages,
 				completed,
 			});
@@ -337,6 +348,7 @@ export class UnifiedReadingProgressService implements OnDestroy {
 				chapterId: p.chapterId,
 				bookId: p.bookId,
 				pageIndex: Math.max(0, p.pageIndex),
+				timestamp: new Date(p.updatedAt).getTime(),
 			}));
 
 			// Envia todos os progressos em uma única chamada
@@ -395,20 +407,6 @@ export class UnifiedReadingProgressService implements OnDestroy {
 
 	private setupSyncListener(): void {
 		if (!this.isBrowser) return;
-
-		this.syncService.progressSynced$
-			.pipe(takeUntil(this.destroy$))
-			.subscribe(async (remoteProgress: RemoteReadingProgress) => {
-				await this.localService.saveProgress(
-					remoteProgress.chapterId,
-					remoteProgress.bookId,
-					remoteProgress.pageIndex,
-					undefined,
-					remoteProgress.updatedAt
-						? new Date(remoteProgress.updatedAt)
-						: new Date(remoteProgress.timestamp),
-				);
-			});
 
 		this.syncService.progressDeleted$
 			.pipe(takeUntil(this.destroy$))

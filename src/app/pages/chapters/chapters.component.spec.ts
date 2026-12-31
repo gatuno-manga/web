@@ -272,6 +272,34 @@ describe('ChaptersComponent', () => {
 		expect(newComponent.bookBlurHash()).toBe('test-hash');
 	});
 
+	it('should not store the first pages in view while the saved position is still loading', async () => {
+		const progressService = TestBed.inject(UnifiedReadingProgressService);
+		let answer!: (progress: { pageIndex: number }) => void;
+		spyOn(progressService, 'getProgress').and.returnValue(
+			new Promise((resolve) => {
+				answer = resolve as typeof answer;
+			}),
+		);
+		const saveSpy = spyOn(progressService, 'saveProgress').and.resolveTo();
+		spyOn<any>(component, 'resolveChapterData').and.resolveTo({
+			id: 'ch-1',
+			bookId: 'book-1',
+			index: 1,
+			contentType: 'image',
+			pages: Array.from({ length: 10 }, () => ({})),
+		});
+
+		const loaded = component.loadChapter('ch-1');
+		await new Promise((resolve) => setTimeout(resolve));
+		component.onImageProgress({ pageIndex: 1, totalPages: 10 });
+		expect(saveSpy).not.toHaveBeenCalled();
+
+		answer({ pageIndex: 4 });
+		await loaded;
+		component.onImageProgress({ pageIndex: 5, totalPages: 10 });
+		expect(saveSpy).toHaveBeenCalledOnceWith('ch-1', 'book-1', 5);
+	});
+
 	describe('restoring the saved position', () => {
 		const openChapterSavedAt = async (
 			pageIndex: number,
