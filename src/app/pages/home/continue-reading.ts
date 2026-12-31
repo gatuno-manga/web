@@ -1,4 +1,5 @@
 import type { ReadingProgress } from '@features/reading/services/reading-progress.service';
+import { chapterTitle } from '@features/reading/utils/chapter-title';
 import { countReadChapters } from '@features/reading/utils/read-count';
 import { BookSummary, Chapter, ChapterReadState } from '@models/book.models';
 import { HeroProgress, ReaderHero, ShelfCard } from './home.models';
@@ -121,12 +122,4 @@ function chapterToOpen({ book, progress, chapter }: ReadingEntry): string {
 	return finished && hasOneLanguage && chapter?.next
 		? chapter.next
 		: progress.chapterId;
-}
-
-/** Scraped titles often repeat the number that is already shown. */
-function chapterTitle(chapter: Chapter): string {
-	return (chapter.title ?? '')
-		.replace(/^(cap[ií]tulo|cap|chapter|ch)\b\.?\s*\d+([.,]\d+)?/i, '')
-		.replace(/^[\s:.–—-]+/, '')
-		.replace(/[\s.]+$/, '');
 }

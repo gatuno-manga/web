@@ -1,31 +1,5 @@
-.websites {
-	max-width: 800px;
-	margin: 0 auto;
-	padding: 40px 20px 100px;
-	display: flex;
-	flex-direction: column;
-	gap: 2rem;
-}
-
-.page-header {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 1rem;
-
-	h1 {
-		margin: 0;
-	}
-}
-
-.back-link {
-	flex-basis: 100%;
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--primary-color);
-	text-decoration: none;
+.new {
+	margin-bottom: 2rem;
 }
 
 .card {

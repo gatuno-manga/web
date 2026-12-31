@@ -25,8 +25,6 @@ export interface DashboardProgress {
 		cover: string;
 		blurHash?: string;
 		dominantColor?: string;
-		processingChapters: number;
-		totalChapters: number;
 	}[];
 }
 
@@ -42,14 +40,8 @@ export interface QueueCounts {
 
 export interface QueueJobInfo {
 	id: string;
-	bookId?: string | null;
-	bookTitle: string;
-	chapterId?: string | null;
-	chapterTitle?: string | null;
-	urlOrigin?: string | null;
-	timestamp?: number;
-	delayed?: boolean;
-	processAt?: string | null;
+	bookId: string | null;
+	chapterId: string | null;
 }
 
 export interface QueueInfo {
@@ -59,10 +51,32 @@ export interface QueueInfo {
 	pendingJobs: QueueJobInfo[];
 }
 
-export interface QueueStats {
-	queues: QueueInfo[];
+export type WorkState =
+	| 'active'
+	| 'waiting'
+	| 'delayed'
+	| 'completed'
+	| 'failed';
+
+/** A job of a queue with the names that the API leaves out. */
+export interface QueueJob {
+	id: string;
+	state: WorkState;
+	bookId: string | null;
+	bookTitle: string | null;
+	chapter: { index: number; title: string } | null;
 }
 
-export interface RecentQueueEvent extends QueueJobInfo {
-	status: 'active' | 'completed' | 'failed';
+export interface JobQueue {
+	name: string;
+	counts: QueueCounts;
+	jobs: QueueJob[];
+}
+
+export interface RecentQueueEvent {
+	id: string;
+	bookId: string;
+	bookTitle: string;
+	timestamp: number;
+	state: WorkState;
 }

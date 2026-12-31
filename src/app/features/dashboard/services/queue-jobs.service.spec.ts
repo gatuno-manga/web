@@ -1,0 +1,119 @@
+import { TestBed } from '@angular/core/testing';
+import { BookService } from '@features/books/services/book.service';
+import { ChapterService } from '@features/reading/services/chapter.service';
+import { Chapter } from '@models/book.models';
+import { JobQueue, QueueInfo } from '@models/dashboard.models';
+import { of, throwError } from 'rxjs';
+import { DashboardService } from './dashboard.service';
+import { QueueJobsService } from './queue-jobs.service';
+
+const bookQueue: QueueInfo = {
+	name: 'book-update-queue',
+	counts: { active: 1, waiting: 1, delayed: 1, completed: 0, failed: 0 },
+	activeJobs: [{ id: 'book-update-b1', bookId: 'b1', chapterId: null }],
+	pendingJobs: [
+		{ id: 'book-update-b2', bookId: 'b2', chapterId: null },
+		{ id: 'book-update-b3', bookId: 'b3', chapterId: null },
+	],
+};
+const chapterQueue: QueueInfo = {
+	name: 'chapter-scraping',
+	counts: { active: 1, waiting: 0, delayed: 0, completed: 0, failed: 0 },
+	activeJobs: [{ id: 'chapter-scraping-c1', bookId: null, chapterId: null }],
+	pendingJobs: [],
+};
+
+describe('QueueJobsService', () => {
+	let service: QueueJobsService;
+	let books: jasmine.SpyObj<BookService>;
+	let chapters: jasmine.SpyObj<ChapterService>;
+
+	const load = () => {
+		let queues: JobQueue[] = [];
+		service.getQueues().subscribe((value) => {
+			queues = value;
+		});
+		return queues;
+	};
+
+	beforeEach(() => {
+		books = jasmine.createSpyObj<BookService>('BookService', [
+			'getBooksByIds',
+		]);
+		books.getBooksByIds.and.callFake((ids) =>
+			of(ids.map((id) => ({ id, title: `Livro ${id}` }) as never)),
+		);
+		chapters = jasmine.createSpyObj<ChapterService>('ChapterService', [
+			'getChaptersBatch',
+		]);
+		chapters.getChaptersBatch.and.returnValue(
+			of([
+				{
+					id: 'c1',
+					bookId: 'b1',
+					bookTitle: 'Livro b1',
+					index: 27,
+					title: 'Capítulo 27: Aço frio',
+				} as Chapter,
+			]),
+		);
+		TestBed.configureTestingModule({
+			providers: [
+				{ provide: BookService, useValue: books },
+				{ provide: ChapterService, useValue: chapters },
+				{
+					provide: DashboardService,
+					useValue: {
+						getQueueStats: () => of([bookQueue, chapterQueue]),
+					},
+				},
+			],
+		});
+		service = TestBed.inject(QueueJobsService);
+	});
+
+	it('names a scraping job, which only has the chapter in its own id', () => {
+		expect(load()[1].jobs).toEqual([
+			{
+				id: 'chapter-scraping-c1',
+				state: 'active',
+				bookId: 'b1',
+				bookTitle: 'Livro b1',
+				chapter: { index: 27, title: 'Aço frio' },
+			},
+		]);
+		expect(chapters.getChaptersBatch).toHaveBeenCalledOnceWith(['c1']);
+	});
+
+	it('tells the scheduled jobs from the ones in the queue', () => {
+		expect(load()[0].jobs.map(({ state }) => state)).toEqual([
+			'active',
+			'waiting',
+			'delayed',
+		]);
+	});
+
+	it('does not ask for the same names each time the queues refresh', () => {
+		load();
+		load();
+
+		expect(books.getBooksByIds).toHaveBeenCalledTimes(1);
+		expect(chapters.getChaptersBatch).toHaveBeenCalledTimes(1);
+	});
+
+	it('lists the jobs even when their names fail to load', () => {
+		books.getBooksByIds.and.returnValue(
+			throwError(() => new Error('offline')),
+		);
+
+		const [{ jobs }] = load();
+
+		expect(
+			jobs.map(({ bookId, bookTitle }) => [bookId, bookTitle]),
+		).toEqual([
+			['b1', null],
+			['b2', null],
+			['b3', null],
+		]);
+	});
+});
