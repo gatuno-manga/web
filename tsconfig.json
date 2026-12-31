@@ -3,19 +3,16 @@
 {
 	"compileOnSave": false,
 	"compilerOptions": {
-		"ignoreDeprecations": "6.0",
-		"baseUrl": "src",
 		"paths": {
-			"@testing/*": ["testing/*"],
-			"@core/*": ["app/core/*"],
-			"@constants/*": ["app/core/constants/*"],
-			"@shared/*": ["app/shared/*"],
-			"@features/*": ["app/features/*"],
-			"@ui/*": ["app/shared/ui/*"],
-			"@models/*": ["app/core/models/*"],
-			"@pages/*": ["app/pages/*"],
-			"@service/*": ["app/service/*"],
-			"@environments/*": ["environments/*"]
+			"@testing/*": ["./src/testing/*"],
+			"@core/*": ["./src/app/core/*"],
+			"@constants/*": ["./src/app/core/constants/*"],
+			"@shared/*": ["./src/app/shared/*"],
+			"@features/*": ["./src/app/features/*"],
+			"@ui/*": ["./src/app/shared/ui/*"],
+			"@models/*": ["./src/app/core/models/*"],
+			"@pages/*": ["./src/app/pages/*"],
+			"@environments/*": ["./src/environments/*"]
 		},
 		"outDir": "./dist/out-tsc",
 		"strict": true,
