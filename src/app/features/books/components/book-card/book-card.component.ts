@@ -93,10 +93,10 @@ export class BookCardComponent implements OnInit {
 		this.book().description?.slice(0, SYNOPSIS_MAX_LENGTH),
 	);
 
-	/** Covers of downloaded books are object URLs, which NgOptimizedImage rejects. */
+	/** Covers of downloaded books are object or data URLs, which NgOptimizedImage rejects. */
 	offlineCover = computed(() => {
 		const cover = this.book().cover;
-		return cover?.startsWith('blob:') ? cover : null;
+		return cover && /^(blob|data):/.test(cover) ? cover : null;
 	});
 
 	flag = computed(() => {

@@ -81,15 +81,20 @@ describe('BookCardComponent', () => {
 		expect(cover?.getAttribute('loading')).toBe('eager');
 	});
 
-	it('shows the cover of a downloaded book, which is an object URL', () => {
-		const cover = URL.createObjectURL(new Blob());
-
-		expect(
-			render({ cover })
-				.querySelector('.cover-image')
-				?.getAttribute('src'),
-		).toBe(cover);
-		URL.revokeObjectURL(cover);
+	it('shows the cover of a downloaded book, which is an object or data URL', () => {
+		const objectUrl = URL.createObjectURL(new Blob());
+		for (const cover of [
+			objectUrl,
+			'data:image/gif;base64,R0lGODlhAQABAAAAACw=',
+		]) {
+			expect(
+				render({ cover })
+					.querySelector('.cover-image')
+					?.getAttribute('src'),
+			).toBe(cover);
+			TestBed.resetTestingModule();
+		}
+		URL.revokeObjectURL(objectUrl);
 	});
 
 	it('puts the synopsis over the cover, except in the list layout', () => {
@@ -205,7 +210,7 @@ describe('BookCardComponent', () => {
 		const element = render();
 		spyOn(
 			TestBed.inject(DownloadService),
-			'isBookDownloaded',
+			'hasSavedChapters',
 		).and.resolveTo(false);
 		const click = new MouseEvent('contextmenu', {
 			bubbles: true,

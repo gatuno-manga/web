@@ -20,6 +20,7 @@ import {
 	ViewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ReadingPosition } from '@features/reading/utils/reading-position';
 import { SettingsService } from '@features/user/services/settings.service';
 import { DocumentFormat } from '@models/book.models';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
@@ -57,6 +58,8 @@ export class DocumentReaderComponent
 	/** Percentage of the column width. */
 	zoom = input(100);
 	pageChange = output<DocumentProgressEvent>();
+	/** The reader scrolled, as opposed to a change of layout or a jump. */
+	readerMove = output<void>();
 
 	@ViewChildren('pageRef') pageRefs!: QueryList<ElementRef>;
 
@@ -71,6 +74,7 @@ export class DocumentReaderComponent
 	private maxReadPageIndex = 0;
 	private scrollTimeout: ReturnType<typeof setTimeout> | null = null;
 	private lastScrollPercentage = 0;
+	private position: ReadingPosition | null = null;
 
 	// Store the loaded document proxy to share among pages
 	pdfDocument = signal<PDFDocumentProxy | null>(null);
@@ -88,7 +92,8 @@ export class DocumentReaderComponent
 	loadError = signal<string | null>(null);
 	pdfPageComponent = signal<Type<unknown> | null>(null);
 
-	pageRatio = signal(DEFAULT_PAGE_RATIO);
+	/** Width / height of each page; only the first one until all are measured. */
+	private pageRatios = signal<number[]>([]);
 
 	isBrowser = false;
 
@@ -101,6 +106,7 @@ export class DocumentReaderComponent
 	}
 
 	onScroll() {
+		this.position?.sync();
 		// Calculate gradual progress immediately for smoothness
 		this.calculateGradualProgress();
 
@@ -148,6 +154,8 @@ export class DocumentReaderComponent
 			this.inputsCache.clear();
 			this.pdfDocument.set(null);
 			this.pagesArray.set([]);
+			this.pageRatios.set([]);
+			this.position?.reset();
 			this.visiblePages.set(new Set());
 			this.isLoading.set(true);
 			this.loadError.set(null);
@@ -172,6 +180,14 @@ export class DocumentReaderComponent
 
 		if (this.isBrowser) {
 			this.ngZone.runOutsideAngular(() => {
+				this.position = new ReadingPosition(
+					this.elRef.nativeElement,
+					() =>
+						this.pageRefs?.map((page) => page.nativeElement) ?? [],
+					(pageIndex) => this.scrollToPage(pageIndex),
+					() => this.updateVisiblePages(),
+					() => this.readerMove.emit(),
+				);
 				fromEvent(window, 'scroll', { capture: true })
 					.pipe(
 						throttleTime(20, undefined, {
@@ -224,24 +240,21 @@ export class DocumentReaderComponent
 	private updateVisiblePages() {
 		if (!this.isBrowser || this.pagesArray().length === 0) return;
 
-		const container = this.pageRefs?.first?.nativeElement.parentElement;
-		if (!container) return;
-
-		const rect = container.getBoundingClientRect();
-		const scrollOffset = -rect.top;
-		const windowHeight = window.innerHeight;
-		const pageHeight = rect.height / this.totalPages();
-		if (pageHeight <= 0) return;
-
-		// Calculate which pages should be visible based on scroll position relative to container
-		const startPage = Math.max(
-			1,
-			Math.floor(scrollOffset / pageHeight) - PAGE_BUFFER,
+		const rects = (this.pageRefs?.toArray() ?? []).map((page) =>
+			(page.nativeElement as HTMLElement).getBoundingClientRect(),
 		);
-		const endPage = Math.min(
-			this.totalPages(),
-			Math.ceil((scrollOffset + windowHeight) / pageHeight) + PAGE_BUFFER,
-		);
+		if (!rects[0]?.height) return;
+
+		const lastIndex = rects.length - 1;
+		const firstOnScreen = rects.findIndex(({ bottom }) => bottom > 0);
+		const first = firstOnScreen === -1 ? lastIndex : firstOnScreen;
+		let last = first;
+		while (last < lastIndex && rects[last + 1].top < window.innerHeight) {
+			last++;
+		}
+
+		const startPage = Math.max(1, first + 1 - PAGE_BUFFER);
+		const endPage = Math.min(this.totalPages(), last + 1 + PAGE_BUFFER);
 
 		const newVisiblePages = new Set<number>();
 		for (let i = startPage; i <= endPage; i++) {
@@ -290,12 +303,16 @@ export class DocumentReaderComponent
 	}
 
 	ngOnDestroy() {
+		this.position?.destroy();
+		if (this.scrollTimeout) clearTimeout(this.scrollTimeout);
 		if (this.intersectionObserver) {
 			this.intersectionObserver.disconnect();
 		}
 	}
 
 	private setupIntersectionObserver() {
+		if (this.destroyRef.destroyed) return;
+
 		if (this.intersectionObserver) {
 			this.intersectionObserver.disconnect();
 		}
@@ -350,8 +367,8 @@ export class DocumentReaderComponent
 	onPdfLoaded(pdf: PDFDocumentProxy) {
 		this.pdfDocument.set(pdf);
 		this.totalPages.set(pdf.numPages);
-		this.measurePage(pdf).catch(() => {
-			// The default ratio only makes the scroll position less exact.
+		this.measurePages(pdf).catch(() => {
+			// A guessed ratio only makes the scroll position less exact.
 		});
 		this.pagesArray.set(
 			Array.from({ length: pdf.numPages }, (_, i) => i + 1),
@@ -379,11 +396,32 @@ export class DocumentReaderComponent
 		this.emitProgress();
 	}
 
-	private async measurePage(pdf: PDFDocumentProxy) {
-		const { width, height } = (await pdf.getPage(1)).getViewport({
-			scale: 1,
-		});
-		this.pageRatio.set(width / height);
+	private async measurePages(pdf: PDFDocumentProxy) {
+		const measure = async (pageNum: number) => {
+			const { width, height } = (await pdf.getPage(pageNum)).getViewport({
+				scale: 1,
+			});
+			return width / height;
+		};
+
+		this.setPageRatios(pdf, [await measure(1)]);
+		this.setPageRatios(
+			pdf,
+			await Promise.all(
+				Array.from({ length: pdf.numPages }, (_, i) => measure(i + 1)),
+			),
+		);
+	}
+
+	private setPageRatios(pdf: PDFDocumentProxy, ratios: number[]) {
+		if (this.destroyRef.destroyed || this.pdfDocument() !== pdf) return;
+
+		this.pageRatios.set(ratios);
+	}
+
+	protected pageRatio(pageNum: number): number {
+		const ratios = this.pageRatios();
+		return ratios[pageNum - 1] ?? ratios[0] ?? DEFAULT_PAGE_RATIO;
 	}
 
 	onPdfError(error: unknown) {
@@ -419,13 +457,15 @@ export class DocumentReaderComponent
 	}
 
 	scrollToPage(pageIndex: number) {
-		const targetElement = this.pageRefs.get(pageIndex);
-		if (targetElement) {
-			targetElement.nativeElement.scrollIntoView({
-				behavior: 'auto',
-				block: 'start',
-			});
-		}
+		const page: HTMLElement | undefined =
+			this.pageRefs.get(pageIndex)?.nativeElement;
+		// A short page at the top would leave another one as the page being read.
+		const isShort = !!page && page.offsetHeight < window.innerHeight / 2;
+		page?.scrollIntoView({
+			behavior: 'auto',
+			block: isShort ? 'center' : 'start',
+		});
+		if (page) this.position?.jumped(pageIndex);
 	}
 
 	getPageRefs(): QueryList<ElementRef> {

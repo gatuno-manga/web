@@ -174,7 +174,7 @@
 										<app-icons name="share" size="16" />
 										<span>Compartilhar</span>
 									</button>
-									@if (isBookDownloaded() && userService.hasPermission('sync:all')) {
+									@if (hasSavedChapters() && userService.hasPermission('sync:all')) {
 										<div class="separator"></div>
 										<button
 											type="button"

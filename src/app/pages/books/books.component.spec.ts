@@ -15,6 +15,7 @@ import { ScrollRestorationService } from '@core/services/browser/scroll-restorat
 import { NetworkStatusService } from '@core/services/realtime/network-status.service';
 import { BOOKS_LAYOUT_COOKIE } from '@core/tokens/books-layout-cookie.token';
 import { BookService } from '@features/books/services/book.service';
+import { DownloadService } from '@features/books/services/download.service';
 import { SensitiveContentService } from '@features/books/services/sensitive-content.service';
 import { TagsService } from '@features/books/services/tags.service';
 import { BookList } from '@models/book.models';
@@ -116,6 +117,24 @@ describe('BooksComponent', () => {
 			}),
 			jasmine.any(Array),
 		);
+	});
+
+	it('should leave no cover URL behind when the reader leaves before the downloads are read', async () => {
+		let finishRead!: (books: any[]) => void;
+		spyOn(TestBed.inject(DownloadService), 'getAllBooks').and.returnValue(
+			new Promise((resolve) => {
+				finishRead = resolve;
+			}),
+		);
+		const created = spyOn(URL, 'createObjectURL').and.callThrough();
+		component.viewMode = 'offline';
+		const loading = component.loadOfflineBooks();
+
+		fixture.destroy();
+		finishRead([{ id: 'b1', title: 'Livro', cover: new Blob() }]);
+		await loading;
+
+		expect(created).not.toHaveBeenCalled();
 	});
 
 	describe('with books', () => {

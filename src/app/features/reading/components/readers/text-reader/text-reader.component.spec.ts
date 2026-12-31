@@ -177,4 +177,109 @@ describe('TextReaderComponent', () => {
 		expect(Math.round(top() - first)).toBe(20);
 		settingsService.resetSettings();
 	});
+
+	describe('position measured in pages', () => {
+		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+		beforeEach(async () => {
+			settingsService.resetSettings();
+			fixture.nativeElement.style.width = '800px';
+			document.body.style.paddingBottom = '100vh';
+			fixture.componentRef.setInput('format', 'html');
+			fixture.componentRef.setInput(
+				'content',
+				`<p>${'palavra '.repeat(67)}</p>`.repeat(100),
+			);
+			fixture.autoDetectChanges();
+			await wait(600);
+		});
+
+		afterEach(() => {
+			settingsService.resetSettings();
+			document.body.style.paddingBottom = '';
+			window.scrollTo(0, 0);
+		});
+
+		it('should report the page it was sent to, from the first to the last', async () => {
+			const total = component.getVirtualPages();
+			expect(total).toBe(23);
+			let reported = -1;
+			component.progressChange.subscribe((event) => {
+				reported = event.pageIndex;
+			});
+
+			const pages = Array.from({ length: total }, (_, page) => page);
+			const landed: number[] = [];
+			// From the end, so that the first page needs a scroll too.
+			for (const page of [...pages].reverse()) {
+				component.scrollToPage(page);
+				await wait(60);
+				landed.unshift(reported);
+			}
+			expect(landed).toEqual(pages);
+		});
+	});
+
+	describe('paragraph being read', () => {
+		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+		const paragraph = (): HTMLElement =>
+			fixture.nativeElement.querySelectorAll('.html-content p')[60];
+		/** Part of the paragraph above the middle of the screen. */
+		const readPart = () => {
+			const { top, height } = paragraph().getBoundingClientRect();
+			return (window.innerHeight / 2 - top) / height;
+		};
+
+		beforeEach(async () => {
+			settingsService.resetSettings();
+			fixture.nativeElement.style.width = '800px';
+			document.body.style.paddingBottom = '100vh';
+			fixture.componentRef.setInput('format', 'html');
+			fixture.componentRef.setInput(
+				'content',
+				// Lengths that differ make a position in % point elsewhere.
+				Array.from(
+					{ length: 100 },
+					(_, i) => `<p>${'palavra '.repeat(i < 50 ? 1 : 80)}</p>`,
+				).join(''),
+			);
+			fixture.autoDetectChanges();
+			await wait(600);
+			const { top, height } = paragraph().getBoundingClientRect();
+			window.scrollBy(0, top + height / 2 - window.innerHeight / 2);
+			await wait(200);
+			expect(readPart()).toBeCloseTo(0.5, 1);
+		});
+
+		afterEach(() => {
+			settingsService.resetSettings();
+			document.body.style.paddingBottom = '';
+			window.scrollTo(0, 0);
+		});
+
+		it('should stay in place when the text settings change', async () => {
+			const before = paragraph().offsetHeight;
+			settingsService.updateSettings({ fontSize: 30, lineHeight: 2.4 });
+			await wait(300);
+			expect(paragraph().offsetHeight).toBeGreaterThan(before * 1.5);
+			expect(readPart()).toBeCloseTo(0.5, 1);
+		});
+
+		it('should keep the top of a paragraph whose image arrives', async () => {
+			const { top } = paragraph().getBoundingClientRect();
+			const image = document.createElement('div');
+			image.style.height = '900px';
+			paragraph().append(image);
+			await wait(300);
+			expect(paragraph().getBoundingClientRect().top).toBeCloseTo(top, 0);
+		});
+
+		it('should stay in place when the screen gets narrower', async () => {
+			const before = paragraph().offsetHeight;
+			fixture.nativeElement.style.width = '300px';
+			await wait(300);
+			expect(paragraph().offsetHeight).toBeGreaterThan(before * 1.5);
+			expect(readPart()).toBeCloseTo(0.5, 1);
+		});
+	});
 });

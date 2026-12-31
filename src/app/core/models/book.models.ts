@@ -298,6 +298,10 @@ export interface Page {
 	path: string;
 	blurHash?: string;
 	metadata?: ImageMetadata;
+	/** The offline copy of the chapter lacks this page, so there is no path. */
+	missing?: boolean;
+	/** In an offline copy, tells the page from the one that replaces it. */
+	key?: string;
 }
 
 export interface BookPageOptions extends PageRequest {

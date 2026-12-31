@@ -11,7 +11,7 @@ import { ContextMenuItem } from '@models/context-menu.models';
 import { ContextMenuService } from '@ui/organisms/context-menu/context-menu.service';
 import { firstValueFrom } from 'rxjs';
 import { BookService } from './book.service';
-import { DownloadService } from './download.service';
+import { BookDeletedError, DownloadService } from './download.service';
 
 type MenuBook = Pick<BookList, 'id' | 'title' | 'description'>;
 
@@ -36,6 +36,8 @@ export class BookMenuService {
 	isDownloadingBook = signal(false);
 	downloadingTotalChapters = signal(0);
 	downloadingCurrentChapter = signal(0);
+	/** Only the latest download of the card owns the progress above. */
+	private latestRun = 0;
 
 	open(event: MouseEvent, book: MenuBook) {
 		event.preventDefault();
@@ -79,9 +81,9 @@ export class BookMenuService {
 			);
 		}
 
-		// Check if book is downloaded to add delete option
-		this.downloadService.isBookDownloaded(book.id).then((isDownloaded) => {
-			if (isDownloaded) {
+		// Check if book has saved chapters to add delete option
+		this.downloadService.hasSavedChapters(book.id).then((hasChapters) => {
+			if (hasChapters) {
 				items.push(
 					{ type: 'separator' },
 					{
@@ -116,6 +118,15 @@ export class BookMenuService {
 	}
 
 	private async confirmDownloadBook(book: MenuBook) {
+		let run = 0;
+		const isLatest = () => run === this.latestRun;
+		const finish = async () => {
+			if (isLatest()) this.isDownloadingBook.set(false);
+			this.isDownloaded.set(
+				await this.downloadService.isBookDownloaded(book.id),
+			);
+		};
+
 		try {
 			this.modalService.show(
 				'Preparando o download',
@@ -125,12 +136,13 @@ export class BookMenuService {
 			);
 
 			// We need the full book details to download properly if we only have BookList
-			// But DownloadService.downloadChapter takes 'Book' which has 'chapters'.
+			// But the download takes 'Book' which has 'chapters'.
 			// BookList doesn't have chapters.
 			// So we fetch chapters.
-			const chapters = await firstValueFrom(
-				this.bookService.getAllChapters(book.id),
-			);
+			const [download, chapters] = await Promise.all([
+				this.downloadService.startBookDownload(book.id),
+				firstValueFrom(this.bookService.getAllChapters(book.id)),
+			]);
 
 			if (chapters.length === 0) {
 				this.modalService.show(
@@ -150,6 +162,7 @@ export class BookMenuService {
 			if (!fullBook) throw new Error('Book not found');
 
 			this.modalService.close(); // Close the initial 'Aguarde' modal or confirmation modal if any
+			run = ++this.latestRun;
 			this.isDownloadingBook.set(true);
 			this.downloadingTotalChapters.set(chapters.length);
 			this.downloadingCurrentChapter.set(0);
@@ -165,14 +178,16 @@ export class BookMenuService {
 
 			let currentIdx = 0;
 			let downloadedCount = 0;
+			let alreadySavedCount = 0;
 			for (const chapterInfo of chapters) {
-				this.downloadingCurrentChapter.set(currentIdx);
+				if (isLatest()) this.downloadingCurrentChapter.set(currentIdx);
 				try {
 					const isDownloaded =
 						await this.downloadService.isChapterDownloaded(
 							chapterInfo.id,
 						);
 					if (isDownloaded) {
+						alreadySavedCount++;
 						currentIdx++;
 						continue;
 					}
@@ -185,29 +200,39 @@ export class BookMenuService {
 						continue;
 					}
 
-					await this.downloadService.downloadChapter(
-						fullBook,
-						fullChapter,
-					);
-					downloadedCount++;
+					const complete = await download(fullBook, fullChapter);
+					if (complete) downloadedCount++;
 					currentIdx++;
 					await delay(500); // Small delay to be nice
 				} catch (e) {
+					if (e instanceof BookDeletedError) {
+						await finish();
+						return;
+					}
 					console.error('Error downloading chapter', e);
 				}
 			}
 
-			this.downloadingCurrentChapter.set(chapters.length);
+			if (isLatest()) this.downloadingCurrentChapter.set(chapters.length);
 			this.modalService.close();
-			this.isDownloadingBook.set(false);
-			this.isDownloaded.set(true);
+			await finish();
+
+			const incompleteCount =
+				chapters.length - alreadySavedCount - downloadedCount;
+			if (incompleteCount > 0) {
+				this.notificationService.warning(
+					`${incompleteCount} capítulo(s) de "${book.title}" não foram baixados por inteiro. Baixe o livro de novo para continuar de onde parou.`,
+					'Download incompleto',
+				);
+				return;
+			}
 			this.notificationService.success(
 				`${downloadedCount} novos capítulos baixados de "${book.title}".`,
 				'Download concluído',
 			);
 		} catch (e) {
 			console.error('Error starting download', e);
-			this.isDownloadingBook.set(false);
+			if (isLatest()) this.isDownloadingBook.set(false);
 			this.modalService.show(
 				'O download não começou',
 				'Confira a internet e tente de novo.',
@@ -229,7 +254,11 @@ export class BookMenuService {
 					callback: async () => {
 						await this.downloadService.deleteBook(book.id);
 						this.modalService.close();
-						this.isDownloaded.set(false);
+						this.isDownloaded.set(
+							await this.downloadService.isBookDownloaded(
+								book.id,
+							),
+						);
 						this.notificationService.success(
 							'Livro removido dos downloads.',
 						);
