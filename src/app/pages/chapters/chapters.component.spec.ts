@@ -1441,10 +1441,15 @@ describe('ChaptersComponent', () => {
 				await settle();
 				expect(progress.saveProgressImmediate).toHaveBeenCalled();
 				component.onImageProgress({ pageIndex: 3, totalPages: 5 });
+				expect(saves).not.toHaveBeenCalled();
+
+				// The reader may open a chapter from the list before that.
+				await open();
+				component.onImageProgress({ pageIndex: 2, totalPages: 5 });
+				expect(saves).toHaveBeenCalledOnceWith('c1', 'b1', 2);
+
 				finishSave();
 				await leaving;
-
-				expect(saves).not.toHaveBeenCalled();
 				expect(navigate).toHaveBeenCalled();
 			});
 

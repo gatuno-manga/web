@@ -227,6 +227,8 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	private destroyRef = inject(DestroyRef);
 	private lastSavedPageIndex = 0;
 	private hasReachedSavedPage = false;
+	/** Until another chapter loads: scrolling would undo the finished one. */
+	private isLeavingFinished = false;
 	private hasMarkedCurrentChapterRead = false;
 	/** After a resume, whose change of layout also scrolls, until the reader moves. */
 	private isWaitingForReader = false;
@@ -551,6 +553,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		// Um progresso gravado antes de saber a página salva valeria mais que ela.
 		this.lastSavedPageIndex = Number.POSITIVE_INFINITY;
 		this.hasReachedSavedPage = false;
+		this.isLeavingFinished = false;
 		this.hasMarkedCurrentChapterRead = false;
 		this.isWaitingForReader = false;
 		this.readingProgress.set(0);
@@ -979,6 +982,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			) === 0;
 		if (
 			this.hasReachedSavedPage &&
+			!this.isLeavingFinished &&
 			pageIndex !== this.lastSavedPageIndex &&
 			!isBackAtTopOfFinished
 		) {
@@ -1315,13 +1319,11 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 				return;
 			}
 			if (!this.lacksPages(current)) {
-				// Até a página trocar, rolar já não é ler: gravaria uma página
-				// anterior por cima do capítulo terminado.
-				this.isNavigating = true;
+				this.isLeavingFinished = true;
 				try {
 					await this.markChapterAsCompleted();
 				} catch (e) {
-					this.isNavigating = false;
+					this.isLeavingFinished = false;
 					throw e;
 				}
 			}
