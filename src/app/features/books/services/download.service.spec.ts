@@ -7,16 +7,18 @@ import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { BookBasic, Chapter } from '@models/book.models';
-import {
-	DownloadProgress,
-	OfflineBook,
-	OfflineChapter,
-} from '@models/offline.models';
-import { firstValueFrom } from 'rxjs';
-import { DownloadService } from './download.service';
+import { DownloadProgress, OfflineChapter } from '@models/offline.models';
+import { firstValueFrom, switchMap } from 'rxjs';
+import { BookDeletedError, DownloadService } from './download.service';
 
 describe('DownloadService', () => {
 	let service: DownloadService;
+
+	const download = async (
+		tab: DownloadService,
+		book: BookBasic,
+		chapter: Chapter,
+	) => (await tab.startBookDownload(book.id))(book, chapter);
 
 	const chapter = (id: string, bookId: string): OfflineChapter => ({
 		id,
@@ -50,9 +52,13 @@ describe('DownloadService', () => {
 	it('should hold site updates while a saved book is being erased', async () => {
 		const ongoingWork = TestBed.inject(OngoingWorkService);
 		let heldWhileErasing = false;
-		spyOn(service, 'getChaptersByBook').and.callFake(async () => {
+		const erase = IDBObjectStore.prototype.delete;
+		spyOn(IDBObjectStore.prototype, 'delete').and.callFake(function (
+			this: IDBObjectStore,
+			key,
+		) {
 			heldWhileErasing = ongoingWork.isWorking();
-			return [];
+			return erase.call(this, key);
 		});
 
 		await service.deleteBook('spec-book-1');
@@ -136,8 +142,9 @@ describe('DownloadService', () => {
 		} as Chapter;
 		const book = { id: 'spec-book-cache' } as BookBasic;
 		const save = async (tab = service) => {
-			spyOn(tab, 'getBook').and.resolveTo({} as OfflineBook);
-			await tab.downloadChapter(book, textChapter);
+			const db = await (tab as any).dbPromise;
+			await db.put('books', { id: book.id });
+			await download(tab, book, textChapter);
 		};
 
 		beforeEach(() => open.push(service));
@@ -145,6 +152,7 @@ describe('DownloadService', () => {
 		afterEach(async () => {
 			const db = await (service as any).dbPromise;
 			await db.delete('chapters', textChapter.id);
+			await db.delete('books', book.id);
 			for (const tab of open.splice(0)) {
 				(await (tab as any).dbPromise).close();
 			}
@@ -174,7 +182,7 @@ describe('DownloadService', () => {
 			await service.deleteChapter(textChapter.id);
 			expect(await service.isBookDownloaded(book.id)).toBeFalse();
 
-			await service.downloadChapter(book, textChapter);
+			await save();
 			expect(await service.isBookDownloaded(book.id)).toBeTrue();
 			await service.deleteBook(book.id);
 			expect(await service.isBookDownloaded(book.id)).toBeFalse();
@@ -197,6 +205,68 @@ describe('DownloadService', () => {
 
 			await tab.deleteBook(book.id);
 			expect(await seen(false)).toBeTrue();
+		});
+
+		it('should announce a deleted book, here and in the other tabs, once it is gone', async () => {
+			const tab = otherTab();
+			await save();
+			const announced = [service, tab].map((each) =>
+				firstValueFrom(
+					each.bookDeleted$.pipe(
+						switchMap(async (id) => [
+							id,
+							(await each.getChaptersByBook(id)).length,
+						]),
+					),
+				),
+			);
+
+			await service.deleteBook(book.id);
+
+			expect(await Promise.all(announced)).toEqual([
+				[book.id, 0],
+				[book.id, 0],
+			]);
+		});
+
+		it('should stop a run whose book another tab deletes and downloads again', async () => {
+			const tab = otherTab();
+			const db = await (service as any).dbPromise;
+			await db.put('books', { id: book.id });
+			const run = await service.startBookDownload(book.id);
+			// Created last, so it hears each message after the service does.
+			const listener = new BroadcastChannel('gatuno-offline-chapters');
+			const heard = new Promise((resolve) => {
+				listener.onmessage = resolve;
+			});
+
+			await tab.deleteBook(book.id);
+			await save(tab);
+			await heard;
+			listener.close();
+
+			await expectAsync(
+				run(book, { ...textChapter, id: 'spec-ch-old' }),
+			).toBeRejectedWithError(BookDeletedError);
+			await service.deleteBook(book.id);
+		});
+
+		it('should still notice other tabs in browsers without BroadcastChannel', async () => {
+			const native = window.BroadcastChannel;
+			(window as any).BroadcastChannel = undefined;
+			let tab: DownloadService;
+			try {
+				tab = otherTab();
+			} finally {
+				window.BroadcastChannel = native;
+			}
+			expect(await tab.isBookDownloaded(book.id)).toBeFalse();
+
+			await save();
+			expect(await tab.isBookDownloaded(book.id)).toBeTrue();
+
+			await tab.deleteBook(book.id);
+			expect(await tab.isBookDownloaded(book.id)).toBeFalse();
 		});
 
 		it('should read again after a failed read', async () => {
@@ -232,6 +302,10 @@ describe('DownloadService', () => {
 				})),
 				...data,
 			}) as Chapter;
+		const saveBook = async () => {
+			const db = await (service as any).dbPromise;
+			await db.put('books', { ...book });
+		};
 		const stored = async () => {
 			const saved = await service.getChapter('spec-ch-dl');
 			return (
@@ -245,6 +319,7 @@ describe('DownloadService', () => {
 			);
 		};
 		let unreachable: string[];
+		let held: Promise<void> | undefined;
 		let fetchPage: jasmine.Spy;
 		const requested = () =>
 			fetchPage.calls.allArgs().map(([url]) => String(url));
@@ -253,9 +328,12 @@ describe('DownloadService', () => {
 			spyOn(console, 'warn');
 			spyOn(console, 'error');
 			unreachable = [];
+			held = undefined;
 			fetchPage = spyOn(window, 'fetch').and.callFake(async (url) => {
 				const name = String(url).split('/').at(-1) ?? '';
-				if (unreachable.includes(name)) throw new Error('sem rede');
+				const fails = unreachable.includes(name);
+				await held;
+				if (fails) throw new Error('sem rede');
 				return new Response(name);
 			});
 		});
@@ -270,7 +348,7 @@ describe('DownloadService', () => {
 		it('should not pass off a chapter with missing pages as downloaded', async () => {
 			unreachable = ['1.webp', '3.webp'];
 
-			expect(await service.downloadChapter(book, remote())).toBeFalse();
+			expect(await download(service, book, remote())).toBeFalse();
 
 			expect(await stored()).toEqual({
 				status: 'partial',
@@ -284,12 +362,12 @@ describe('DownloadService', () => {
 
 		it('should fetch only the missing pages when resuming, whatever the order the API sends', async () => {
 			unreachable = ['1.webp', '3.webp'];
-			await service.downloadChapter(book, remote());
+			await download(service, book, remote());
 			unreachable = [];
 			fetchPage.calls.reset();
 
 			const shuffled = remote({ pages: [...remote().pages].reverse() });
-			expect(await service.downloadChapter(book, shuffled)).toBeTrue();
+			expect(await download(service, book, shuffled)).toBeTrue();
 
 			expect(requested().sort()).toEqual([
 				'https://cdn.test/1.webp',
@@ -303,19 +381,290 @@ describe('DownloadService', () => {
 			expect(await service.isChapterDownloaded('spec-ch-dl')).toBeTrue();
 		});
 
+		it('should let the reader delete a book with only a partial chapter, but not read it', async () => {
+			unreachable = ['1.webp'];
+			await download(service, book, remote());
+			expect(await service.hasSavedChapters(book.id)).toBeTrue();
+			expect(await service.isBookDownloaded(book.id)).toBeFalse();
+
+			unreachable = [];
+			await download(service, book, remote());
+			expect(await service.isBookDownloaded(book.id)).toBeTrue();
+		});
+
+		it('should count a book as downloaded when one chapter is complete and another partial', async () => {
+			unreachable = ['1.webp'];
+			await download(service, book, remote());
+			const db = await (service as any).dbPromise;
+			await db.put('chapters', chapter('spec-ch-whole', book.id));
+
+			expect(await service.isBookDownloaded(book.id)).toBeTrue();
+			await service.deleteChapter('spec-ch-whole');
+			expect(await service.isBookDownloaded(book.id)).toBeFalse();
+		});
+
 		it('should start over when the chapter has another number of pages now', async () => {
 			unreachable = ['1.webp'];
-			await service.downloadChapter(book, remote());
+			await download(service, book, remote());
 			unreachable = [];
 			fetchPage.calls.reset();
 
-			await service.downloadChapter(
+			await download(
+				service,
 				book,
 				remote({ pages: remote().pages.slice(0, 3) }),
 			);
 
 			expect(requested().length).toBe(3);
 			expect((await stored())?.pages.length).toBe(3);
+		});
+
+		describe('when the reader deletes the book meanwhile', () => {
+			const deleteWhileDownloading = async (missing: string[]) => {
+				await saveBook();
+				fetchPage.calls.reset();
+				let release!: () => void;
+				held = new Promise((resolve) => {
+					release = resolve;
+				});
+				unreachable = missing;
+				const running = download(service, book, remote());
+				while (fetchPage.calls.count() < 5) {
+					await new Promise((resolve) => setTimeout(resolve));
+				}
+				await service.deleteBook(book.id);
+				release();
+				held = undefined;
+				unreachable = [];
+				return running;
+			};
+
+			for (const missing of [[], ['1.webp']]) {
+				it(`should not store the chapter, with ${missing.length} pages missing`, async () => {
+					await expectAsync(
+						deleteWhileDownloading(missing),
+					).toBeRejectedWithError(BookDeletedError);
+
+					expect(await stored()).toBeUndefined();
+					expect(await service.getBook(book.id)).toBeUndefined();
+					expect(await service.hasSavedChapters(book.id)).toBeFalse();
+				});
+			}
+
+			it('should not bring the book back for the next chapters of the same run', async () => {
+				const saveChapter = await service.startBookDownload(book.id);
+				await saveChapter(book, remote({ id: 'spec-ch-whole' }));
+				await service.deleteBook(book.id);
+
+				await expectAsync(
+					saveChapter(book, remote()),
+				).toBeRejectedWithError(BookDeletedError);
+				expect(await service.getBook(book.id)).toBeUndefined();
+			});
+
+			it('should not bring back a book deleted before the first chapter arrives', async () => {
+				await saveBook();
+				const saveChapter = await service.startBookDownload(book.id);
+				await service.deleteBook(book.id);
+
+				await expectAsync(
+					saveChapter(book, remote()),
+				).toBeRejectedWithError(BookDeletedError);
+				expect(await service.getBook(book.id)).toBeUndefined();
+			});
+
+			const text = (id: string) =>
+				remote({ id, contentType: 'text', content: id });
+			const storedIds = async () =>
+				(await service.getChaptersByBook(book.id)).map(({ id }) => id);
+			const until = async (condition: () => boolean) => {
+				while (!condition()) {
+					await new Promise((resolve) => setTimeout(resolve));
+				}
+			};
+
+			afterEach(() => service.deleteBook(book.id));
+
+			it('should not resume the old run when the book is downloaded again', async () => {
+				const oldRun = await service.startBookDownload(book.id);
+				await oldRun(book, text('c1'));
+
+				await service.deleteBook(book.id);
+				await download(service, book, text('c9'));
+
+				for (const id of ['c2', 'c9']) {
+					await expectAsync(
+						oldRun(book, text(id)),
+					).toBeRejectedWithError(BookDeletedError);
+				}
+				expect(await storedIds()).toEqual(['c9']);
+			});
+
+			it('should stop every run started before, even one that never saw the book saved', async () => {
+				const first = await service.startBookDownload(book.id);
+				const second = await service.startBookDownload(book.id);
+				await first(book, text('c1'));
+
+				await service.deleteBook(book.id);
+
+				for (const run of [first, second]) {
+					await expectAsync(
+						run(book, text('c2')),
+					).toBeRejectedWithError(BookDeletedError);
+				}
+				expect(await service.getBook(book.id)).toBeUndefined();
+			});
+
+			it('should not create the book when it is deleted while the cover arrives', async () => {
+				const slow = await service.startBookDownload(book.id);
+				let release!: () => void;
+				held = new Promise((resolve) => {
+					release = resolve;
+				});
+				const running = slow(book, text('c1'));
+				await until(() => fetchPage.calls.any());
+				await service.deleteBook(book.id);
+				release();
+
+				await expectAsync(running).toBeRejectedWithError(
+					BookDeletedError,
+				);
+				expect(await service.getBook(book.id)).toBeUndefined();
+			});
+
+			it('should not store a chapter in flight in the book downloaded again', async () => {
+				await saveBook();
+				let release!: () => void;
+				held = new Promise((resolve) => {
+					release = resolve;
+				});
+				const running = download(service, book, remote());
+				await until(() => fetchPage.calls.count() === 5);
+				held = undefined;
+
+				await service.deleteBook(book.id);
+				await download(service, book, text('c9'));
+				release();
+
+				await expectAsync(running).toBeRejectedWithError(
+					BookDeletedError,
+				);
+				expect(await storedIds()).toEqual(['c9']);
+			});
+
+			it('should leave the new download of the same chapter alone, and its progress', async () => {
+				const oldRun = await service.startBookDownload(book.id);
+				await oldRun(book, text('c1'));
+				fetchPage.calls.reset();
+				let release!: () => void;
+				held = new Promise((resolve) => {
+					release = resolve;
+				});
+				const running = oldRun(book, remote());
+				await until(() => fetchPage.calls.count() === 5);
+				held = undefined;
+
+				await service.deleteBook(book.id);
+				await download(service, book, remote());
+				release();
+
+				await expectAsync(running).toBeRejectedWithError(
+					BookDeletedError,
+				);
+				expect(await storedIds()).toEqual(['spec-ch-dl']);
+				const progress = await firstValueFrom(
+					service.downloadProgress$,
+				);
+				expect(progress.get('spec-ch-dl')?.status).toBe('completed');
+			});
+
+			it('should accept a run started while the deletion is still running', async () => {
+				await download(service, book, text('c1'));
+
+				const deletion = service.deleteBook(book.id);
+				const run = service.startBookDownload(book.id);
+				await deletion;
+
+				expect(await (await run)(book, text('c2'))).toBeTrue();
+				expect(await storedIds()).toEqual(['c2']);
+			});
+
+			it('should download it again when asked to', async () => {
+				await deleteWhileDownloading([]).catch(() => undefined);
+
+				expect(await download(service, book, remote())).toBeTrue();
+				expect((await service.getBook(book.id))?.title).toBe('Livro');
+				expect(await service.isBookDownloaded(book.id)).toBeTrue();
+			});
+		});
+
+		describe('while the same chapter is downloaded elsewhere, as in another tab', () => {
+			const finishAfter = async (missing: string, other: string[]) => {
+				await saveBook();
+				fetchPage.calls.reset();
+				let release!: () => void;
+				held = new Promise((resolve) => {
+					release = resolve;
+				});
+				unreachable = [missing];
+				const slow = download(service, book, remote());
+				while (fetchPage.calls.count() < 5) {
+					await new Promise((resolve) => setTimeout(resolve));
+				}
+
+				held = undefined;
+				unreachable = other;
+				await download(service, book, remote());
+				release();
+				return slow;
+			};
+			const whole = {
+				status: 'completed' as const,
+				missingPages: undefined,
+				pages: ['0.webp', '1.webp', '2.webp', '3.webp', '4.webp'],
+			};
+
+			it('should not replace a complete chapter by a partial one', async () => {
+				expect(await finishAfter('1.webp', [])).toBeTrue();
+				expect(await stored()).toEqual(whole);
+			});
+
+			it('should show a chapter as downloaded when only the other download got it', async () => {
+				await saveBook();
+				let release!: () => void;
+				held = new Promise((resolve) => {
+					release = resolve;
+				});
+				unreachable = [0, 1, 2, 3, 4].map((index) => `${index}.webp`);
+				const failing = download(service, book, remote());
+				while (fetchPage.calls.count() < 5) {
+					await new Promise((resolve) => setTimeout(resolve));
+				}
+				held = undefined;
+				unreachable = [];
+				await download(service, book, remote());
+				release();
+
+				expect(await failing).toBeTrue();
+				const progress = await firstValueFrom(
+					service.downloadProgress$,
+				);
+				expect(progress.get('spec-ch-dl')?.status).toBe('completed');
+			});
+
+			it('should add up the pages that each download got', async () => {
+				expect(await finishAfter('1.webp', ['3.webp'])).toBeTrue();
+				expect(await stored()).toEqual(whole);
+			});
+		});
+
+		it('should show the chapter as failed when the cover cannot be fetched', async () => {
+			unreachable = ['cover.webp'];
+
+			await expectAsync(download(service, book, remote())).toBeRejected();
+
+			const progress = await firstValueFrom(service.downloadProgress$);
+			expect(progress.get('spec-ch-dl')?.status).toBe('error');
 		});
 
 		it('should save nothing when no content was obtained', async () => {
@@ -329,7 +678,7 @@ describe('DownloadService', () => {
 
 			for (const chapter of empty) {
 				await expectAsync(
-					service.downloadChapter(book, chapter),
+					download(service, book, chapter),
 				).toBeRejected();
 				expect(await stored()).toBeUndefined();
 			}
@@ -340,8 +689,10 @@ describe('DownloadService', () => {
 			await db.put('chapters', chapter('spec-ch-dl', book.id));
 
 			expect(await service.isChapterDownloaded('spec-ch-dl')).toBeTrue();
-			expect(await service.downloadChapter(book, remote())).toBeTrue();
+			expect(await download(service, book, remote())).toBeTrue();
 			expect(fetchPage).not.toHaveBeenCalled();
+			const progress = await firstValueFrom(service.downloadProgress$);
+			expect(progress.get('spec-ch-dl')?.status).toBe('completed');
 		});
 	});
 
@@ -375,6 +726,16 @@ describe('DownloadService', () => {
 			expect(
 				busyBook.map((chapters) => chapters.map((c) => c.current)),
 			).toEqual([[], [1], [2], [2, 1]]);
+		});
+
+		it('should forget a chapter that is deleted, or it would show as downloaded again', async () => {
+			const busyBook = emissionsFor('busy');
+			tick(progress('ch-1', 'busy', 1));
+			tick(progress('ch-2', 'busy', 1));
+
+			await service.deleteChapter('ch-1');
+
+			expect(busyBook.at(-1)?.map((c) => c.chapterId)).toEqual(['ch-2']);
 		});
 
 		it('should emit an empty list when the book is deleted', async () => {

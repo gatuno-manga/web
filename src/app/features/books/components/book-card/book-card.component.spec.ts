@@ -163,7 +163,7 @@ describe('BookCardComponent', () => {
 		const element = render();
 		spyOn(
 			TestBed.inject(DownloadService),
-			'isBookDownloaded',
+			'hasSavedChapters',
 		).and.resolveTo(false);
 		const click = new MouseEvent('contextmenu', {
 			bubbles: true,

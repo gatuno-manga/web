@@ -7,10 +7,10 @@ import { NotificationService } from '@core/services/notification/notification.se
 import { ChapterService } from '@features/reading/services/chapter.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { ContextMenuService } from '@ui/organisms/context-menu/context-menu.service';
-import { of, Subject } from 'rxjs';
+import { from, of, Subject } from 'rxjs';
 import { BookService } from './book.service';
 import { BookMenuService } from './book-menu.service';
-import { DownloadService } from './download.service';
+import { BookDeletedError, DownloadService } from './download.service';
 
 describe('BookMenuService', () => {
 	const book = { id: 'b1', title: 'Lâmina Rubra', description: '' };
@@ -23,11 +23,13 @@ describe('BookMenuService', () => {
 		isAdminSignal.set(false);
 		downloads = jasmine.createSpyObj('DownloadService', [
 			'isBookDownloaded',
+			'hasSavedChapters',
 			'deleteBook',
 			'isChapterDownloaded',
-			'downloadChapter',
+			'startBookDownload',
 		]);
 		downloads.isBookDownloaded.and.resolveTo(false);
+		downloads.hasSavedChapters.and.resolveTo(false);
 		downloads.deleteBook.and.resolveTo();
 		books = jasmine.createSpyObj('BookService', [
 			'fixAllCovers',
@@ -113,7 +115,7 @@ describe('BookMenuService', () => {
 			of({ id } as any),
 		);
 		downloads.isChapterDownloaded.and.callFake(async (id) => id === 'c1');
-		downloads.downloadChapter.and.resolveTo(false);
+		downloads.startBookDownload.and.resolveTo(async () => false);
 
 		await choose('Baixar Livro');
 		await confirm('Baixar');
@@ -122,8 +124,165 @@ describe('BookMenuService', () => {
 		expect(warning.calls.mostRecent().args[0]).toContain('1 capítulo(s)');
 	});
 
-	it('offers to delete only a downloaded book, after a confirmation', async () => {
-		downloads.isBookDownloaded.and.resolveTo(true);
+	it('does not bring back a book deleted while a chapter is being asked for', async () => {
+		const real = TestBed.runInInjectionContext(
+			() =>
+				new DownloadService(
+					{ get: () => of(new Blob()) } as any,
+					'browser' as any,
+				),
+		);
+		const db = await (real as any).dbPromise;
+		await db.put('books', { id: 'b1' });
+		books.getAllChapters.and.returnValue(of([{ id: 'c1' }] as any[]));
+		books.getBook.and.returnValue(of(book as any));
+		spyOn(TestBed.inject(ChapterService), 'getChapter').and.callFake(() =>
+			from(
+				real.deleteBook('b1').then(
+					() =>
+						({
+							id: 'c1',
+							contentType: 'text',
+							content: 'x',
+						}) as any,
+				),
+			),
+		);
+		spyOn(console, 'error');
+
+		await choose('Baixar Livro');
+		(TestBed.inject(BookMenuService) as any).downloadService = real;
+		await confirm('Baixar');
+		const left = await real.getBook('b1');
+		await real.deleteBook('b1');
+		db.close();
+
+		expect(left).toBeUndefined();
+	});
+
+	describe('when an old download ends after the book is downloaded again', () => {
+		let endOldRun: () => Promise<void>;
+		const startAgain = async (secondRun: () => Promise<boolean>) => {
+			let failOldRun!: (reason: Error) => void;
+			const firstRun = jasmine.createSpy('firstRun').and.returnValue(
+				new Promise((_, reject) => {
+					failOldRun = reject;
+				}),
+			);
+			const second = jasmine
+				.createSpy('secondRun')
+				.and.callFake(secondRun);
+			downloads.startBookDownload.and.returnValues(
+				Promise.resolve(firstRun),
+				Promise.resolve(second),
+			);
+			downloads.isChapterDownloaded.and.resolveTo(false);
+			downloads.isBookDownloaded.and.resolveTo(true);
+			books.getAllChapters.and.returnValue(of([{ id: 'c1' }] as any[]));
+			books.getBook.and.returnValue(of(book as any));
+			spyOn(TestBed.inject(ChapterService), 'getChapter').and.returnValue(
+				of({ id: 'c1' } as any),
+			);
+			const called = async (run: jasmine.Spy) => {
+				while (!run.calls.any()) {
+					await new Promise((resolve) => setTimeout(resolve));
+				}
+			};
+
+			await choose('Baixar Livro');
+			const oldRun = confirm('Baixar');
+			await called(firstRun);
+			await choose('Baixar Livro');
+			const newRun = confirm('Baixar');
+			await called(second);
+			endOldRun = async () => {
+				failOldRun(new BookDeletedError());
+				await oldRun;
+			};
+			return { newRun };
+		};
+
+		it('keeps the badge of the finished one', async () => {
+			const { newRun } = await startAgain(async () => true);
+			await newRun;
+
+			await endOldRun();
+
+			const menu = TestBed.inject(BookMenuService);
+			expect(menu.isDownloaded()).toBeTrue();
+			expect(menu.isDownloadingBook()).toBeFalse();
+		});
+
+		it('keeps the progress of the one still running', async () => {
+			let finish!: (complete: boolean) => void;
+			const { newRun } = await startAgain(
+				() =>
+					new Promise((resolve) => {
+						finish = resolve;
+					}),
+			);
+
+			await endOldRun();
+
+			const menu = TestBed.inject(BookMenuService);
+			expect(menu.isDownloadingBook()).toBeTrue();
+			finish(true);
+			await newRun;
+			expect(menu.isDownloadingBook()).toBeFalse();
+		});
+
+		it('keeps the progress of the one still running when a later one cannot start', async () => {
+			let finish!: (complete: boolean) => void;
+			const { newRun } = await startAgain(
+				() =>
+					new Promise((resolve) => {
+						finish = resolve;
+					}),
+			);
+			spyOn(console, 'error');
+			downloads.startBookDownload.and.rejectWith(new Error('falhou'));
+
+			await choose('Baixar Livro');
+			await confirm('Baixar');
+
+			expect(
+				TestBed.inject(BookMenuService).isDownloadingBook(),
+			).toBeTrue();
+			await endOldRun();
+			finish(true);
+			await newRun;
+		});
+	});
+
+	it('stops without a warning when the book is deleted during the download', async () => {
+		const notifications = TestBed.inject(NotificationService);
+		const success = spyOn(notifications, 'success');
+		const warning = spyOn(notifications, 'warning');
+		books.getAllChapters.and.returnValue(
+			of([{ id: 'c1' }, { id: 'c2' }] as any[]),
+		);
+		books.getBook.and.returnValue(of(book as any));
+		spyOn(TestBed.inject(ChapterService), 'getChapter').and.callFake((id) =>
+			of({ id } as any),
+		);
+		downloads.isChapterDownloaded.and.resolveTo(false);
+		const download = jasmine
+			.createSpy('download')
+			.and.rejectWith(new BookDeletedError());
+		downloads.startBookDownload.and.resolveTo(download);
+		const menu = TestBed.inject(BookMenuService);
+
+		await choose('Baixar Livro');
+		await confirm('Baixar');
+
+		expect(download).toHaveBeenCalledTimes(1);
+		expect(menu.isDownloadingBook()).toBeFalse();
+		expect(success).not.toHaveBeenCalled();
+		expect(warning).not.toHaveBeenCalled();
+	});
+
+	it('offers to delete only a book with saved chapters, even if partial, after a confirmation', async () => {
+		downloads.hasSavedChapters.and.resolveTo(true);
 
 		await choose('Excluir Download');
 		expect(downloads.deleteBook).not.toHaveBeenCalled();

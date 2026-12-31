@@ -40,12 +40,15 @@ import { ModalNotificationService } from '@core/services/notification/modal-noti
 import { NotificationService } from '@core/services/notification/notification.service';
 import { BookService } from '@features/books/services/book.service';
 import { BookRelationshipService } from '@features/books/services/book-relationship.service';
-import { DownloadService } from '@features/books/services/download.service';
+import {
+	BookDeletedError,
+	BookDownload,
+	DownloadService,
+} from '@features/books/services/download.service';
 import { SavedPagesService } from '@features/books/services/saved-pages.service';
 import { ChapterService } from '@features/reading/services/chapter.service';
 import { UserService } from '@features/user/services/user.service';
 import {
-	Book,
 	BookBasic,
 	BookDetail,
 	Chapterlist,
@@ -56,7 +59,7 @@ import {
 } from '@models/book.models';
 import { RelatedBookItem } from '@models/book-relationship.models';
 import { ContextMenuItem } from '@models/context-menu.models';
-import { DownloadStatus } from '@models/offline.models';
+import { DownloadProgress, DownloadStatus } from '@models/offline.models';
 import { SavedPage } from '@models/saved-page.models';
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
 import { ChapterIndexPipe } from '@shared/utils/pipes/chapter-index.pipe';
@@ -362,6 +365,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 
 		this.subscribeToWebSocketEvents();
 
+		let applied = new Map<string, DownloadProgress>();
 		this.downloadSubscription =
 			this.downloadService.downloadProgress$.subscribe((progressMap) => {
 				const statusMap = new Map(this.chaptersDownloadStatus());
@@ -370,6 +374,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 				);
 
 				progressMap.forEach((progress, chapterId) => {
+					if (applied.get(chapterId) === progress) return;
 					statusMap.set(chapterId, progress.status);
 					if (progress.total > 0) {
 						progressValueMap.set(
@@ -385,7 +390,15 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 
 				this.chaptersDownloadStatus.set(statusMap);
 				this.chaptersDownloadProgress.set(progressValueMap);
+				applied = new Map(progressMap);
 			});
+		this.downloadSubscription.add(
+			this.downloadService.bookDeleted$.subscribe((bookId) => {
+				if (bookId !== this.id()) return;
+				this.forgetDownloads('downloaded');
+				void this.checkDownloadedChapters();
+			}),
+		);
 	}
 
 	ngOnDestroy() {
@@ -821,21 +834,25 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	}
 
 	async checkDownloadedChapters() {
-		const statusMap = new Map(this.chaptersDownloadStatus());
 		for (const chapter of this.chapters()) {
 			const isDownloaded = await this.downloadService.isChapterDownloaded(
 				chapter.id,
 			);
-			if (isDownloaded) {
-				statusMap.set(chapter.id, 'downloaded');
+			if (
+				isDownloaded &&
+				this.chaptersDownloadStatus().get(chapter.id) !== 'downloaded'
+			) {
+				this.chaptersDownloadStatus.update((map) =>
+					new Map(map).set(chapter.id, 'downloaded'),
+				);
 			}
 		}
-		this.chaptersDownloadStatus.set(statusMap);
 	}
 
 	async downloadChapter(
 		chapterList: Chapterlist,
 		event?: Event,
+		selection?: Promise<BookDownload>,
 	): Promise<void> {
 		if (event) {
 			event.preventDefault();
@@ -858,23 +875,18 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 
 		try {
 			await this.ongoingWork.track(async () => {
-				// Fetch full chapter details first
-				const fullChapter = await firstValueFrom(
-					this.chapterService.getChapter(chapterList.id),
-				);
-
-				// Fetch full book details
-				const fullBookBasic = await firstValueFrom(
-					this.bookService.getBook(this.id()),
-				);
-
-				const bookToSave = fullBookBasic as unknown as Book;
-				await this.downloadService.downloadChapter(
-					bookToSave,
-					fullChapter,
-				);
+				const [download, fullChapter, fullBook] = await Promise.all([
+					selection ??
+						this.downloadService.startBookDownload(this.id()),
+					firstValueFrom(
+						this.chapterService.getChapter(chapterList.id),
+					),
+					firstValueFrom(this.bookService.getBook(this.id())),
+				]);
+				await download(fullBook, fullChapter);
 			});
 		} catch (e) {
+			if (selection && e instanceof BookDeletedError) throw e;
 			console.error('Download failed', e);
 		}
 	}
@@ -1383,18 +1395,32 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		});
 
 		await this.ongoingWork.track(async () => {
-			for (const chapterId of chaptersToDownload) {
+			const selection = this.downloadService.startBookDownload(this.id());
+			for (const [index, chapterId] of chaptersToDownload.entries()) {
 				const chapter = this.chapters().find((c) => c.id === chapterId);
 				if (chapter) {
 					try {
-						await this.downloadChapter(chapter);
+						await this.downloadChapter(
+							chapter,
+							undefined,
+							selection,
+						);
 					} catch (e) {
+						if (e instanceof BookDeletedError) {
+							this.forgetDownloads(
+								'pending',
+								chaptersToDownload.slice(index),
+							);
+							break;
+						}
 						console.error(
 							'Failed to download chapter:',
 							chapterId,
 							e,
 						);
 					}
+					// Nothing was published when the chapter could not be fetched.
+					this.forgetDownloads('pending', [chapterId]);
 					// Delay maior para garantir que o download termine
 					await new Promise((resolve) => setTimeout(resolve, 300));
 				}
@@ -1402,6 +1428,22 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		});
 
 		this.clearSelection();
+	}
+
+	private forgetDownloads(
+		status: 'pending' | 'downloaded',
+		chapterIds?: string[],
+	) {
+		this.chaptersDownloadStatus.update(
+			(map) =>
+				new Map(
+					[...map].filter(
+						([id, current]) =>
+							current !== status ||
+							(chapterIds && !chapterIds.includes(id)),
+					),
+				),
+		);
 	}
 
 	deleteSelectedChaptersDownloads() {

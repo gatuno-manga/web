@@ -251,7 +251,7 @@
 												<span>Salvar no app</span>
 											</button>
 											@if (
-												isBookDownloaded() &&
+												hasSavedChapters() &&
 												userService.hasPermission(
 													"sync:all"
 												)

@@ -23,7 +23,11 @@ import { environment } from '@environments/environment';
 import { InfoBookComponent } from '@features/books/components/info-book/info-book.component';
 import { BookService } from '@features/books/services/book.service';
 import { BookInteractionService } from '@features/books/services/book-interaction.service';
-import { DownloadService } from '@features/books/services/download.service';
+import {
+	BookDeletedError,
+	BookDownload,
+	DownloadService,
+} from '@features/books/services/download.service';
 import { DownloadManagerService } from '@features/books/services/download-manager.service';
 import { SensitiveContentService } from '@features/books/services/sensitive-content.service';
 import { ChapterService } from '@features/reading/services/chapter.service';
@@ -102,7 +106,7 @@ export class BookComponent implements OnInit, OnDestroy {
 	showOptionsDropdown = signal(false);
 	showAdminDropdown = signal(false);
 
-	isBookDownloaded = signal(false);
+	hasSavedChapters = signal(false);
 
 	public userService = inject(UserService);
 	private metaService = inject(MetaDataService);
@@ -220,6 +224,7 @@ export class BookComponent implements OnInit, OnDestroy {
 
 						// Tenta carregar capítulos offline para habilitar "Começar a ler"
 						this.loadOfflineChapters();
+						this.checkBookDownloaded();
 					} else {
 						this.router.navigate(['/books']);
 					}
@@ -765,9 +770,9 @@ export class BookComponent implements OnInit, OnDestroy {
 	async checkBookDownloaded() {
 		const bookId = this.book()?.id;
 		if (!bookId) return;
-		const isDownloaded =
-			await this.downloadService.isBookDownloaded(bookId);
-		this.isBookDownloaded.set(isDownloaded);
+		const hasChapters = await this.downloadService.hasSavedChapters(bookId);
+		if (this.book()?.id !== bookId) return;
+		this.hasSavedChapters.set(hasChapters);
 	}
 
 	async saveOffline() {
@@ -805,9 +810,10 @@ export class BookComponent implements OnInit, OnDestroy {
 
 		try {
 			// Buscar lista de capítulos
-			const chapters = await firstValueFrom(
-				this.bookService.getAllChapters(b.id),
-			);
+			const [download, chapters] = await Promise.all([
+				this.downloadService.startBookDownload(b.id),
+				firstValueFrom(this.bookService.getAllChapters(b.id)),
+			]);
 
 			if (chapters.length === 0) {
 				this.modalService.show(
@@ -829,7 +835,7 @@ export class BookComponent implements OnInit, OnDestroy {
 				new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 			// Baixar capítulos sequencialmente em segundo plano com intervalo de 1s
-			await this.downloadChaptersInBackground(chapters, delay);
+			await this.downloadChaptersInBackground(chapters, delay, download);
 		} catch (error) {
 			console.error('Erro ao buscar capítulos:', error);
 			this.modalService.show(
@@ -979,7 +985,7 @@ export class BookComponent implements OnInit, OnDestroy {
 					type: 'danger',
 					callback: async () => {
 						await this.downloadService.deleteBook(b.id);
-						this.isBookDownloaded.set(false);
+						await this.checkBookDownloaded();
 						this.modalService.close();
 						this.notificationService.success(
 							'O livro foi removido dos downloads.',
@@ -995,6 +1001,7 @@ export class BookComponent implements OnInit, OnDestroy {
 	private async downloadChaptersInBackground(
 		chapters: Chapterlist[],
 		delay: (ms: number) => Promise<void>,
+		download: BookDownload,
 	) {
 		const b = this.book();
 		if (!b) return;
@@ -1016,7 +1023,7 @@ export class BookComponent implements OnInit, OnDestroy {
 		}
 
 		if (chaptersToDownload.length === 0) {
-			this.isBookDownloaded.set(true);
+			await this.checkBookDownloaded();
 			this.notificationService.success(
 				`Todos os ${skippedCount} capítulos já estavam salvos offline.`,
 				'Download concluído',
@@ -1038,13 +1045,12 @@ export class BookComponent implements OnInit, OnDestroy {
 				for (const fullChapter of fullChapters) {
 					// Baixar capítulo individualmente para salvar no banco local
 					try {
-						const complete =
-							await this.downloadService.downloadChapter(
-								b,
-								fullChapter,
-							);
-						if (complete) downloadedCount++;
+						if (await download(b, fullChapter)) downloadedCount++;
 					} catch (error) {
+						if (error instanceof BookDeletedError) {
+							await this.checkBookDownloaded();
+							return;
+						}
 						console.error('Erro ao baixar capítulo:', error);
 					}
 				}

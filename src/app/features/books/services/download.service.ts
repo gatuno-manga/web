@@ -23,6 +23,7 @@ import {
 	firstValueFrom,
 	map,
 	Observable,
+	Subject,
 } from 'rxjs';
 
 interface GatunoOfflineDB extends DBSchema {
@@ -57,16 +58,76 @@ function savedPagesByPosition(
 	);
 }
 
+function pagesContent(
+	blobs: (Blob | null)[],
+): Pick<OfflineChapter, 'pages' | 'status' | 'missingPages'> {
+	const pages = blobs.filter((blob) => blob !== null);
+	if (pages.length === blobs.length) {
+		return { pages, status: 'completed', missingPages: undefined };
+	}
+	return {
+		pages,
+		status: 'partial',
+		missingPages: blobs.flatMap((blob, position) =>
+			blob ? [] : [position],
+		),
+	};
+}
+
+function mergeChapters(
+	current: OfflineChapter,
+	downloaded: OfflineChapter,
+): OfflineChapter {
+	if (isComplete(downloaded)) return downloaded;
+	if (isComplete(current)) return current;
+
+	const total =
+		downloaded.pages.length + (downloaded.missingPages?.length ?? 0);
+	const known = savedPagesByPosition(current, total);
+	const blobs = savedPagesByPosition(downloaded, total).map(
+		(blob, position) => blob ?? known[position],
+	);
+	return { ...downloaded, ...pagesContent(blobs) };
+}
+
+/** Downloads one chapter and tells whether it was saved whole. */
+export type BookDownload = (
+	book: Book | BookBasic,
+	chapter: Chapter,
+) => Promise<boolean>;
+
+interface ChaptersChange {
+	deletingBook?: string;
+	deletedBook?: string;
+}
+
+interface DownloadRun {
+	bookSaved: boolean;
+	wasDeleted: () => boolean;
+}
+
+/** The reader deleted the book while its chapters were being downloaded. */
+export class BookDeletedError extends Error {
+	constructor() {
+		super('The book was deleted during the download');
+	}
+}
+
 @Injectable({
 	providedIn: 'root',
 })
 export class DownloadService {
 	private ongoingWork = inject(OngoingWorkService);
 	private dbPromise?: Promise<IDBPDatabase<GatunoOfflineDB>>;
-	/** Ids of the books with a saved chapter; undefined until read again. */
-	private downloadedBooks?: Promise<Set<string>>;
+	/** Books with a saved chapter, and whether one is complete; undefined until read again. */
+	private savedBooks?: Promise<Map<string, boolean>>;
 	/** Tells the other tabs that the saved chapters changed. */
 	private chaptersChanged?: BroadcastChannel;
+	private bookDeletedSubject = new Subject<string>();
+	/** Ids of the books deleted, in this tab or in another one. */
+	public bookDeleted$ = this.bookDeletedSubject.asObservable();
+	/** How many times each book was deleted, to tell the runs started before. */
+	private deletions = new Map<string, number>();
 	private progressSubject = new BehaviorSubject<
 		Map<string, DownloadProgress>
 	>(new Map());
@@ -88,8 +149,14 @@ export class DownloadService {
 			});
 			if (typeof BroadcastChannel !== 'undefined') {
 				const channel = new BroadcastChannel('gatuno-offline-chapters');
-				channel.onmessage = () => {
-					this.downloadedBooks = undefined;
+				channel.onmessage = ({
+					data,
+				}: MessageEvent<ChaptersChange>) => {
+					this.savedBooks = undefined;
+					if (data.deletingBook) this.stopRuns(data.deletingBook);
+					if (data.deletedBook) {
+						this.bookDeletedSubject.next(data.deletedBook);
+					}
 				};
 				this.chaptersChanged = channel;
 				inject(DestroyRef).onDestroy(() => channel.close());
@@ -97,9 +164,14 @@ export class DownloadService {
 		}
 	}
 
-	private forgetDownloadedBooks() {
-		this.downloadedBooks = undefined;
-		this.chaptersChanged?.postMessage(null);
+	private forgetSavedBooks(change: ChaptersChange = {}) {
+		this.savedBooks = undefined;
+		this.chaptersChanged?.postMessage(change);
+	}
+
+	private stopRuns(bookId: string) {
+		this.deletions.set(bookId, (this.deletions.get(bookId) ?? 0) + 1);
+		this.clearProgress((progress) => progress.bookId === bookId);
 	}
 
 	private updateProgress(chapterId: string, progress: DownloadProgress) {
@@ -126,7 +198,11 @@ export class DownloadService {
 		);
 	}
 
-	async saveBook(book: Book | BookBasic, coverBlob: Blob): Promise<void> {
+	private async saveBook(
+		book: Book | BookBasic,
+		coverBlob: Blob,
+		run: DownloadRun,
+	): Promise<void> {
 		if (!this.dbPromise) return;
 		const db = await this.dbPromise;
 
@@ -151,7 +227,14 @@ export class DownloadService {
 			blurHash: book.blurHash,
 			dominantColor: book.dominantColor,
 		};
-		await db.put('books', offlineBook);
+		const tx = db.transaction('books', 'readwrite');
+		const saved = await tx.store.get(book.id);
+		if (run.wasDeleted()) throw new BookDeletedError();
+		await tx.store.put({
+			...offlineBook,
+			partialChapterIds: saved?.partialChapterIds,
+		});
+		await tx.done;
 	}
 
 	async getBook(bookId: string): Promise<OfflineBook | undefined> {
@@ -189,31 +272,37 @@ export class DownloadService {
 		if (!this.dbPromise) return;
 		const db = await this.dbPromise;
 		await db.delete('chapters', chapterId);
-		this.forgetDownloadedBooks();
+		this.forgetSavedBooks();
+		this.clearProgress((progress) => progress.chapterId === chapterId);
 	}
 
 	async deleteBook(bookId: string): Promise<void> {
 		if (!this.dbPromise) return;
+		// Before the transaction, so that no run can write after it unnoticed.
+		this.stopRuns(bookId);
+		this.forgetSavedBooks({ deletingBook: bookId });
 		const db = await this.dbPromise;
 
 		await this.ongoingWork.track(async () => {
-			// Deletar todos os capítulos do livro
-			const chapters = await this.getChaptersByBook(bookId);
-			for (const chapter of chapters) {
-				await db.delete('chapters', chapter.id);
-			}
-
-			this.forgetDownloadedBooks();
-
-			// Deletar o livro
-			await db.delete('books', bookId);
+			// Numa só transação, para que nenhum capítulo entre no meio
+			const tx = db.transaction(['books', 'chapters'], 'readwrite');
+			const chapters = tx.objectStore('chapters');
+			const ids = await chapters.index('by-book').getAllKeys(bookId);
+			await Promise.all([
+				...ids.map((id) => chapters.delete(id)),
+				tx.objectStore('books').delete(bookId),
+				tx.done,
+			]);
+			this.forgetSavedBooks({ deletedBook: bookId });
+			this.bookDeletedSubject.next(bookId);
 		});
+	}
 
-		// Limpar progresso se existir
+	private clearProgress(isGone: (progress: DownloadProgress) => boolean) {
 		const currentMap = this.progressSubject.value;
 		let changed = false;
 		for (const [key, value] of currentMap.entries()) {
-			if (value.bookId === bookId) {
+			if (isGone(value)) {
 				currentMap.delete(key);
 				changed = true;
 			}
@@ -223,62 +312,120 @@ export class DownloadService {
 		}
 	}
 
+	/** Whether some chapter can be read offline from start to end. */
 	async isBookDownloaded(bookId: string): Promise<boolean> {
-		if (!this.dbPromise) return false;
-		// Without the channel, the changes of other tabs would go unnoticed.
-		if (!this.chaptersChanged) this.downloadedBooks = undefined;
+		return (await this.getSavedBooks()).get(bookId) === true;
+	}
 
-		this.downloadedBooks ??= this.readDownloadedBooks(this.dbPromise);
-		const reading = this.downloadedBooks;
+	/** Whether the book takes up space here, even with only partial chapters. */
+	async hasSavedChapters(bookId: string): Promise<boolean> {
+		return (await this.getSavedBooks()).has(bookId);
+	}
+
+	private async getSavedBooks(): Promise<Map<string, boolean>> {
+		if (!this.dbPromise) return new Map();
+		// Without the channel, the changes of other tabs would go unnoticed.
+		if (!this.chaptersChanged) this.savedBooks = undefined;
+
+		this.savedBooks ??= this.readSavedBooks(this.dbPromise);
+		const reading = this.savedBooks;
 		try {
-			return (await reading).has(bookId);
+			return await reading;
 		} catch (error) {
-			if (this.downloadedBooks === reading) {
-				this.downloadedBooks = undefined;
-			}
+			if (this.savedBooks === reading) this.savedBooks = undefined;
 			throw error;
 		}
 	}
 
-	private async readDownloadedBooks(
+	private async readSavedBooks(
 		dbPromise: Promise<IDBPDatabase<GatunoOfflineDB>>,
-	): Promise<Set<string>> {
-		const db = await dbPromise;
-		const bookIds = new Set<string>();
+	): Promise<Map<string, boolean>> {
+		const tx = (await dbPromise).transaction(['books', 'chapters']);
 		// Only the keys: the chapters carry blobs that can weigh hundreds of MB.
-		let cursor = await db
-			.transaction('chapters')
-			.store.index('by-book')
-			.openKeyCursor(null, 'nextunique');
+		const byBook = tx.objectStore('chapters').index('by-book');
+		const savedBooks = new Map<string, boolean>();
+		let cursor = await byBook.openKeyCursor(null, 'nextunique');
 		while (cursor) {
-			bookIds.add(cursor.key);
+			savedBooks.set(cursor.key, true);
 			cursor = await cursor.continue();
 		}
-		return bookIds;
+
+		await Promise.all(
+			[...savedBooks.keys()].map(async (bookId) => {
+				const book = await tx.objectStore('books').get(bookId);
+				const partial = new Set(book?.partialChapterIds);
+				if (partial.size === 0) return;
+				const chapterIds = await byBook.getAllKeys(bookId);
+				savedBooks.set(
+					bookId,
+					chapterIds.some((id) => !partial.has(id)),
+				);
+			}),
+		);
+		return savedBooks;
+	}
+
+	/**
+	 * Ponto de entrada de todo download. Chame assim que o leitor pedir, antes
+	 * de buscar os capítulos, e use a função devolvida para cada um deles: se o
+	 * livro for excluído no caminho, ela falha com `BookDeletedError` em vez de
+	 * trazê-lo de volta.
+	 */
+	async startBookDownload(bookId: string): Promise<BookDownload> {
+		const startedAfter = this.deletions.get(bookId);
+		const run: DownloadRun = {
+			bookSaved: false,
+			wasDeleted: () => this.deletions.get(bookId) !== startedAfter,
+		};
+		run.bookSaved = !!(await this.getBook(bookId));
+		return (book, chapter) => this.downloadChapter(book, chapter, run);
+	}
+
+	/** Only once per run: after that, a missing book is a deleted one. */
+	private async ensureBook(
+		book: Book | BookBasic,
+		run: DownloadRun,
+	): Promise<void> {
+		if (!(await this.getBook(book.id))) {
+			if (run.bookSaved) throw new BookDeletedError();
+			const coverBlob = await this.fetchImageBlob(book.cover);
+			await this.saveBook(book, coverBlob, run);
+		}
+		run.bookSaved = true;
 	}
 
 	/**
 	 * Baixa o capítulo, ou só as páginas que faltam quando ele está parcial.
 	 * Devolve se o capítulo ficou salvo por inteiro.
 	 */
-	async downloadChapter(
+	private async downloadChapter(
 		book: Book | BookBasic,
 		chapter: Chapter,
+		run: DownloadRun,
 	): Promise<boolean> {
 		if (!this.dbPromise) return false;
 		const db = await this.dbPromise;
 		const saved = await db.get('chapters', chapter.id);
-		if (saved && isComplete(saved)) return true;
+		if (run.wasDeleted()) throw new BookDeletedError();
 
 		const contentType: ContentType = chapter.contentType || 'image';
 		const total = contentType === 'image' ? chapter.pages.length : 1;
+		const publishCompleted = () =>
+			this.updateProgress(chapter.id, {
+				chapterId: chapter.id,
+				bookId: book.id,
+				total,
+				current: total,
+				status: 'completed',
+			});
+		if (saved && isComplete(saved)) {
+			publishCompleted();
+			return true;
+		}
 
 		try {
-			const savedBook = await this.getBook(book.id);
-			if (!savedBook) {
-				const coverBlob = await this.fetchImageBlob(book.cover);
-				await this.saveBook(book, coverBlob);
-			}
+			await this.ensureBook(book, run);
+			if (run.wasDeleted()) throw new BookDeletedError();
 
 			this.updateProgress(chapter.id, {
 				chapterId: chapter.id,
@@ -288,52 +435,102 @@ export class DownloadService {
 				status: 'downloading',
 			});
 
-			const offlineChapter: OfflineChapter = {
-				id: chapter.id,
-				bookId: book.id,
-				title: chapter.title,
-				index: chapter.index,
+			const content = await this.fetchContent(
+				book.id,
+				chapter,
 				contentType,
-				status: 'completed',
-				downloadedAt: new Date(),
-				next: chapter.next,
-				previous: chapter.previous,
-				...(await this.fetchContent(
-					book.id,
-					chapter,
+				run,
+				saved,
+			);
+			const offlineChapter = await this.storeChapter(
+				{
+					id: chapter.id,
+					bookId: book.id,
+					title: chapter.title,
+					index: chapter.index,
 					contentType,
-					saved,
-				)),
-			};
-			await db.put('chapters', offlineChapter);
-			this.forgetDownloadedBooks();
+					status: 'completed',
+					downloadedAt: new Date(),
+					next: chapter.next,
+					previous: chapter.previous,
+					...content,
+				},
+				run,
+			);
+			this.forgetSavedBooks();
+			if (run.wasDeleted()) throw new BookDeletedError();
 
-			const complete = isComplete(offlineChapter);
+			if (isComplete(offlineChapter)) {
+				publishCompleted();
+				return true;
+			}
 			this.updateProgress(chapter.id, {
 				chapterId: chapter.id,
 				bookId: book.id,
 				total,
-				current: complete ? total : offlineChapter.pages.length,
-				status: complete ? 'completed' : 'error',
-			});
-			return complete;
-		} catch (error) {
-			console.error('Download failed', error);
-			this.updateProgress(chapter.id, {
-				chapterId: chapter.id,
-				bookId: book.id,
-				total: 0,
-				current: 0,
+				current: offlineChapter.pages.length,
 				status: 'error',
 			});
-			throw error;
+			return false;
+		} catch (error) {
+			console.error('Download failed', error);
+			// Another download may have stored the whole chapter meanwhile.
+			const stored = await this.getChapter(chapter.id).catch(
+				() => undefined,
+			);
+			const deleted = run.wasDeleted();
+			if (!deleted && stored && isComplete(stored)) {
+				publishCompleted();
+				return true;
+			}
+			// The deletion cleared the progress: what is there is from a newer run.
+			if (!deleted || !this.progressSubject.value.has(chapter.id)) {
+				this.updateProgress(chapter.id, {
+					chapterId: chapter.id,
+					bookId: book.id,
+					total: 0,
+					current: 0,
+					status: 'error',
+				});
+			}
+			throw deleted ? new BookDeletedError() : error;
 		}
+	}
+
+	/** Another download, maybe in another tab, may have stored more pages meanwhile. */
+	private async storeChapter(
+		downloaded: OfflineChapter,
+		run: DownloadRun,
+	): Promise<OfflineChapter> {
+		if (!this.dbPromise) return downloaded;
+		const db = await this.dbPromise;
+		const tx = db.transaction(['books', 'chapters'], 'readwrite');
+		const books = tx.objectStore('books');
+		const book = await books.get(downloaded.bookId);
+		if (!book || run.wasDeleted()) throw new BookDeletedError();
+
+		const chapters = tx.objectStore('chapters');
+		const current = await chapters.get(downloaded.id);
+		const chapter = current
+			? mergeChapters(current, downloaded)
+			: downloaded;
+		await chapters.put(chapter);
+
+		const partial = new Set(book.partialChapterIds);
+		if (partial.has(chapter.id) === isComplete(chapter)) {
+			if (isComplete(chapter)) partial.delete(chapter.id);
+			else partial.add(chapter.id);
+			await books.put({ ...book, partialChapterIds: [...partial] });
+		}
+		await tx.done;
+		return chapter;
 	}
 
 	private async fetchContent(
 		bookId: string,
 		chapter: Chapter,
 		contentType: ContentType,
+		run: DownloadRun,
 		saved?: OfflineChapter,
 	): Promise<Pick<OfflineChapter, 'pages'> & Partial<OfflineChapter>> {
 		if (contentType === 'text') {
@@ -362,12 +559,13 @@ export class DownloadService {
 			};
 		}
 
-		return this.fetchPages(bookId, chapter, saved);
+		return this.fetchPages(bookId, chapter, run, saved);
 	}
 
 	private async fetchPages(
 		bookId: string,
 		chapter: Chapter,
+		run: DownloadRun,
 		saved?: OfflineChapter,
 	): Promise<Pick<OfflineChapter, 'pages' | 'status' | 'missingPages'>> {
 		// The API does not order the pages, and missingPages holds positions.
@@ -381,6 +579,7 @@ export class DownloadService {
 				if (blobs[position]) return;
 				try {
 					blobs[position] = await this.fetchImageBlob(page.path);
+					if (run.wasDeleted()) return;
 					this.updateProgress(chapter.id, {
 						chapterId: chapter.id,
 						bookId,
@@ -394,19 +593,10 @@ export class DownloadService {
 			}),
 		);
 
-		const downloaded = blobs.filter((blob) => blob !== null);
-		if (downloaded.length === 0) {
+		if (!blobs.some(Boolean)) {
 			throw new Error('No page of the chapter was downloaded');
 		}
-		if (downloaded.length === pages.length) return { pages: downloaded };
-
-		return {
-			pages: downloaded,
-			status: 'partial',
-			missingPages: blobs.flatMap((blob, position) =>
-				blob ? [] : [position],
-			),
-		};
+		return pagesContent(blobs);
 	}
 
 	private resolveAssetUrl(path: string): string {

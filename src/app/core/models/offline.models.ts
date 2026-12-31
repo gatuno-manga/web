@@ -17,6 +17,8 @@ export interface OfflineBook {
 	tags: tag[];
 	sensitiveContent: SensitiveContentResponse[];
 	totalChapters: number;
+	/** Tells partial chapters without reading them; may hold deleted ones. */
+	partialChapterIds?: string[];
 	updatedAt: Date;
 	blurHash?: string;
 	dominantColor?: string;

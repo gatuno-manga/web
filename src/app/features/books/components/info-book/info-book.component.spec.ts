@@ -3,7 +3,15 @@ import localePt from '@angular/common/locales/pt';
 import { LOCALE_ID, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { EMPTY, firstValueFrom, of, Subject, throwError } from 'rxjs';
+import {
+	BehaviorSubject,
+	EMPTY,
+	firstValueFrom,
+	from,
+	of,
+	Subject,
+	throwError,
+} from 'rxjs';
 
 import { InfoBookComponent } from './info-book.component';
 
@@ -14,7 +22,10 @@ import { OngoingWorkService } from '@core/services/browser/ongoing-work.service'
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { BookService } from '@features/books/services/book.service';
-import { DownloadService } from '@features/books/services/download.service';
+import {
+	BookDeletedError,
+	DownloadService,
+} from '@features/books/services/download.service';
 import { SavedPagesService } from '@features/books/services/saved-pages.service';
 import { ChapterService } from '@features/reading/services/chapter.service';
 import { UserService } from '@features/user/services/user.service';
@@ -93,7 +104,8 @@ describe('InfoBookComponent', () => {
 		};
 
 		mockDownloadService = {
-			downloadProgress$: of(new Map()),
+			downloadProgress$: new BehaviorSubject(new Map()),
+			bookDeleted$: new Subject<string>(),
 			isChapterDownloaded: jasmine
 				.createSpy('isChapterDownloaded')
 				.and.returnValue(Promise.resolve(false)),
@@ -443,6 +455,7 @@ describe('InfoBookComponent', () => {
 		spyOn(component, 'downloadChapter').and.returnValue(
 			firstValueFrom(first),
 		);
+		mockDownloadService.startBookDownload = async () => async () => true;
 		component.chapters.set([{ id: 'c1' } as any]);
 		component.selectedChapters.set(new Set(['c1']));
 
@@ -468,14 +481,155 @@ describe('InfoBookComponent', () => {
 		expect(ongoingWork.isWorking()).toBeFalse();
 	});
 
+	it('should stop a selection when its book is deleted, without bringing it back', async () => {
+		const real = TestBed.runInInjectionContext(
+			() =>
+				new DownloadService(
+					{ get: () => of(new Blob()) } as any,
+					'browser' as any,
+				),
+		);
+		const db = await (real as any).dbPromise;
+		await db.put('books', { id: 'book-1' });
+		(component as any).downloadService = real;
+		mockBookService.getBook = () => of({ id: 'book-1' });
+		mockChapterService.getChapter.and.callFake((id: string) => {
+			const chapter = { id, contentType: 'text', content: 'x' };
+			return id === 'c1'
+				? from(real.deleteBook('book-1').then(() => chapter))
+				: of(chapter);
+		});
+		spyOn(console, 'error');
+		fixture.componentRef.setInput('bookBasic', { id: 'book-1' });
+		component.chapters.set([{ id: 'c1' }, { id: 'c2' }] as any[]);
+		component.selectedChapters.set(new Set(['c1', 'c2']));
+
+		await component.downloadSelectedChapters();
+		const left = await real.getBook('book-1');
+		await real.deleteBook('book-1');
+		db.close();
+
+		expect(left).toBeUndefined();
+		expect(mockChapterService.getChapter).not.toHaveBeenCalledWith('c2');
+		expect([...component.chaptersDownloadStatus().values()]).not.toContain(
+			'pending',
+		);
+	});
+
+	it('should keep the chapters waiting in a newer selection when an old one stops', async () => {
+		let failOldRun!: (reason: Error) => void;
+		const runs = [
+			() =>
+				new Promise((_, reject) => {
+					failOldRun = reject;
+				}),
+			() => new Promise(() => undefined),
+		];
+		mockDownloadService.startBookDownload = async () => runs.shift();
+		mockBookService.getBook = () => of({ id: 'book-1' });
+		fixture.componentRef.setInput('bookBasic', { id: 'book-1' });
+		component.chapters.set(
+			['c1', 'c2', 'c3', 'c4'].map((id) => ({ id })) as any[],
+		);
+		const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+		component.selectedChapters.set(new Set(['c1', 'c2']));
+		const oldSelection = component.downloadSelectedChapters();
+		await settle();
+		component.selectedChapters.set(new Set(['c3', 'c4']));
+		void component.downloadSelectedChapters();
+		await settle();
+		failOldRun(new BookDeletedError());
+		await oldSelection;
+
+		const status = component.chaptersDownloadStatus();
+		expect(status.get('c4')).toBe('pending');
+		expect(status.has('c2')).toBeFalse();
+	});
+
+	it('should let a chapter be selected again when its data cannot be fetched', async () => {
+		mockDownloadService.startBookDownload = async () => async () => true;
+		mockBookService.getBook = () => of({ id: 'book-1' });
+		mockChapterService.getChapter.and.returnValue(
+			throwError(() => new Error('sem rede')),
+		);
+		spyOn(console, 'error');
+		fixture.componentRef.setInput('bookBasic', { id: 'book-1' });
+		component.chapters.set([{ id: 'c1' }] as any[]);
+		component.selectedChapters.set(new Set(['c1']));
+
+		await component.downloadSelectedChapters();
+
+		expect(component.chaptersDownloadStatus().has('c1')).toBeFalse();
+	});
+
+	it('should keep the mark of a waiting chapter while another one advances', () => {
+		const progress = (chapterId: string, status: string) =>
+			[chapterId, { chapterId, status, total: 1, current: 0 }] as const;
+		const failed = progress('c2', 'error');
+		mockDownloadService.downloadProgress$.next(new Map([failed]));
+		component.chaptersDownloadStatus.set(new Map([['c2', 'pending']]));
+
+		mockDownloadService.downloadProgress$.next(
+			new Map([failed, progress('c1', 'downloading')]),
+		);
+
+		expect([...component.chaptersDownloadStatus()]).toEqual([
+			['c2', 'pending'],
+			['c1', 'downloading'],
+		]);
+	});
+
+	it('should show the chapters as not downloaded once their book is deleted', async () => {
+		mockDownloadService.isChapterDownloaded.and.callFake(
+			async (id: string) => id === 'c3',
+		);
+		component.chapters.set([{ id: 'c1' }, { id: 'c3' }] as any[]);
+		component.chaptersDownloadStatus.set(
+			new Map([
+				['c1', 'downloaded'],
+				['c2', 'pending'],
+			]),
+		);
+
+		mockDownloadService.bookDeleted$.next('another');
+		expect(component.chaptersDownloadStatus().size).toBe(2);
+		mockDownloadService.bookDeleted$.next('book-1');
+		await new Promise((resolve) => setTimeout(resolve));
+
+		expect([...component.chaptersDownloadStatus()]).toEqual([
+			['c2', 'pending'],
+			['c3', 'downloaded'],
+		]);
+	});
+
+	it('should not undo what changed while the saved chapters were being checked', async () => {
+		let answer!: (saved: boolean) => void;
+		mockDownloadService.isChapterDownloaded.and.returnValue(
+			new Promise((resolve) => {
+				answer = resolve;
+			}),
+		);
+		component.chapters.set([{ id: 'c1' }] as any[]);
+		component.chaptersDownloadStatus.set(new Map([['c2', 'downloaded']]));
+
+		const check = component.checkDownloadedChapters();
+		component.chaptersDownloadStatus.set(new Map());
+		answer(true);
+		await check;
+
+		expect([...component.chaptersDownloadStatus()]).toEqual([
+			['c1', 'downloaded'],
+		]);
+	});
+
 	it('should hold site updates while saving a single chapter', async () => {
 		const ongoingWork = TestBed.inject(OngoingWorkService);
 		const fullChapter = new Subject<any>();
 		mockChapterService.getChapter.and.returnValue(fullChapter);
 		mockBookService.getBook = () => of({ id: 'book-1' });
-		mockDownloadService.downloadChapter = jasmine
-			.createSpy('downloadChapter')
-			.and.resolveTo();
+		const save = jasmine.createSpy('save').and.resolveTo(true);
+		mockDownloadService.startBookDownload = async () => save;
 		fixture.componentRef.setInput('bookBasic', { id: 'book-1' });
 
 		const download = component.downloadChapter({ id: 'c1' } as any);
@@ -483,7 +637,7 @@ describe('InfoBookComponent', () => {
 
 		fullChapter.next({ id: 'c1' });
 		await download;
-		expect(mockDownloadService.downloadChapter).toHaveBeenCalled();
+		expect(save).toHaveBeenCalled();
 		expect(ongoingWork.isWorking()).toBeFalse();
 	});
 });
