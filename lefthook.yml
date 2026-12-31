@@ -8,3 +8,9 @@ pre-commit:
     check-code:
       glob: "*.{js,ts,cjs,mjs,json}"
       run: npx @biomejs/biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files} && git add {staged_files}
+
+commit-msg:
+  commands:
+    check-message:
+      # --no: sem o pacote instalado, falha em vez de baixar outra versão.
+      run: npx --no -- commitlint --edit {1}
