@@ -104,6 +104,14 @@ export const routes: Routes = [
 				data: SERVER_RENDER_CONFIG('public-user'),
 			},
 			{
+				path: 'collection/:id',
+				loadComponent: () =>
+					import('./pages/collection/collection.component').then(
+						(m) => m.CollectionComponent,
+					),
+				data: SERVER_RENDER_CONFIG('collection'),
+			},
+			{
 				path: 'user',
 				loadComponent: () =>
 					import('./pages/user/outlet/outlet.component').then(
