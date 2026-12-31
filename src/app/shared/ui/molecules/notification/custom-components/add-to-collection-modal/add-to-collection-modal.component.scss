@@ -1,190 +1,116 @@
-@use "mixins";
+@use 'motion';
+@use '../dialog' as dialog;
 
-.add-to-collection-modal {
+.dialog {
+	@include dialog.dialog;
+}
+
+header {
+	@include dialog.header;
+}
+
+.collections {
+	@include dialog.body;
 	display: flex;
 	flex-direction: column;
-	gap: 1.5rem;
+	gap: 4px;
+}
+
+.collection {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	gap: 12px;
 	width: 100%;
-	padding: 24px;
-	color: var(--app-text-color);
+	padding: 8px 12px;
+	border: none;
+	border-radius: 8px;
+	background: none;
+	text-align: left;
+	cursor: pointer;
 
-	header {
-		text-align: center;
-		padding: 0 32px;
+	@include motion.feedback;
+	@include dialog.focus-ring;
 
-		h2 {
-			font-family: var(--font-display);
-			font-size: 1.5rem;
-			margin-bottom: 0.5rem;
-		}
-
-		.subtitle {
-			color: var(--app-text-color-secondary);
-			font-size: 0.9rem;
-
-			strong {
-				color: var(--primary-color);
-			}
-		}
+	&[aria-disabled] {
+		cursor: default;
 	}
 
-	.collections-list {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-		max-height: 300px;
-		overflow-y: auto;
-		padding-right: 0.5rem;
-
-		&::-webkit-scrollbar {
-			width: 6px;
-		}
-
-		&::-webkit-scrollbar-thumb {
-			background: var(--border-color);
-			border-radius: 10px;
-		}
-
-		.loading,
-		.empty-state {
-			display: flex;
-			flex-direction: column;
-			align-items: center;
-			justify-content: center;
-			gap: 1rem;
-			padding: 2rem;
-			color: var(--app-text-color-secondary);
-
-			app-icons {
-				width: 32px;
-				height: 32px;
-				opacity: 0.5;
-			}
-
-			.spin {
-				animation: spin 1s linear infinite;
-			}
-		}
-
-		.collection-item {
-			display: flex;
-			align-items: center;
-			gap: 1rem;
-			padding: 0.75rem 1rem;
-			background-color: var(--secondary-color);
-			border: 1px solid var(--border-color);
-			border-radius: 12px;
-			cursor: pointer;
-			text-align: left;
-			transition: all 0.2s ease;
-
-			&:hover {
-				border-color: var(--primary-color);
-				background-color: var(--hover-color);
-				transform: translateX(4px);
-
-				.add-icon {
-					color: var(--primary-color);
-					opacity: 1;
-				}
-			}
-
-			.icon-box {
-				display: flex;
-				align-items: center;
-				justify-content: center;
-				width: 40px;
-				height: 40px;
-				background-color: rgb(from var(--primary-color) r g b / 0.1);
-				color: var(--primary-color);
-				border-radius: 8px;
-
-				app-icons {
-					width: 20px;
-					height: 20px;
-				}
-			}
-
-			.info {
-				flex: 1;
-				display: flex;
-				flex-direction: column;
-
-				.title {
-					font-weight: 600;
-					font-size: 1rem;
-				}
-
-				.count {
-					font-size: 0.8rem;
-					color: var(--app-text-color-secondary);
-				}
-			}
-
-			.add-icon {
-				opacity: 0.3;
-				transition: all 0.2s ease;
-			}
-
-			&.already-added {
-				cursor: default;
-				opacity: 0.7;
-				background-color: var(--secondary-color);
-				border-color: transparent;
-				
-				&:hover {
-					transform: none;
-					background-color: var(--secondary-color);
-					border-color: transparent;
-				}
-
-				.icon-box {
-					background-color: rgb(from var(--success-color, #4caf50) r g b / 0.1);
-					color: var(--success-color, #4caf50);
-				}
-			}
-
-			.status-badge {
-				font-size: 0.75rem;
-				font-weight: 600;
-				color: var(--success-color, #4caf50);
-				background: rgb(from var(--success-color, #4caf50) r g b / 0.1);
-				padding: 4px 8px;
-				border-radius: 4px;
-			}
-		}
-	}
-
-	.create-collection-section {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-		padding: 1rem;
-		background: rgb(from var(--primary-color) r g b / 0.05);
-		border-radius: 8px;
-		border: 1px dashed var(--primary-color);
-
-		.create-actions {
-			display: flex;
-			justify-content: flex-end;
-			gap: 0.5rem;
-		}
-	}
-
-	footer {
-		display: flex;
-		align-items: center;
-		justify-content: flex-start;
-		margin-top: 1rem;
-
-		.spacer {
-			flex: 1;
+	&:not([aria-disabled]) {
+		&:hover {
+			background-color: var(--hover-color);
 		}
 	}
 }
 
-@keyframes spin {
-	to {
-		transform: rotate(360deg);
+.cover {
+	position: relative;
+	flex-shrink: 0;
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 48px;
+	border-radius: 4px;
+	overflow: hidden;
+	background-color: var(--hover-color);
+	color: var(--app-text-color-secondary);
+
+	img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
+}
+
+.info {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.name {
+	@include dialog.label;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.count,
+.status-label {
+	@include dialog.note;
+}
+
+.status {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+
+	.added & {
+		color: var(--app-text-color-secondary);
+	}
+}
+
+.spinner {
+	@include dialog.spinner;
+}
+
+.empty {
+	padding-block: 12px;
+	font-family: var(--font-body);
+	font-size: 16px;
+	line-height: 1.6;
+	color: var(--app-text-color-secondary);
+}
+
+.error {
+	@include dialog.error;
+}
+
+.actions {
+	@include dialog.actions;
 }

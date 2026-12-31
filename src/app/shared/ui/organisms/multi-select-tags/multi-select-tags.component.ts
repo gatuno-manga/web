@@ -43,6 +43,10 @@ export class MultiSelectTagsComponent {
 	limitDisplay = input<number>(15);
 	groupSelectedAtTop = input<boolean>(false);
 	allowCreate = input<boolean>(false);
+	/** `atom` is the look of the design system. It has no state for excluded tags. */
+	appearance = input<'classic' | 'atom'>('classic');
+	/** Colour of what is selected, in the `atom` look. */
+	tone = input<'primary' | 'danger'>('primary');
 
 	createOption = output<string>();
 

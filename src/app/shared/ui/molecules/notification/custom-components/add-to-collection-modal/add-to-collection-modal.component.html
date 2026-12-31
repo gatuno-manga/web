@@ -1,76 +1,101 @@
-<div class="add-to-collection-modal">
+<div
+	class="dialog"
+	role="dialog"
+	aria-modal="true"
+	aria-labelledby="add-to-collection-title"
+	(keydown.escape)="onEscape()"
+>
 	<header>
-		<h2>Adicionar à Coleção</h2>
-		<p class="subtitle">Selecione uma coleção para adicionar <strong>{{ bookTitle() }}</strong></p>
+		<h2 id="add-to-collection-title">Adicionar à coleção</h2>
+		<p>{{ bookTitle() }}</p>
 	</header>
 
-	<div class="collections-list">
-		@if (isLoading()) {
-			<div class="loading">
-				<app-icons name="loader" class="spin" />
-				<span>Carregando suas coleções...</span>
-			</div>
-		} @else {
-			@if (collections().length > 0) {
-				@for (collection of collections(); track collection.id) {
-					<button
-						type="button"
-						class="collection-item"
-						[class.already-added]="isBookInCollection(collection)"
-						[disabled]="isBookInCollection(collection)"
-						(click)="!isBookInCollection(collection) ? addToCollection(collection.id) : null"
-					>
-						<div class="icon-box">
-							<app-icons [name]="isBookInCollection(collection) ? 'check' : 'list'" />
-						</div>
-						<div class="info">
-							<span class="title">{{ collection.title }}</span>
-							<span class="count">{{ collection.bookCount ?? collection.booksCount ?? collection._count?.books ?? collection.books?.length ?? 0 }} livros</span>
-						</div>
-						@if (isBookInCollection(collection)) {
-							<span class="status-badge">Adicionado</span>
-						} @else {
-							<app-icons name="plus" class="add-icon" />
-						}
-					</button>
-				}
-			} @else {
-				<div class="empty-state">
-					<app-icons name="list" />
-					<p>Você ainda não tem nenhuma coleção.</p>
-				</div>
+	<div class="collections" [attr.aria-busy]="isLoading()">
+		@for (collection of collections(); track collection.id) {
+			@let isAdded = isBookInCollection(collection);
+			@let isPending = pending().has(collection.id);
+			<button
+				type="button"
+				class="collection"
+				[class.added]="isAdded"
+				[attr.aria-disabled]="isAdded || isPending || null"
+				(click)="addToCollection(collection)"
+			>
+				<span class="cover">
+					<app-icons name="layers" size="16" />
+					@if (collection.covers[0]; as cover) {
+						<img [src]="cover" alt="" appImageFallback />
+					}
+				</span>
+				<span class="info">
+					<span class="name">{{ collection.title }}</span>
+					<span class="count">{{ collection.bookIds.length }} {{ collection.bookIds.length === 1 ? 'livro' : 'livros' }}</span>
+				</span>
+				<span class="status" aria-live="polite">
+					@if (isAdded) {
+						<span class="status-label">Já está aqui</span>
+						<app-icons name="check" size="20" />
+					} @else if (isPending) {
+						<span class="status-label">Adicionando…</span>
+						<app-icons name="loader" size="20" class="spinner" />
+					} @else {
+						<app-icons name="plus" size="20" />
+					}
+				</span>
+			</button>
+		} @empty {
+			@if (isLoading()) {
+				<p class="empty">Carregando as suas coleções…</p>
+			} @else if (!error()) {
+				<p class="empty">Você ainda não tem nenhuma coleção.</p>
 			}
 		}
 	</div>
 
 	@if (isCreating()) {
-		<div class="create-collection-section">
-			<app-input
-				type="text"
-				placeholder="Nome da nova coleção"
-				[ngModel]="newCollectionTitle()"
-				(ngModelChange)="newCollectionTitle.set($event)"
-				(keyup.enter)="createCollection()"
-				[disabled]="isSubmitting()"
-			/>
-			<div class="create-actions">
-				<app-button variant="outline" (click)="toggleCreate()" [disabled]="isSubmitting()">Cancelar</app-button>
-				<app-button variant="primary" (click)="createCollection()" [disabled]="isSubmitting() || !newCollectionTitle().trim()">
-					@if (isSubmitting()) {
-						<app-icons name="loader" class="spin" />
-					} @else {
-						Salvar
-					}
-				</app-button>
-			</div>
-		</div>
+		<app-input
+			type="text"
+			id="new-collection-title"
+			appearance="outlined"
+			label="Nome da nova coleção"
+			[ngModel]="newCollectionTitle()"
+			(ngModelChange)="newCollectionTitle.set($event)"
+			(keydown.enter)="createCollection()"
+		/>
 	}
 
-	<footer>
-		@if (!isCreating()) {
-			<app-button variant="outline" (click)="toggleCreate()">Criar nova coleção</app-button>
+	@if (error()) {
+		<p class="error" role="alert">{{ error() }}</p>
+	}
+
+	<div class="actions">
+		@if (isCreating()) {
+			<app-button
+				variant="outline"
+				tone="neutral"
+				appearance="atom"
+				[disabled]="isSubmitting()"
+				(click)="stopCreating()"
+			>Cancelar</app-button>
+			<app-button
+				appearance="atom"
+				[disabled]="isSubmitting() || !newCollectionTitle().trim()"
+				(click)="createCollection()"
+			>{{ isSubmitting() ? 'Criando…' : 'Criar e adicionar' }}</app-button>
+		} @else {
+			<app-button
+				variant="outline"
+				tone="neutral"
+				appearance="atom"
+				(click)="close()()"
+			>Fechar</app-button>
+			<app-button
+				#createButton
+				variant="outline"
+				tone="neutral"
+				appearance="atom"
+				(click)="startCreating()"
+			>Nova coleção</app-button>
 		}
-		<span class="spacer"></span>
-		<app-button variant="outline" (click)="onClose()">Sair</app-button>
-	</footer>
+	</div>
 </div>

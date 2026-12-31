@@ -196,27 +196,6 @@
 	button {
 		@include dropdown.dropdown-menu-item;
 		--icon-stroke-width: 3;
-		font-family: var(--font-ui);
-		font-size: 13px;
-		font-weight: 500;
-		line-height: 1.3;
-		text-align: left;
-
-		&:hover,
-		&:focus-visible {
-			outline: none;
-			background-color: var(--primary-color);
-			color: var(--black);
-		}
-
-		&.danger {
-			color: var(--danger-color);
-
-			&:hover,
-			&:focus-visible {
-				background-color: rgb(from var(--danger-color) r g b / 0.15);
-			}
-		}
 	}
 
 	span {
@@ -548,9 +527,5 @@
 	.cover-image,
 	.tag {
 		transition: none;
-	}
-
-	.options-dropdown {
-		animation: none;
 	}
 }

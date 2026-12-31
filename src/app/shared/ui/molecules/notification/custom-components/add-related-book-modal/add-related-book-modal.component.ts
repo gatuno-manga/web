@@ -1,10 +1,14 @@
 import {
+	afterNextRender,
 	ChangeDetectionStrategy,
 	Component,
+	computed,
+	Injector,
 	inject,
 	input,
 	OnInit,
 	signal,
+	viewChild,
 } from '@angular/core';
 import {
 	FormBuilder,
@@ -20,11 +24,13 @@ import {
 	CreateBookRelationshipDto,
 	RelationType,
 } from '@models/book-relationship.models';
-import { IconsComponent } from '@ui/atoms/icons/icons.component';
+import { coverForWidth } from '@shared/utils/cover-size';
+import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
 import { CheckboxComponent } from '@ui/atoms/inputs/checkbox/checkbox.component';
 import { SelectComponent } from '@ui/atoms/inputs/select/select.component';
 import { TextInputComponent } from '@ui/atoms/inputs/text-input/text-input.component';
+import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
 import {
 	catchError,
 	debounceTime,
@@ -39,11 +45,12 @@ import {
 	imports: [
 		FormsModule,
 		ReactiveFormsModule,
-		IconsComponent,
+		IconButtonComponent,
 		ButtonComponent,
 		TextInputComponent,
 		SelectComponent,
 		CheckboxComponent,
+		ImageFallbackDirective,
 	],
 	templateUrl: './add-related-book-modal.component.html',
 	styleUrl: './add-related-book-modal.component.scss',
@@ -54,6 +61,10 @@ export class AddRelatedBookModalComponent implements OnInit {
 	private readonly relationshipService = inject(BookRelationshipService);
 	private readonly bookService = inject(BookService);
 	private readonly notificationService = inject(NotificationService);
+
+	private readonly injector = inject(Injector);
+	private readonly searchInput = viewChild(TextInputComponent);
+	private readonly clearButton = viewChild(IconButtonComponent);
 
 	sourceBookId = input.required<string>();
 	close = input.required<(success: boolean) => void>();
@@ -68,15 +79,23 @@ export class AddRelatedBookModalComponent implements OnInit {
 		{ value: 'sequence', label: 'Sequência' },
 		{ value: 'spin-off', label: 'Spin-off' },
 		{ value: 'doujinshi', label: 'Doujinshi' },
-		{ value: 'same-franchise', label: 'Mesma Franquia' },
+		{ value: 'same-franchise', label: 'Mesma franquia' },
 		{ value: 'related', label: 'Relacionado' },
 		{ value: 'adaptation', label: 'Adaptação' },
 		{ value: 'crossover', label: 'Crossover' },
 	];
 
 	searchQuery = new Subject<string>();
+	query = signal('');
 	searchResults = signal<BookList[]>([]);
 	isSearching = signal(false);
+	private hasSearched = signal(false);
+	protected notFound = computed(
+		() =>
+			this.hasSearched() &&
+			!this.isSearching() &&
+			this.searchResults().length === 0,
+	);
 	selectedBook = signal<BookList | null>(null);
 	isSubmitting = signal(false);
 
@@ -86,8 +105,10 @@ export class AddRelatedBookModalComponent implements OnInit {
 				debounceTime(300),
 				distinctUntilChanged(),
 				switchMap((query) => {
-					if (query.trim().length < 3) return of({ data: [] });
-					this.isSearching.set(true);
+					const isLongEnough = query.trim().length >= 3;
+					this.hasSearched.set(isLongEnough);
+					this.isSearching.set(isLongEnough);
+					if (!isLongEnough) return of({ data: [] });
 					return this.bookService
 						.getBooks({ search: query, limit: 10 })
 						.pipe(
@@ -111,22 +132,36 @@ export class AddRelatedBookModalComponent implements OnInit {
 	}
 
 	onSearchChange(query: string) {
+		this.query.set(query);
 		this.searchQuery.next(query);
 	}
 
 	selectBook(book: BookList) {
 		this.selectedBook.set(book);
 		this.form.patchValue({ targetBookId: book.id });
-		this.searchResults.set([]);
+		this.focusAfterRender(() => this.clearButton());
 	}
 
 	clearSelection() {
 		this.selectedBook.set(null);
 		this.form.patchValue({ targetBookId: '' });
+		this.focusAfterRender(() => this.searchInput()?.getInputElement());
+	}
+
+	/** The control that was clicked is gone, and the focus must stay in the dialog. */
+	private focusAfterRender(
+		target: () => { focus(): void } | null | undefined,
+	): void {
+		afterNextRender(() => target()?.focus(), { injector: this.injector });
+	}
+
+	/** Twice the 32px it takes, for dense screens. */
+	protected thumbnail(book: BookList): string {
+		return coverForWidth(book.cover, book.coverVariants, 64);
 	}
 
 	onClose() {
-		this.close()(false);
+		if (!this.isSubmitting()) this.close()(false);
 	}
 
 	submit() {
