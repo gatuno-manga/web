@@ -31,18 +31,25 @@ h1 {
 
 	> * {
 		min-width: 0;
-		transition: opacity var(--motion-feedback) var(--motion-ease);
 	}
 }
 
-.deleting {
-	opacity: 0.5;
-	pointer-events: none;
+// Not in the item: Angular would hold it in the page for as long as this lasts.
+app-collection-card {
+	transition: opacity var(--motion-feedback) var(--motion-ease);
 }
 
-.card-leave {
-	animation: motion-fade-out var(--motion-feedback) var(--motion-ease) both;
+.deleting {
 	pointer-events: none;
+
+	app-collection-card {
+		opacity: 0.5;
+	}
+
+	// Only here: opening a collection also takes the cards out of the page.
+	&.card-leave {
+		animation: motion-fade-out var(--motion-feedback) var(--motion-ease) both;
+	}
 }
 
 .notice {

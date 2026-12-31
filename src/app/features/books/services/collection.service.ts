@@ -200,6 +200,8 @@ export class CollectionService {
 					data
 						.map((book) => ({
 							...book,
+							blurHash:
+								book.blurHash ?? book.coverMetadata?.blurHash,
 							dominantColor:
 								book.dominantColor ??
 								book.coverMetadata?.dominantColor,
