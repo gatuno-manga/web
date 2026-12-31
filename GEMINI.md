@@ -32,7 +32,7 @@ This section contains mandatory rules for any AI agent or developer working on t
 ### 1. Component Reusability (CRITICAL)
 **Rule:** Always verify if a component already exists in `src/app/components/` before proposing or creating a new UI element.
 - **Key UI Primitives:** Check `inputs`, `select`, `context-menu`, `dropdown-menu`, `notification`, and `icons`.
-- **Complex UI:** Check `image-viewer`, `blurhash`, `readers`, `book-filter`, and `item-book`.
+- **Complex UI:** Check `image-viewer`, `blurhash`, `readers`, and `book-filter`.
 - **Strategy:** If a component exists but lacks a specific feature, extend its functionality (e.g., via new inputs/outputs) instead of creating a duplicate.
 
 ### 2. Global Styling and Theming (CRITICAL)
@@ -145,3 +145,11 @@ If you genuinely think a convention is harmful, surface it. Don't fork silently.
 "Completed" is wrong if anything was skipped silently.
 "Tests pass" is wrong if any were skipped.
 Default to surfacing uncertainty, not hiding it.
+
+### 9. Releases
+**Rule:** Release by moving `main` to the commit `develop` is at. Never use the merge button of a release pull request.
+- **When:** Only when the maintainer asks for a release, and after the CI of that `develop` commit has passed.
+- **How:** `git fetch origin && git push origin origin/develop:main`. Never force this push. An open release pull request can be used for review; the push takes its place.
+- **Why:** The merge button creates a commit that only `main` has, and the stable tag stays on it. `semantic-release` then does not see that tag from `develop` and numbers the betas after an older version.
+- **If the push is rejected:** `main` has commits that `develop` lacks, such as a hotfix. Open a pull request from `main` to `develop`, merge it with a merge commit (not squash or rebase), and try again.
+- **Automatic part:** CI creates the version, the tag, the notes and the image after the push. Do not create them by hand.
