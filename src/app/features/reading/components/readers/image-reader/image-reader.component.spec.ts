@@ -284,9 +284,53 @@ describe('ImageReaderComponent', () => {
 		};
 
 		afterEach(() => {
+			document.documentElement.style.overflowAnchor = '';
 			document.body.style.paddingBottom = '';
 			window.scrollTo(0, 0);
 		});
+
+		for (const anchoring of ['none', 'auto']) {
+			describe(`when the size of the cover arrives late (overflow-anchor: ${anchoring})`, () => {
+				beforeEach(async () => {
+					document.documentElement.style.overflowAnchor = anchoring;
+					await open(40);
+				});
+
+				const sendCoverSize = async () => {
+					const before = page(25).offsetHeight;
+					fixture.componentRef.setInput('bookMetadata', {
+						width: 700,
+						height: 1000,
+					});
+					await settle();
+					expect(page(25).offsetHeight).not.toBe(before);
+				};
+
+				it('should stay on the page it was sent to', async () => {
+					component.scrollToPage(25);
+					await settle();
+					await sendCoverSize();
+					expect(reported.at(-1)).toBe(25);
+					expect(Math.max(...reported)).toBe(25);
+				});
+
+				it('should stay where the reader scrolled by hand', async () => {
+					component.scrollToPage(25);
+					window.scrollBy(0, page(25).offsetHeight * 0.4);
+					await settle();
+					const middle = window.innerHeight / 2;
+					const readPart = () => {
+						const { top, height } =
+							page(25).getBoundingClientRect();
+						return (middle - top) / height;
+					};
+					const before = readPart();
+					await sendCoverSize();
+					expect(readPart()).toBeCloseTo(before, 1);
+					expect(Math.max(...reported)).toBe(25);
+				});
+			});
+		}
 
 		it('should report every jump past the end, not only the first', async () => {
 			await open(10, { width: 390, height: 600 });

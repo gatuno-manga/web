@@ -1,12 +1,14 @@
 import { CommonModule, isPlatformBrowser } from '@angular/common';
 import {
 	AfterViewInit,
+	afterNextRender,
 	ChangeDetectionStrategy,
 	ChangeDetectorRef,
 	Component,
 	DestroyRef,
 	ElementRef,
 	effect,
+	Injector,
 	inject,
 	input,
 	NgZone,
@@ -18,6 +20,10 @@ import {
 	ViewChildren,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import {
+	holdReadingPosition,
+	PageJump,
+} from '@features/reading/utils/reading-position';
 import { SettingsService } from '@features/user/services/settings.service';
 import { ImageMetadata, Page } from '@models/book.models';
 import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
@@ -64,6 +70,18 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 			this.shouldLoadPages.clear();
 			this.cdr.markForCheck();
 		});
+
+		// Runs before the template gives the new height to the pages not loaded yet.
+		effect(() => {
+			this.bookMetadata();
+			if (!this.pageRefs?.length) return;
+			const restorePosition = holdReadingPosition(
+				this.pageRefs.map((page) => page.nativeElement),
+				this.lastJump,
+				(pageIndex) => this.scrollToPage(pageIndex),
+			);
+			afterNextRender(restorePosition, { injector: this.injector });
+		});
 	}
 
 	@ViewChildren('pageRef') pageRefs!: QueryList<ElementRef>;
@@ -72,13 +90,13 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	private settingsService = inject(SettingsService);
 	private cdr = inject(ChangeDetectorRef);
 	private ngZone = inject(NgZone);
+	private injector = inject(Injector);
 
 	private intersectionObserver: IntersectionObserver | null = null;
 	private lazyLoadObserver: IntersectionObserver | null = null;
 	private maxReadPageIndex = 0;
 	private currentPageIndex = 0;
-	/** Last page the reader was sent to, and the scroll position it gave. */
-	private lastJump: { pageIndex: number; scrollY: number } | null = null;
+	private lastJump: PageJump | null = null;
 
 	settings = toSignal(this.settingsService.settings$, {
 		initialValue: this.settingsService.getSettings(),
