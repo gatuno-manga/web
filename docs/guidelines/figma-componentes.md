@@ -1,6 +1,6 @@
 # Componentes do Figma na web
 
-Este documento liga os componentes do arquivo do Figma aos componentes Angular do projeto. Complementa o [`AURORA_DESIGN.md`](../../AURORA_DESIGN.md) e o [`styling-guidelines.md`](../../styling-guidelines.md).
+Este documento liga os componentes do arquivo do Figma aos componentes Angular do projeto. Complementa o [`styling-guidelines.md`](../../styling-guidelines.md).
 
 - **Arquivo:** [Gatuno no Figma](https://www.figma.com/design/QlUrvomONqwfefHCwTg0Hh/Gatuno). Os componentes ficam na página [02 · Componentes](https://www.figma.com/design/QlUrvomONqwfefHCwTg0Hh/Gatuno?node-id=857-6123); os ícones, na página "01 · Padronizações".
 - **Fonte dos nomes:** o [`DESIGN.md`](https://github.com/gatuno-manga/app/blob/main/DESIGN.md#naming-scheme) do repositório do app define o esquema. Nomes sem prefixo em issues e PRs antigos se traduzem pela [lista de renomeação](https://github.com/gatuno-manga/app/blob/main/DESIGN.md#rename-list-old-to-new).
