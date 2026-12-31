@@ -1,3 +1,4 @@
+@use 'motion';
 @use '../dialog' as dialog;
 
 .dialog {
@@ -60,15 +61,11 @@ header {
 button.book {
 	cursor: pointer;
 
-	@include dialog.feedback;
+	@include motion.feedback;
 	@include dialog.focus-ring;
 
 	&:hover {
 		background-color: var(--hover-color);
-	}
-
-	&:active {
-		opacity: 0.8;
 	}
 }
 

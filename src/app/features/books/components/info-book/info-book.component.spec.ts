@@ -245,7 +245,7 @@ describe('InfoBookComponent', () => {
 		// make modal.show call the confirmation callback immediately
 		mockModalService.show.and.callFake(
 			(_title: string, _msg: string, buttons: any[]) => {
-				// call the 'Sim' button callback (assumed to be second)
+				// the second button is the one that confirms
 				if (buttons?.[1] && typeof buttons[1].callback === 'function') {
 					buttons[1].callback();
 				}
@@ -355,43 +355,174 @@ describe('InfoBookComponent', () => {
 		expect(component.loadMoreChapters).not.toHaveBeenCalled();
 	});
 
-	it('onCoverContextMenu should show Copy and Download Image for non-admin', () => {
-		const event = new MouseEvent('contextmenu');
-		const cover = { id: 'cv1', url: 'http://img' } as any;
+	describe('context menus', () => {
+		const openedMenu = () =>
+			mockContextMenuService.open.calls
+				.mostRecent()
+				.args[1].map(
+					({ label, type }: { label?: string; type?: string }) =>
+						label ?? type,
+				);
+		const cover = (id: string) => ({ id, url: 'http://img' }) as any;
+		const openCoverMenu = (id: string) =>
+			component.onCoverContextMenu(
+				new MouseEvent('contextmenu'),
+				cover(id),
+			);
 
-		component.onCoverContextMenu(event, cover);
+		it('leaves out what changes the covers for who cannot edit books', () => {
+			openCoverMenu('cv1');
 
-		expect(mockContextMenuService.open).toHaveBeenCalled();
-		const args = mockContextMenuService.open.calls.mostRecent().args;
-		expect(args[0]).toBe(event);
-		// Non-admin sees 2 items: Copy Image and Download Image
-		expect(args[1].length).toBe(2);
-		expect(args[1][0].label).toBe('Copiar Imagem');
-		expect(args[1][1].label).toBe('Baixar Imagem');
+			expect(openedMenu()).toEqual(['Copiar imagem', 'Baixar imagem']);
+		});
+
+		it('offers every action on a cover to who can edit books', () => {
+			mockUserService.hasPermission.and.returnValue(true);
+
+			openCoverMenu('cv1');
+
+			expect(openedMenu()).toEqual([
+				'Copiar imagem',
+				'Baixar imagem',
+				'separator',
+				'Usar como capa principal',
+				'Editar',
+				'Corrigir capa',
+				'separator',
+				'Apagar',
+			]);
+		});
+
+		it('acts on the whole selection only from one of the selected covers', () => {
+			mockUserService.hasPermission.and.returnValue(true);
+			component.toggleCoverSelection('cv1');
+			component.toggleCoverSelection('cv2');
+
+			openCoverMenu('cv1');
+			expect(openedMenu()).toEqual([
+				'Corrigir 2 capas',
+				'Apagar 2 capas',
+				'separator',
+				'Limpar seleção',
+			]);
+
+			openCoverMenu('cv3');
+			expect(openedMenu()).toContain('Apagar');
+		});
 	});
 
-	it('onCoverContextMenu should show Select Cover, Edit, Correct and Remove options for admin', () => {
-		mockUserTokenService.isAdminSignal.set(true);
-		mockUserService.hasPermission.and.callFake(
-			(perm: string) => perm === 'internal:books:edit',
-		);
-		const event = new MouseEvent('contextmenu');
-		const cover = { id: 'cv1', url: 'http://img' } as any;
+	describe('covers', () => {
+		const covers = ['cv1', 'cv2', 'cv3'].map((id) => ({ id }) as any);
+		const ids = () => component.covers().map(({ id }) => id);
+		const confirmLastDialog = () =>
+			mockModalService.show.calls.mostRecent().args[2][1].callback();
 
-		component.onCoverContextMenu(event, cover);
+		beforeEach(() => {
+			component.covers.set(covers);
+			component.originalCovers.set(covers);
+		});
 
-		const args = mockContextMenuService.open.calls.mostRecent().args;
-		// Admin sees 9 items: Copy Image, Download Image, Separator, Select, Edit, Separator, Correct, Separator, Remove
-		expect(args[1].length).toBe(9);
-		expect(args[1][0].label).toBe('Copiar Imagem');
-		expect(args[1][1].label).toBe('Baixar Imagem');
-		expect(args[1][2].type).toBe('separator');
-		expect(args[1][3].label).toBe('Selecionar como Capa Principal');
-		expect(args[1][4].label).toBe('Editar');
-		expect(args[1][5].type).toBe('separator');
-		expect(args[1][6].label).toBe('Corrigir Capa');
-		expect(args[1][7].type).toBe('separator');
-		expect(args[1][8].label).toBe('Apagar');
+		it('takes out of the page only the covers the API deleted', async () => {
+			mockBookService.deleteCover = (_: string, id: string) =>
+				id === 'cv2' ? throwError(() => new Error('500')) : of({});
+			component.selectedCovers.set(new Set(['cv1', 'cv2']));
+
+			component.confirmBulkDeleteCovers();
+			await confirmLastDialog();
+
+			expect(ids()).toEqual(['cv2', 'cv3']);
+			expect(mockNotificationService.error).toHaveBeenCalled();
+		});
+
+		it('does not bring a deleted cover back when the new order is cancelled', async () => {
+			mockBookService.deleteCover = () => of({});
+
+			await component.deleteCover(covers[0]);
+			component.cancelCoversReorder();
+
+			expect(ids()).toEqual(['cv2', 'cv3']);
+		});
+
+		it('keeps the new order waiting when it could not be saved', async () => {
+			mockBookService.orderCovers = () =>
+				throwError(() => new Error('500'));
+			component.hasCoversChanged.set(true);
+
+			await component.saveCoversOrder();
+
+			expect(component.hasCoversChanged()).toBeTrue();
+			expect(component.isSavingCoversOrder()).toBeFalse();
+		});
+
+		it('closes the dialog of a cover only once it is saved', async () => {
+			const answer = new Subject<any>();
+			mockBookService.updateCover = () => answer;
+			component.openCoverEditModal(covers[0]);
+			const { close } =
+				mockNotificationService.notify.calls.mostRecent().args[0]
+					.componentData;
+
+			const failed = close({ id: 'cv1', title: 'Volume 1' });
+			answer.error(new Error('500'));
+			await failed;
+			expect(mockModalService.close).not.toHaveBeenCalled();
+
+			mockBookService.updateCover = () => of({});
+			await close({ id: 'cv1', title: 'Volume 1' });
+			expect(mockModalService.close).toHaveBeenCalled();
+			expect(component.covers()[0].title).toBe('Volume 1');
+		});
+	});
+
+	describe('saved pages', () => {
+		const savedPage = {
+			id: 's1',
+			page: { index: 12, path: 'http://page' },
+			chapter: { index: 118.5 },
+			comment: 'Antes',
+		} as any;
+
+		beforeEach(() => component.savedPages.set([savedPage]));
+
+		it('changes who sees the page, and then offers the way back', async () => {
+			mockSavedPagesService.updateVisibility = jasmine
+				.createSpy('updateVisibility')
+				.and.returnValue(of({}));
+			const openVisibilityItem = () => {
+				component.onSavedPageContextMenu(
+					new MouseEvent('contextmenu'),
+					component.savedPages()[0],
+				);
+				return mockContextMenuService.open.calls.mostRecent()
+					.args[1][4];
+			};
+
+			const item = openVisibilityItem();
+			expect(item.label).toBe('Tornar pública');
+			await item.action();
+
+			expect(
+				mockSavedPagesService.updateVisibility,
+			).toHaveBeenCalledOnceWith('s1', true);
+			expect(openVisibilityItem().label).toBe('Tornar privada');
+		});
+
+		it('gives the reason back to the prompt when the comment is not saved', async () => {
+			mockSavedPagesService.updateComment = () =>
+				throwError(() => new Error('500'));
+			component.onSavedPageContextMenu(
+				new MouseEvent('contextmenu'),
+				savedPage,
+			);
+			mockContextMenuService.open.calls.mostRecent().args[1][3].action();
+			const { close } =
+				mockNotificationService.notify.calls.mostRecent().args[0]
+					.componentData;
+
+			expect(await close('Depois')).toContain('Não foi possível');
+			expect(mockModalService.close).not.toHaveBeenCalled();
+			expect(component.savedPages()[0].comment).toBe('Antes');
+		});
 	});
 
 	it('should treat Chapterlist.read: null as unread/falsy in context menu', () => {

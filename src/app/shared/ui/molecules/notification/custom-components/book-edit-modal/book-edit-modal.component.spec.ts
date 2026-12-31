@@ -19,7 +19,9 @@ describe('BookEditModalComponent', () => {
 		tags: [],
 		authors: [],
 		sensitiveContent: [],
-		localizedDescriptions: [{ description: 'Antes', languageCode: 'pt-BR' }],
+		localizedDescriptions: [
+			{ description: 'Antes', languageCode: 'pt-BR' },
+		],
 		searchTerms: ['kurenai'],
 		originalUrl: ['https://a.com/x'],
 	} as unknown as BookBasic & BookDetail;

@@ -102,9 +102,9 @@ describe('AddToCollectionModalComponent', () => {
 
 		click(rows()[0]);
 
-		expect(
-			element().querySelector('[role=alert]')?.textContent,
-		).toContain('Para ler');
+		expect(element().querySelector('[role=alert]')?.textContent).toContain(
+			'Para ler',
+		);
 		expect(rows()[0].hasAttribute('aria-disabled')).toBeFalse();
 	});
 

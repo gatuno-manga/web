@@ -1,17 +1,38 @@
-<div class="image-viewer-backdrop" (click)="onBackdropClick($event)">
-    @if (blurHash()) {
-        <div class="blur-background">
-            <app-blurhash [hash]="blurHash()!" [width]="metadata()?.width || 32" [height]="metadata()?.height || 32" />
-        </div>
-    }
-	<app-icon-button name="close" variant="overlay" class="close-btn" (click)="closeViewer()"></app-icon-button>
-	<div class="image-container">
-		<img [src]="imageUrl()" alt="Visualização" [attr.alt]="imageTitle() || 'Visualização'" (load)="onImageLoad()" />
-		@if(imageTitle()) {
-		<div class="image-title">{{ imageTitle() }}</div>
+<div
+	class="viewer"
+	role="dialog"
+	aria-modal="true"
+	[attr.aria-label]="imageTitle() || 'Imagem'"
+	cdkTrapFocus
+	cdkTrapFocusAutoCapture
+	(click)="onBackdropClick($event)"
+>
+	<app-icon-button
+		class="close"
+		name="close"
+		size="20px"
+		variant="overlay"
+		shape="square"
+		aria-label="Fechar"
+		(click)="close.emit()"
+	/>
+	<figure>
+		<img
+			[src]="imageUrl()"
+			[alt]="imageTitle() || 'Imagem'"
+			[class.loaded]="isImageLoaded()"
+			(load)="isImageLoaded.set(true)"
+			(error)="isImageLoaded.set(true)"
+		/>
+		@if (imageTitle() || imageDescription()) {
+			<figcaption>
+				@if (imageTitle()) {
+					<p class="title">{{ imageTitle() }}</p>
+				}
+				@if (imageDescription()) {
+					<p class="description">{{ imageDescription() }}</p>
+				}
+			</figcaption>
 		}
-		@if(imageDescription()) {
-		<div class="image-description">{{ imageDescription() }}</div>
-		}
-	</div>
+	</figure>
 </div>

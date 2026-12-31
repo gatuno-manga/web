@@ -1,4 +1,5 @@
 @use 'mixins' as *;
+@use 'motion';
 @use '../dialog' as dialog;
 
 .dialog {
@@ -30,7 +31,7 @@ header {
 		color: var(--app-text-color-secondary);
 		cursor: pointer;
 
-		@include dialog.feedback;
+		@include motion.feedback;
 		@include dialog.focus-ring(-2px);
 
 		&:hover {

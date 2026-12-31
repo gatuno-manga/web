@@ -14,5 +14,6 @@ export interface SavedPage {
 	chapter: Chapter;
 	book: BookBasic;
 	comment?: string;
+	isPublic?: boolean;
 	createdAt: Date;
 }

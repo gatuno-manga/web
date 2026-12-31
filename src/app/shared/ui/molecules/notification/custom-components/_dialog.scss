@@ -1,3 +1,5 @@
+@use 'motion';
+
 // What the dialogs of the book page have in common. The panel around them, its
 // backdrop and its motion belong to overlay-notification.
 @mixin dialog {
@@ -97,12 +99,6 @@
 	}
 }
 
-// Hover and selection of the rows and cards inside a dialog.
-@mixin feedback {
-	transition: var(--motion-feedback) var(--motion-ease);
-	transition-property: background-color, border-color, color, opacity;
-}
-
 // A checkbox that is a whole row, 48px high, and not just its box.
 @mixin checkbox-row {
 	display: grid;
@@ -110,7 +106,7 @@
 	border-radius: 8px;
 	accent-color: var(--primary-color);
 
-	@include feedback;
+	@include motion.feedback;
 
 	&:hover {
 		background-color: var(--hover-color);

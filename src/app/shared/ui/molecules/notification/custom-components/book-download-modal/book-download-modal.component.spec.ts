@@ -121,9 +121,7 @@ describe('BookDownloadModalComponent', () => {
 		fixture.detectChanges();
 
 		const rows = Array.from(
-			(fixture.nativeElement as HTMLElement).querySelectorAll(
-				'.chapter',
-			),
+			(fixture.nativeElement as HTMLElement).querySelectorAll('.chapter'),
 			(row) => row.textContent?.trim(),
 		);
 		expect(rows).toEqual([

@@ -16,7 +16,10 @@ import { MetaDataService } from '@core/services/browser/meta-data.service';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
-import { NotificationSeverity } from '@core/services/notification/notification-strategy.interface';
+import {
+	NotificationComponentData,
+	NotificationSeverity,
+} from '@core/services/notification/notification-strategy.interface';
 import { MqttService } from '@core/services/realtime/mqtt.service';
 import { ENVIRONMENT } from '@core/tokens/environment.token';
 import { environment } from '@environments/environment';
@@ -464,8 +467,8 @@ export class BookComponent implements OnInit, OnDestroy {
 
 	/** The dialogs of this page have their own button to cancel. */
 	private openDialog(
-		component: Type<unknown>,
-		componentData: Record<string, unknown>,
+		component: Type<object>,
+		componentData: NotificationComponentData,
 		size?: ModalNotification['size'],
 	) {
 		this.notificationService.notify({
@@ -480,11 +483,7 @@ export class BookComponent implements OnInit, OnDestroy {
 		});
 	}
 
-	private confirm(
-		title: string,
-		description: string,
-		action: ModalButton,
-	) {
+	private confirm(title: string, description: string, action: ModalButton) {
 		this.modalService.show(title, description, [
 			{ label: 'Cancelar', type: 'secondary' },
 			action,
@@ -1131,25 +1130,10 @@ export class BookComponent implements OnInit, OnDestroy {
 		const book = this.book();
 		if (!book) return;
 
-		this.notificationService.notify({
-			message: '',
-			level: 'custom',
-			severity: NotificationSeverity.CRITICAL,
-			component: AddToCollectionModalComponent,
-			componentData: {
-				bookId: book.id,
-				bookTitle: book.title,
-				close: (success: boolean) => {
-					this.modalService.close();
-					if (success) {
-						this.notificationService.success(
-							'Livro adicionado à coleção com sucesso!',
-						);
-					}
-				},
-			},
-			useBackdrop: true,
-			backdropOpacity: 0.5,
+		this.openDialog(AddToCollectionModalComponent, {
+			bookId: book.id,
+			bookTitle: book.title,
+			close: () => this.modalService.close(),
 		});
 	}
 }

@@ -46,6 +46,12 @@ export class SavedPagesService {
 			.pipe(map((res) => res.data));
 	}
 
+	updateVisibility(id: string, isPublic: boolean) {
+		return this.http.patch(`${this.baseUrl}/${id}/visibility`, {
+			isPublic,
+		});
+	}
+
 	unsavePageByPageId(pageId: number) {
 		return this.http.delete(`${this.baseUrl}/page/${pageId}`);
 	}
