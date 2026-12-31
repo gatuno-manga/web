@@ -27,10 +27,20 @@ import { DownloadManagerService } from '@features/books/services/download-manage
 import { SensitiveContentService } from '@features/books/services/sensitive-content.service';
 import { ChapterService } from '@features/reading/services/chapter.service';
 import { UnifiedReadingProgressService } from '@features/reading/services/unified-reading-progress.service';
+import {
+	countReadChapters,
+	ReadCount,
+} from '@features/reading/utils/read-count';
 import { UserService } from '@features/user/services/user.service';
-import { BookBasic, Chapterlist, ScrapingStatus } from '@models/book.models';
+import {
+	BookBasic,
+	Chapter,
+	Chapterlist,
+	ScrapingStatus,
+} from '@models/book.models';
 import { HasPermissionDirective } from '@shared/directives/has-permission.directive';
 import { TooltipDirective } from '@shared/ui/atoms/tooltip/tooltip.directive';
+import { ChapterIndexPipe } from '@shared/utils/pipes/chapter-index.pipe';
 import { FlagPipe } from '@shared/utils/pipes/flag.pipe';
 import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
@@ -49,6 +59,9 @@ import {
 import { MarkdownComponent, provideMarkdown } from 'ngx-markdown';
 import { firstValueFrom, Subscription } from 'rxjs';
 
+/** Titles longer than this take a smaller font. */
+const LONG_TITLE_LENGTH = 40;
+
 @Component({
 	selector: 'app-book',
 	imports: [
@@ -64,7 +77,7 @@ import { firstValueFrom, Subscription } from 'rxjs';
 		HasPermissionDirective,
 		ImageFallbackDirective,
 	],
-	providers: [provideMarkdown()],
+	providers: [provideMarkdown(), ChapterIndexPipe],
 	templateUrl: './book.component.html',
 	styleUrl: './book.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -97,6 +110,19 @@ export class BookComponent implements OnInit, OnDestroy {
 	firstChapterId: string | null = null;
 	private sortedChapters: Chapterlist[] = [];
 
+	/** Index of the chapter that "Continuar" opens, once it is known. */
+	private resumeIndex = signal<number | null>(null);
+	readCount = signal<ReadCount | null>(null);
+
+	readingLabel = computed(() => {
+		if (!this.hasReadPartially()) return 'Começar a ler';
+
+		const index = this.resumeIndex();
+		return index === null
+			? 'Continuar'
+			: `Continuar · Cap. ${this.chapterIndexPipe.transform(index)}`;
+	});
+
 	// Estado para dropdown de opções
 	showOptionsDropdown = signal(false);
 	showAdminDropdown = signal(false);
@@ -118,6 +144,7 @@ export class BookComponent implements OnInit, OnDestroy {
 	private chapterService = inject(ChapterService);
 	private sensitiveContentService = inject(SensitiveContentService);
 	private location = inject(Location);
+	private chapterIndexPipe = inject(ChapterIndexPipe);
 	private platformId = inject(PLATFORM_ID);
 	private env = inject(ENVIRONMENT, { optional: true });
 
@@ -147,6 +174,7 @@ export class BookComponent implements OnInit, OnDestroy {
 		this.isLoading.set(true);
 		this.book.set(undefined); // Reseta o livro para forçar a recriação do app-info-book
 		this.wsSubscription?.unsubscribe();
+		this.resetReadingState();
 
 		this.bookService.getBook(id).subscribe({
 			next: (book) => {
@@ -383,15 +411,24 @@ export class BookComponent implements OnInit, OnDestroy {
 				.join(', ') || ''
 		);
 	});
-	filterByTag(tagId: string) {
-		this.router.navigate(['/books'], { queryParams: { tags: tagId } });
-	}
 
-	filterBySensitive(id: string) {
-		this.router.navigate(['/books'], {
-			queryParams: { sensitiveContent: id },
-		});
-	}
+	hasLongTitle = computed(
+		() => (this.book()?.title.length ?? 0) > LONG_TITLE_LENGTH,
+	);
+
+	facts = computed(() => {
+		const { publication, totalChapters } = this.book() ?? {};
+		const facts: string[] = [];
+		if (publication) facts.push(String(publication));
+		if (totalChapters != null) {
+			facts.push(
+				totalChapters === 1
+					? '1 capítulo'
+					: `${totalChapters} capítulos`,
+			);
+		}
+		return facts;
+	});
 
 	openBookEditModal() {
 		const book = this.book();
@@ -603,16 +640,52 @@ export class BookComponent implements OnInit, OnDestroy {
 
 	// ==================== CONTINUE LENDO ====================
 
+	private resetReadingState() {
+		this.lastReadChapterId = null;
+		this.lastReadPage = 0;
+		this.firstChapterId = null;
+		this.sortedChapters = [];
+		this.hasReadPartially.set(false);
+		this.resumeIndex.set(null);
+		this.readCount.set(null);
+	}
+
 	private async loadLastReadingProgress() {
 		const bookId = this.book()?.id;
 		if (!bookId) return;
 
 		const progress =
 			await this.readingProgressService.getLastProgressForBook(bookId);
-		if (progress) {
-			this.lastReadChapterId = progress.chapterId;
-			this.lastReadPage = progress.pageIndex;
-			this.hasReadPartially.set(true);
+		if (!progress || this.book()?.id !== bookId) return;
+
+		this.lastReadChapterId = progress.chapterId;
+		this.lastReadPage = progress.pageIndex;
+		this.hasReadPartially.set(true);
+		await this.loadReadingSummary(bookId);
+	}
+
+	private async loadReadingSummary(bookId: string) {
+		const { chapter, nextChapterId } = await this.getTargetChapter();
+		if (!chapter) return;
+
+		const [resumed, readStates] = await Promise.all([
+			nextChapterId ? this.fetchChapter(nextChapterId) : chapter,
+			this.isLoggedIn()
+				? firstValueFrom(this.bookService.getReadStates(bookId))
+				: [],
+		]);
+		if (this.book()?.id !== bookId) return;
+
+		if (resumed) this.resumeIndex.set(Number(resumed.index));
+		this.readCount.set(countReadChapters(readStates, chapter.languageCode));
+	}
+
+	private async fetchChapter(id: string): Promise<Chapter | null> {
+		try {
+			return await firstValueFrom(this.chapterService.getChapter(id));
+		} catch (error) {
+			console.error('Erro ao carregar capítulo:', error);
+			return null;
 		}
 	}
 
@@ -681,62 +754,57 @@ export class BookComponent implements OnInit, OnDestroy {
 	}
 
 	private async getTargetChapter(): Promise<{
+		chapter: Chapter | null;
 		goToNext: boolean;
 		nextChapterId: string | null;
 		isLastPage: boolean;
 	}> {
-		if (!this.lastReadChapterId) {
-			return { goToNext: false, nextChapterId: null, isLastPage: false };
+		// Busca o capítulo atual para saber o total de páginas
+		const chapter = this.lastReadChapterId
+			? await this.fetchChapter(this.lastReadChapterId)
+			: null;
+
+		if (!chapter) {
+			return {
+				chapter: null,
+				goToNext: false,
+				nextChapterId: null,
+				isLastPage: false,
+			};
 		}
 
-		try {
-			// Busca o capítulo atual para saber o total de páginas
-			const chapter = await firstValueFrom(
-				this.chapterService.getChapter(this.lastReadChapterId),
+		const totalPages = chapter.pages?.length || 0;
+		const isLastPage = this.lastReadPage >= totalPages - 1;
+
+		if (isLastPage && chapter.next) {
+			// Usuário está na última página e existe próximo capítulo
+			return {
+				chapter,
+				goToNext: true,
+				nextChapterId: chapter.next,
+				isLastPage: true,
+			};
+		}
+
+		// Alternativa: usar a lista de capítulos ordenada
+		if (isLastPage && this.sortedChapters.length > 0) {
+			const currentIndex = this.sortedChapters.findIndex(
+				(c) => c.id === this.lastReadChapterId,
 			);
-
-			if (!chapter) {
+			if (
+				currentIndex >= 0 &&
+				currentIndex < this.sortedChapters.length - 1
+			) {
 				return {
-					goToNext: false,
-					nextChapterId: null,
-					isLastPage: false,
-				};
-			}
-
-			const totalPages = chapter.pages?.length || 0;
-			const isLastPage = this.lastReadPage >= totalPages - 1;
-
-			if (isLastPage && chapter.next) {
-				// Usuário está na última página e existe próximo capítulo
-				return {
+					chapter,
 					goToNext: true,
-					nextChapterId: chapter.next,
+					nextChapterId: this.sortedChapters[currentIndex + 1].id,
 					isLastPage: true,
 				};
 			}
-
-			// Alternativa: usar a lista de capítulos ordenada
-			if (isLastPage && this.sortedChapters.length > 0) {
-				const currentIndex = this.sortedChapters.findIndex(
-					(c) => c.id === this.lastReadChapterId,
-				);
-				if (
-					currentIndex >= 0 &&
-					currentIndex < this.sortedChapters.length - 1
-				) {
-					return {
-						goToNext: true,
-						nextChapterId: this.sortedChapters[currentIndex + 1].id,
-						isLastPage: true,
-					};
-				}
-			}
-
-			return { goToNext: false, nextChapterId: null, isLastPage };
-		} catch (error) {
-			console.error('Erro ao verificar capítulo:', error);
-			return { goToNext: false, nextChapterId: null, isLastPage: false };
 		}
+
+		return { chapter, goToNext: false, nextChapterId: null, isLastPage };
 	}
 
 	// ==================== DROPDOWN DE OPÇÕES ====================

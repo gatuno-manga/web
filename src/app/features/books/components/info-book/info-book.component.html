@@ -1,11 +1,13 @@
 <div id="header">
 	<div class="selector" #selector></div>
 	@for (t of tabsList; track t.id) {
-		<span
+		<button
+			type="button"
 			[class.active]="selectedTab() === t.id"
+			[attr.aria-current]="selectedTab() === t.id ? 'true' : null"
 			(click)="selectTab(t.id, $event)"
 			#tabEl
-		>{{ t.label }}</span>
+		>{{ t.label }}</button>
 	}
 </div>
 <div
@@ -24,49 +26,43 @@
 		@defer (when modulesLoad[tab.chapters].load()) {
 			<div class="controls">
 				@if (selectedChapters().size > 0 || isChaptersSelectionMode()) {
-					<div class="selection-controls">
-						<div class="selection-header">
-							<span class="selection-count"
-								>{{
-									selectedChapters().size
-								}}
-								selecionado(s)</span
-							>
-							<app-button
-								(click)="toggleChaptersSelectionMode()"
-								variant="text"
-								size="small"
-								[class.active]="isChaptersSelectionMode()"
-							>
-								<app-icons [name]="isChaptersSelectionMode() ? 'x-circle' : 'check-circle'" size="16" />
-								<span>{{ isChaptersSelectionMode() ? 'Sair da Seleção' : 'Modo Seleção' }}</span>
-							</app-button>
-							<app-button
-								(click)="clearSelection()"
-								variant="text"
-								size="small"
-							>
-								<app-icons name="close" size="16" />
-								<span>Limpar</span>
-							</app-button>
-						</div>
-						<div class="selection-actions hint-box" title="Clique direito em um item para ver as opções">
-							<app-icons name="alert-circle" size="16" />
-							<span class="hint-text">Dica: Use o menu de contexto para ver as ações.</span>
-						</div>
+					<span class="selection-count">{{ selectedChapters().size }} selecionado(s)</span>
+					<app-button
+						(click)="toggleChaptersSelectionMode()"
+						variant="text"
+						fill="none"
+						appearance="atom"
+					>
+						<app-icons [name]="isChaptersSelectionMode() ? 'x-circle' : 'check-circle'" size="18" />
+						{{ isChaptersSelectionMode() ? 'Sair da Seleção' : 'Selecionar' }}
+					</app-button>
+					<app-button
+						(click)="clearSelection()"
+						variant="text"
+						fill="none"
+						appearance="atom"
+					>
+						<app-icons name="close" size="18" />
+						Limpar
+					</app-button>
+					<div class="hint-box">
+						<app-icons name="alert-circle" size="16" />
+						<span>Dica: use o menu de contexto para ver as ações.</span>
 					</div>
 				} @else {
 					<app-button
 						(click)="toggleChaptersSelectionMode()"
 						variant="text"
-						size="small"
+						fill="none"
+						appearance="atom"
 					>
-						<app-icons name="x-circle" size="16" />
-						<span>Selecionar</span>
+						<app-icons name="check-circle" size="18" />
+						Selecionar
 					</app-button>
 				}
+				<div class="spacer"></div>
 				@if (availableLanguages().length > 1) {
-					<div class="language-filter" style="width: 150px;">
+					<div class="language-filter">
 						<app-select
 							size="sm"
 							[options]="languageOptions()"
@@ -75,35 +71,37 @@
 						/>
 					</div>
 				}
-				<app-button (click)="toggleSort()" variant="text">
-					<span
-						>Ordem
-						{{
-							sortAscending() ? 'Crescente' : 'Decrescente'
-						}}</span
-					>
+				<app-button (click)="toggleSort()" variant="text" fill="none" appearance="atom">
 					<app-icons
-						name="arrow-up"
-						[class.rotated]="!sortAscending()"
+						name="chevron-down"
+						size="18"
+						class="sort-icon"
+						[class.rotated]="sortAscending()"
 					/>
+					<span class="sort-label"><span class="sort-prefix">Ordem </span>{{ sortAscending() ? 'Crescente' : 'Decrescente' }}</span>
 				</app-button>
 			</div>
 			<div class="scrollable">
 				<ng-template #chapterTemplate let-chapter let-showIndex="showIndex">
 					<a
-						[routerLink]="[chapter.id]"
+						[routerLink]="isChaptersSelectionMode() ? null : [chapter.id]"
 						class="chapter"
+						[class.grouped]="!showIndex"
+						[class.read]="chapter.read"
 						[class.selected]="isChapterSelected(chapter.id)"
 						(click)="onChapterClick($event, chapter)"
 						(contextmenu)="onChapterContextMenu($event, chapter)"
 					>
-						<app-icons name="check" class="selection-indicator" />
-						<div class="title">
-							<div class="title-with-icon">
+						@if (isChapterSelected(chapter.id)) {
+							<app-icons name="check" size="18" class="selection-indicator" />
+						}
+						<div class="chapter-content">
+							<div class="title">
 								<img
 									[src]="chapter.languageCode | flag"
 									class="flag-icon"
-									style="width: 16px; height: 16px; border-radius: 2px; object-fit: cover;"
+									width="16"
+									height="16"
 									alt=""
 								/>
 								<app-icons
@@ -112,96 +110,66 @@
 									class="content-type-icon"
 								/>
 								<span class="chapter-name">
-									@if (showIndex) {
-										Capítulo {{ chapter.index | chapterIndex }}
-										@if (chapter.title) {
-											- 
-										}
-									}
-									@if (chapter.title) {
+									@if (showIndex || !chapter.title) {
+										Capítulo {{ chapter.index | chapterIndex }}{{ chapter.title ? ' - ' + chapter.title : '' }}
+									} @else {
 										{{ chapter.title }}
 									}
 								</span>
 							</div>
-						</div>
-						<div class="metadata">
-							<div class="read">
+							<div class="metadata">
 								<app-icons
 									[name]="chapter.read ? 'eye' : 'eye-close'"
-									[class.read]="chapter.read"
+									size="18"
+									class="read-icon"
 								/>
+								<span class="read-label">{{ chapter.read ? 'Lido' : 'Não lido' }}</span>
+								@if (chapter.scrapingStatus === ScrapingStatus.PROCESSING || chapter.scrapingStatus === ScrapingStatus.ERROR) {
+									<span
+										class="scraping-status"
+										[class.error]="chapter.scrapingStatus === ScrapingStatus.ERROR"
+									>{{ chapter.scrapingStatus | scrapingStatus }}</span>
+								}
 							</div>
-							<div
-								class="download-container"
-								(click)="
-									$event.preventDefault();
-									$event.stopPropagation()
-								"
-							>
-								@if (
-									chaptersDownloadStatus().get(chapter.id) ===
-									'downloaded'
-								) {
+						</div>
+						<div class="download" (click)="onDownloadClick(chapter, $event)">
+							@switch (chaptersDownloadStatus().get(chapter.id)) {
+								@case ('downloaded') {
 									<app-icons
 										name="check"
+										size="18"
 										class="icon-downloaded"
-										(click)="
-											deleteChapterDownload(
-												chapter,
-												$event
-											)
-										"
 										title="Clique para excluir download"
 									/>
-								} @else if (
-									chaptersDownloadStatus().get(chapter.id) ===
-									'downloading'
-								) {
-									<span class="download-progress"
-										>{{
-											chaptersDownloadProgress().get(
-												chapter.id
-											) | number: '1.0-0' : 'pt-BR'
-										}}%</span
-									>
-								} @else if (
-									chaptersDownloadStatus().get(chapter.id) ===
-									'pending'
-								) {
+								}
+								@case ('downloading') {
+									<div
+										class="download-ring"
+										role="progressbar"
+										aria-label="Baixando capítulo"
+										aria-valuemin="0"
+										aria-valuemax="100"
+										[attr.aria-valuenow]="chaptersDownloadProgress().get(chapter.id) | number: '1.0-0' : 'en-US'"
+										[style.--percent.%]="chaptersDownloadProgress().get(chapter.id) ?? 0"
+									></div>
+								}
+								@case ('pending') {
 									<app-icons
 										name="clock"
+										size="18"
 										class="icon-pending"
 										title="Aguardando download"
 									/>
-								} @else {
+								}
+								@default {
 									<app-icons
 										*appHasPermission="'books:download'"
 										name="download"
+										size="18"
 										class="icon-download"
-										(click)="
-											downloadChapter(chapter, $event)
-										"
+										title="Baixar capítulo"
 									/>
 								}
-							</div>
-							@if (chapter.scrapingStatus) {
-								<div
-									class="scraping-status"
-									[class.scrapingStatusReady]="
-										chapter.scrapingStatus ===
-										ScrapingStatus.READY
-									"
-									[class.scrapingStatusProcessing]="
-										chapter.scrapingStatus ===
-										ScrapingStatus.PROCESSING
-									"
-									[class.scrapingStatusError]="
-										chapter.scrapingStatus ===
-										ScrapingStatus.ERROR
-									"
-								>
-									{{ chapter.scrapingStatus | scrapingStatus }}
-								</div>
 							}
 						</div>
 					</a>
@@ -209,26 +177,11 @@
 
 				@if (isInitialChaptersLoading()) {
 					@for (i of [0,1,2,3,4,5,6,7]; track $index) {
-						<div class="chapter-skeleton" [style.background-color]="bookBasic()?.dominantColor">
-							@if (bookBasic()?.blurHash || bookBasic()?.coverMetadata?.blurHash) {
-								<div class="skeleton-blur">
-									<app-blurhash [hash]="bookBasic()?.blurHash || bookBasic()?.coverMetadata?.blurHash || ''" [width]="bookBasic()?.coverMetadata?.width || 32" [height]="bookBasic()?.coverMetadata?.height || 32" />
-								</div>
-							}
-							<div class="chapter-skeleton-left">
-								<div class="placeholder skeleton-line skeleton-title"></div>
-								<div class="placeholder skeleton-line skeleton-subtitle"></div>
-							</div>
-							<div class="chapter-skeleton-right">
-								<div class="placeholder skeleton-dot"></div>
-								<div class="placeholder skeleton-dot"></div>
-								<div class="placeholder skeleton-badge"></div>
-							</div>
-						</div>
+						<ng-container [ngTemplateOutlet]="chapterSkeleton" />
 					}
 				} @else {
 					@for (group of groupedChapters(); track group.index) {
-						@if (useChapterGroup()) {
+						@if (useChapterGroup() && group.chapters.length > 1) {
 							<app-chapter-group [group]="group">
 								@for (chapter of group.chapters; track chapter.id) {
 									<ng-container *ngTemplateOutlet="chapterTemplate; context: { $implicit: chapter, showIndex: false }"></ng-container>
@@ -243,24 +196,17 @@
 
 					@if (isAppendingChapters()) {
 						@for (i of [0,1,2]; track $index) {
-							<div class="chapter-skeleton chapter-skeleton-compact" [style.background-color]="bookBasic()?.dominantColor">
-								<div class="chapter-skeleton-left">
-									<div class="placeholder skeleton-line skeleton-title"></div>
-									<div class="placeholder skeleton-line skeleton-subtitle"></div>
-								</div>
-								<div class="chapter-skeleton-right">
-									<div class="placeholder skeleton-dot"></div>
-									<div class="placeholder skeleton-dot"></div>
-								</div>
-							</div>
+							<ng-container [ngTemplateOutlet]="chapterSkeleton" />
 						}
 					}
 				}
 			</div>
 		} @placeholder {
-			@for (i of [0,1,2,3,4,5,6,7,8,9]; track $index) {
-				<div class="placeholder" [style.background-color]="bookBasic()?.dominantColor" style="height: 75px; margin: 10px 1rem; border-radius: 12px;"></div>
-			}
+			<div class="scrollable">
+				@for (i of [0,1,2,3,4,5,6,7]; track $index) {
+					<ng-container [ngTemplateOutlet]="chapterSkeleton" />
+				}
+			</div>
 		}
 		<div #scrollSentinel style="height: 1px; width: 100%;"></div>
 	</div>
@@ -274,51 +220,44 @@
 	>
 		@defer (when modulesLoad[tab.covers].load()) {
 			@if (userService.hasPermission('internal:books:edit')) {
-				<div class="covers-toolbar">
-					<div class="toolbar-info">
-						@if (selectedCovers().size > 0 || isCoversSelectionMode()) {
-							<span class="selection-count"
-								>{{
-									selectedCovers().size
-								}}
-								selecionado(s)</span
-							>
-							<div class="selection-actions hint-box" title="Clique direito na área ou itens para opções">
-								<app-icons name="alert-circle" size="16" />
-								<span class="hint-text">Dica: Use o menu de contexto para opções administrativas.</span>
-							</div>
-						}
+				<div class="controls">
+					<div class="hint-box">
+						<app-icons name="alert-circle" size="16" />
+						<span>
+							@if (selectedCovers().size > 0 || isCoversSelectionMode()) {
+								{{ selectedCovers().size }} {{ selectedCovers().size === 1 ? 'capa marcada' : 'capas marcadas' }}
+							} @else {
+								Arraste para reordenar
+							}
+							· clique direito para mais opções
+						</span>
 					</div>
-					<div class="toolbar-actions">
-						<app-button
-							(click)="toggleCoversSelectionMode()"
-							variant="text"
-							size="small"
-							[class.active]="isCoversSelectionMode()"
-						>
-							<app-icons [name]="isCoversSelectionMode() ? 'x-circle' : 'check-circle'" size="16" />
-							<span>{{ isCoversSelectionMode() ? 'Sair da Seleção' : 'Selecionar' }}</span>
-						</app-button>
+					<div class="spacer"></div>
+					<app-button
+						(click)="toggleCoversSelectionMode()"
+						variant="text"
+						fill="none"
+						appearance="atom"
+					>
+						<app-icons [name]="isCoversSelectionMode() ? 'x-circle' : 'check-circle'" size="18" />
+						{{ isCoversSelectionMode() ? 'Sair da Seleção' : 'Selecionar' }}
+					</app-button>
 
-						@if (hasCoversChanged()) {
-							<app-button
-								(click)="cancelCoversReorder()"
-								variant="text"
-								size="small"
-							>
-								<app-icons name="close" size="16" />
-								<span>Cancelar</span>
-							</app-button>
-							<app-button
-								(click)="saveCoversOrder()"
-								variant="primary"
-								size="small"
-							>
-								<app-icons name="check" size="16" />
-								<span>Salvar Ordem</span>
-							</app-button>
-						}
-					</div>
+					@if (hasCoversChanged()) {
+						<app-button
+							(click)="cancelCoversReorder()"
+							variant="text"
+							fill="none"
+							appearance="atom"
+						>
+							<app-icons name="close" size="18" />
+							Cancelar
+						</app-button>
+						<app-button (click)="saveCoversOrder()" appearance="atom">
+							<app-icons name="check" size="18" />
+							Salvar Ordem
+						</app-button>
+					}
 				</div>
 			}
 			<div
@@ -339,29 +278,33 @@
 						cdkDrag
 						[cdkDragDisabled]="!userService.hasPermission('internal:books:edit') || isCoversSelectionMode()"
 					>
-						<app-icons name="check" class="selection-indicator" />
 						<div class="drag-placeholder" *cdkDragPlaceholder></div>
-						<div class="cover-placeholder" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 0;">
-							<app-icons name="image" />
+						<div class="cover-frame">
+							<div class="cover-placeholder">
+								<app-icons name="image" size="48" />
+							</div>
+							@if (cover.url) {
+								<img
+									[src]="cover.url"
+									alt="Cover {{ cover.id }}"
+									loading="lazy"
+									appImageFallback
+								/>
+							}
+							@if (isCoverSelected(cover.id)) {
+								<div class="selection-indicator">
+									<app-icons name="check" size="16" />
+								</div>
+							}
 						</div>
-						@if (cover.url) {
-							<img
-								[src]="cover.url"
-								alt="Cover {{ cover.id }}"
-								loading="lazy"
-								appImageFallback
-							/>
-						}
-						<div class="info">
-							<span>{{ cover.title }}</span>
-						</div>
+						<span class="cover-title">{{ cover.title }}</span>
 					</div>
 				}
 			</div>
 		} @placeholder {
 			<div class="placeholder-container">
 				@for (i of [0,1,2,3,4,5,6,7,8,9]; track $index) {
-					<div class="placeholder" [style.background-color]="bookBasic()?.dominantColor"></div>
+					<div class="placeholder"></div>
 				}
 			</div>
 		}
@@ -374,78 +317,88 @@
 		[class.reduced-motion]="reducedAnimations()"
 		class="container"
 	>
-		<div class="scrollable">
-			<div class="titles">
-				<div class="titles-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-					<h1 style="margin-bottom: 0;">Títulos alternativos</h1>
-					@if (userService.hasPermission('internal:books:edit')) {
-						<app-button
-							variant="text"
-							size="small"
-							(click)="openAltTitlesModal()"
-						>
-							<app-icons name="edit-2" size="16" />
-							<span>Gerenciar</span>
-						</app-button>
-					}
-				</div>
-				<div>
-					@defer (when modulesLoad[tab.extraInfo].load()) {
-						@for (
-							title of extraInfo().alternativeTitles;
-							track $index
-						) {
-							<p class="item title-with-flag">
-								<img [src]="title.languageCode | flag" alt="Flag" class="flag-icon" />
-								<span>{{ title.title }}</span>
-							</p>
-						} @empty {
-							<p>Nenhum titulo alternativo disponível</p>
-						}
-					} @placeholder {
-						@for (i of [0,1,2,3,4]; track $index) {
-							<div class="placeholder" [style.background-color]="bookBasic()?.dominantColor" style="height: 30px; margin: 10px 0; border-radius: 8px;"></div>
-						}
-					}
-				</div>
+		<section>
+			<div class="section-header">
+				<h2>Títulos alternativos</h2>
+				@if (userService.hasPermission('internal:books:edit')) {
+					<app-button
+						variant="text"
+						fill="none"
+						appearance="atom"
+						(click)="openAltTitlesModal()"
+					>
+						<app-icons name="edit" size="18" />
+						Gerenciar
+					</app-button>
+				}
 			</div>
-			<div class="sources">
-				<div class="sources-header">
-					<h1>Fontes</h1>
-					@if (userService.hasPermission('internal:books:edit')) {
-						<app-button
-							variant="text"
-							size="small"
-							(click)="openSourceAddModal()"
-						>
-							<app-icons name="plus" size="16" />
-							<span>Adicionar</span>
-						</app-button>
-					}
-				</div>
-				<div class="sources-list">
-					@defer (when modulesLoad[tab.extraInfo].load()) {
-						@for (source of extraInfo().originalUrl; track $index) {
-							<a
-								class="item"
-								[href]="source"
-								target="_blank"
-								(contextmenu)="
-									onSourceContextMenu($event, source, $index)
-								"
-								>{{ this.urlTransform(source) }}</a
-							>
-						} @empty {
-							<p>Nenhuma fonte disponível</p>
+			@defer (when modulesLoad[tab.extraInfo].load()) {
+				@for (
+					title of extraInfo().alternativeTitles;
+					track $index
+				) {
+					<p class="item">
+						<img
+							[src]="title.languageCode | flag"
+							class="flag-icon"
+							width="20"
+							height="14"
+							alt=""
+						/>
+						<span class="item-text">{{ title.title }}</span>
+						@if (title.languageCode) {
+							<span class="item-note">{{ title.languageCode }}</span>
 						}
-					} @placeholder {
-						@for (i of [0,1,2,3,4]; track $index) {
-							<div class="placeholder" [style.background-color]="bookBasic()?.dominantColor" style="display: inline-block; width: 100px; height: 30px; margin: 0 10px; border-radius: 12px;"></div>
-						}
-					}
-				</div>
+					</p>
+				} @empty {
+					<p class="empty-text">Nenhum título alternativo disponível</p>
+				}
+			} @placeholder {
+				@for (i of [0,1,2]; track $index) {
+					<div class="placeholder"></div>
+				}
+			}
+		</section>
+		<section>
+			<div class="section-header">
+				<h2>Fontes</h2>
+				@if (userService.hasPermission('internal:books:edit')) {
+					<app-button
+						variant="text"
+						fill="none"
+						appearance="atom"
+						(click)="openSourceAddModal()"
+					>
+						<app-icons name="plus" size="18" />
+						Adicionar
+					</app-button>
+				}
 			</div>
-		</div>
+			@defer (when modulesLoad[tab.extraInfo].load()) {
+				@for (source of extraInfo().originalUrl; track $index) {
+					<a
+						class="item"
+						[href]="source"
+						target="_blank"
+						(contextmenu)="
+							onSourceContextMenu($event, source, $index)
+						"
+					>
+						<app-icons name="globe" size="18" />
+						<span class="item-text">{{ urlTransform(source) }}</span>
+						@if ($first) {
+							<span class="item-note">principal</span>
+						}
+					</a>
+				} @empty {
+					<p class="empty-text">Nenhuma fonte disponível</p>
+				}
+			} @placeholder {
+				@for (i of [0,1]; track $index) {
+					<div class="placeholder"></div>
+				}
+			}
+		</section>
 	</div>
 	<div
 		id="saved-pages"
@@ -465,23 +418,23 @@
 							onSavedPageContextMenu($event, savedPage)
 						"
 					>
-						@if (savedPage.page.path) {
-							<img
-								[src]="savedPage.page.path"
-								alt="Page {{ savedPage.page.index }}"
-								loading="lazy"
-								appImageFallback
-							/>
-						}
-						<div class="cover-placeholder" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 0;">
-							<app-icons name="image" />
-						</div>
-						<div class="info">
-							<span>Cap. {{ savedPage.chapter.index | chapterIndex }} - Pág. {{ savedPage.page.index | number: '1.0-5' : 'pt-BR' }}</span>
-							@if (savedPage.comment) {
-								<span class="description">"{{ savedPage.comment }}"</span>
+						<div class="cover-frame">
+							<div class="cover-placeholder">
+								<app-icons name="image" size="48" />
+							</div>
+							@if (savedPage.page.path) {
+								<img
+									[src]="savedPage.page.path"
+									alt="Page {{ savedPage.page.index }}"
+									loading="lazy"
+									appImageFallback
+								/>
 							}
 						</div>
+						<span class="cover-title">Cap. {{ savedPage.chapter.index | chapterIndex }} - Pág. {{ savedPage.page.index | number: '1.0-5' : 'pt-BR' }}</span>
+						@if (savedPage.comment) {
+							<span class="cover-comment">"{{ savedPage.comment }}"</span>
+						}
 					</div>
 				} @empty {
 					<div class="empty-state">
@@ -492,7 +445,7 @@
 		} @placeholder {
 			<div class="placeholder-container">
 				@for (i of [0,1,2,3,4,5,6,7,8,9]; track $index) {
-					<div class="placeholder" [style.background-color]="bookBasic()?.dominantColor"></div>
+					<div class="placeholder"></div>
 				}
 			</div>
 		}
@@ -508,24 +461,22 @@
 		@defer (when modulesLoad[tab.relatedBooks].load()) {
 			@if (userService.hasPermission('internal:books:relationships:manage')) {
 				<div class="controls">
+					<div class="spacer"></div>
 					<app-button
-						variant="outline"
-						size="small"
+						variant="text"
+						fill="none"
+						appearance="atom"
 						(click)="toggleEditRelatedBooks()"
 					>
-						<app-icons [name]="isEditingRelatedBooks() ? 'check' : 'edit-2'" size="16" />
-						<span>{{ isEditingRelatedBooks() ? 'Concluir Edição' : 'Editar Relacionamentos' }}</span>
+						<app-icons name="edit" size="18" />
+						{{ isEditingRelatedBooks() ? 'Concluir' : 'Editar Relacionamentos' }}
 					</app-button>
 
 					@if (isEditingRelatedBooks()) {
 						<app-button
-							variant="primary"
-							size="small"
+							appearance="atom"
 							(click)="openAddRelatedBookModal()"
-						>
-							<app-icons name="plus" size="16" />
-							<span>Adicionar Relacionamento</span>
-						</app-button>
+						>Adicionar relacionado</app-button>
 					}
 				</div>
 			}
@@ -536,11 +487,17 @@
 						<div class="related-books-grid">
 							@for (rel of group.items; track rel.relationId) {
 								<div class="book-wrapper">
-									<app-item-book
-										[book]="rel.relatedBook"
-										[canRemove]="isEditingRelatedBooks()"
-										(remove)="confirmDeleteRelationship(rel)"
-									/>
+									<app-book-card [book]="rel.relatedBook" />
+									@if (isEditingRelatedBooks()) {
+										<button
+											type="button"
+											class="remove"
+											[attr.aria-label]="'Remover ' + rel.relatedBook.title + ' dos relacionados'"
+											(click)="confirmDeleteRelationship(rel)"
+										>
+											<app-icons name="close" size="18" />
+										</button>
+									}
 								</div>
 							}
 						</div>
@@ -555,7 +512,7 @@
 		} @placeholder {
 			<div class="placeholder-container">
 				@for (i of [0,1,2,3]; track $index) {
-					<div class="placeholder" [style.background-color]="bookBasic()?.dominantColor" style="height: 100px; margin: 10px 1rem; border-radius: 12px;"></div>
+					<div class="placeholder"></div>
 				}
 			</div>
 		}
@@ -577,14 +534,26 @@
 			</div>
 		} @placeholder {
 			<div class="placeholder-container">
-				<div class="placeholder" [style.background-color]="bookBasic()?.dominantColor" style="height: 200px; margin: 20px 1rem; border-radius: 16px;"></div>
+				<div class="placeholder"></div>
 				@for (i of [0,1,2]; track $index) {
-					<div class="placeholder" [style.background-color]="bookBasic()?.dominantColor" style="height: 120px; margin: 10px 1rem; border-radius: 12px;"></div>
+					<div class="placeholder"></div>
 				}
 			</div>
 		}
 	</div>
 </div>
+
+<ng-template #chapterSkeleton>
+	<div class="chapter-skeleton">
+		<div class="chapter-skeleton-left">
+			<div class="placeholder skeleton-title"></div>
+			<div class="placeholder skeleton-subtitle"></div>
+		</div>
+		<div class="placeholder skeleton-dot"></div>
+		<div class="placeholder skeleton-dot"></div>
+		<div class="placeholder skeleton-badge"></div>
+	</div>
+</ng-template>
 
 @if (showImageViewer()) {
 	<app-image-viewer

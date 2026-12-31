@@ -8,14 +8,14 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	transition: background-color 0.2s, opacity 0.2s;
+	transition: background-color 0.2s, border-color 0.2s, opacity 0.2s;
 	border-radius: 50%;
 	position: relative;
 	overflow: hidden;
 
 	// Padrão de 44px para um bom alvo de toque (tap target)
-	width: 44px;
-	height: 44px;
+	width: var(--icon-button-size, 44px);
+	height: var(--icon-button-size, 44px);
     padding: 0;
     margin: 0;
     outline: none;
@@ -59,6 +59,16 @@
         
         &:active:not(:disabled) {
 			background: rgb(from var(--white, #fff) r g b / 0.3);
+		}
+	}
+
+	&.outline {
+		border: 1px solid var(--border-color);
+		background: var(--hover-color);
+		color: inherit;
+
+		&:hover:not(:disabled) {
+			border-color: var(--primary-color);
 		}
 	}
 

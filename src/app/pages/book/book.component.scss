@@ -1,761 +1,556 @@
-@use "mixins" as *;
-@use "dropdown-menu" as dropdown;
-
-$page-size: 1200px;
+@use 'mixins' as *;
+@use 'dropdown-menu' as dropdown;
 
 :host {
 	display: block;
-	padding: 30px 0;
-	min-height: 100dvh;
 }
 
-.background-container {
-	position: fixed;
-	top: 0;
-	left: 0;
-	width: 100vw;
-	height: 100vh;
+.page {
+	position: relative;
+	isolation: isolate;
+	color: var(--app-text-color);
+}
+
+.content {
+	display: flex;
+	flex-direction: column;
+	gap: 24px;
+	width: min(1200px, 100% - 64px);
+	margin-inline: auto;
+	padding-block: 8px 40px;
+}
+
+.backdrop {
+	position: absolute;
+	top: calc(-1 * var(--header-height, 72px));
+	inset-inline: 0;
+	z-index: -1;
+	height: 400px;
 	overflow: hidden;
 	pointer-events: none;
-	z-index: -1;
+
+	&::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background-image: linear-gradient(
+			180deg,
+			transparent 0%,
+			rgb(from var(--app-background-color) r g b / 0.4) 40%,
+			rgb(from var(--app-background-color) r g b / 0.75) 70%,
+			var(--app-background-color) 100%
+		);
+	}
 }
 
-.book-background {
+.backdrop-image {
+	height: 620px;
+	margin-top: -90px;
+	opacity: 0.6;
+}
+
+.back {
+	align-self: flex-start;
+}
+
+.book {
+	display: grid;
+	grid-template-columns: 264px minmax(0, 1fr);
+	// The last row takes the height that the cover has in excess.
+	grid-template-rows: repeat(4, auto) 1fr;
+	column-gap: 40px;
+	padding-block: 92px 16px;
+
+	> :not(.book-cover) {
+		grid-column: 2;
+	}
+}
+
+.book-cover {
+	position: relative;
+	grid-column: 1;
+	grid-row: 1 / -1;
+	align-self: start;
+	aspect-ratio: 2 / 3;
+	border-radius: 12px;
+	overflow: hidden;
+	background-color: var(--secondary-color);
+}
+
+.cover-placeholder {
 	position: absolute;
-	top: 0;
-	left: 0;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	opacity: 0.4;
+}
+
+.cover-blur {
+	position: absolute;
+	inset: 0;
+	transition: opacity 0.5s ease-in-out;
+
+	&.fade-out {
+		opacity: 0;
+	}
+}
+
+.cover-image {
+	position: relative;
+	display: block;
 	width: 100%;
 	height: 100%;
-	background-size: cover;
-	background-position: center top;
-	background-repeat: no-repeat;
-	background-color: rgb(from var(--app-background-color) r g b / 0.7);
-	background-blend-mode: multiply;
-	pointer-events: none;
+	object-fit: cover;
 	opacity: 0;
-	transition: opacity 0.8s ease-in-out;
+	transition: opacity 0.5s ease-in-out;
 
 	&.loaded {
 		opacity: 1;
 	}
+}
 
-	&.blur-placeholder {
-		opacity: 1;
-		z-index: 1;
+.book-origin-flag {
+	position: absolute;
+	left: 10px;
+	bottom: 10px;
+	width: 28px;
+	height: 20px;
+	border-radius: 3px;
+	object-fit: cover;
+}
 
-		app-blurhash {
-			display: block;
-			width: 100%;
-			height: 100%;
-			position: absolute;
-			top: 0;
-			left: 0;
-			z-index: 1;
-			mix-blend-mode: multiply;
+.heading {
+	grid-row: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding-top: 88px;
+}
 
-			::ng-deep canvas {
-				width: 100% !important;
-				height: 100% !important;
-				object-fit: cover;
-				filter: blur(40px) saturate(120%);
-				transform: scale(1.25);
-			}
+.title {
+	overflow-wrap: anywhere;
+	font-family: var(--font-display);
+	font-size: 45px;
+	font-weight: 700;
+	line-height: 52px;
+
+	&--long {
+		font-size: 36px;
+		line-height: 44px;
+	}
+}
+
+.byline {
+	font-family: var(--font-body);
+	font-size: 16px;
+	line-height: 1.6;
+
+	span {
+		font-family: inherit;
+	}
+}
+
+.authors + .facts::before,
+.fact + .fact::before {
+	content: '·';
+	margin-inline: 6px;
+}
+
+.auto-update-icon {
+	width: 16px;
+	height: 16px;
+	--icon-stroke-width: 3;
+	margin-left: 10px;
+	vertical-align: -2px;
+	color: var(--app-text-color-secondary);
+}
+
+.actions {
+	grid-row: 2;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px;
+	margin-top: 20px;
+}
+
+.reading-btn {
+	height: 48px;
+}
+
+.options-wrapper {
+	display: flex;
+	position: relative;
+}
+
+.options-dropdown {
+	@include dropdown.dropdown-menu-base;
+	position: absolute;
+	top: calc(100% + 8px);
+	right: 0;
+	z-index: var(--z-dropdown, 1001);
+	width: 234px;
+	// Solid, since it opens over the synopsis.
+	background-color: var(--app-background-color);
+
+	button {
+		@include dropdown.dropdown-menu-item;
+		--icon-stroke-width: 3;
+		font-family: var(--font-ui);
+		font-size: 13px;
+		font-weight: 500;
+		line-height: 1.3;
+		text-align: left;
+
+		&:hover,
+		&:focus-visible {
+			outline: none;
+			background-color: var(--primary-color);
+			color: var(--black);
 		}
 
-		.gradient {
-			opacity: 1;
-			position: absolute;
-			top: 0;
-			left: 0;
-			width: 100%;
-			height: 100%;
-			z-index: 2;
-			background: linear-gradient(
-				to bottom,
-				rgb(from var(--app-background-color) r g b / 0.6) 0%,
+		&.danger {
+			color: var(--danger-color);
+
+			&:hover,
+			&:focus-visible {
+				background-color: rgb(from var(--danger-color) r g b / 0.15);
+			}
+		}
+	}
+
+	span {
+		font-family: inherit;
+	}
+
+	.separator {
+		height: 1px;
+		margin: 5px 0;
+		background-color: rgb(from var(--app-text-color) r g b / 0.1);
+	}
+}
+
+.progress {
+	grid-row: 3;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 20px;
+}
+
+.track {
+	width: 240px;
+	height: 4px;
+	border-radius: 2px;
+	overflow: hidden;
+	background-color: var(--hover-color);
+
+	span {
+		display: block;
+		height: 100%;
+		background-color: var(--primary-color);
+	}
+}
+
+.progress-label {
+	font-family: var(--font-ui);
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 1.3;
+	color: var(--app-text-color-secondary);
+}
+
+.progress-unit {
+	font-family: inherit;
+}
+
+.book-description {
+	grid-row: 4;
+	max-width: 760px;
+	margin-top: 20px;
+	font-family: var(--font-body);
+	font-size: 16px;
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+
+	// The global stylesheet gives every element the display font.
+	::ng-deep * {
+		font-family: inherit;
+	}
+
+	::ng-deep p + p {
+		margin-top: 12px;
+	}
+}
+
+.tags {
+	grid-row: 5;
+	align-self: start;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 20px;
+}
+
+.tag {
+	padding: 6px 12px;
+	border: 1px solid var(--border-color);
+	border-radius: 999px;
+	background-color: var(--hover-color);
+	font-family: var(--font-ui);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.3;
+	transition: border-color 0.2s ease-out;
+
+	&:hover {
+		border-color: var(--primary-color);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--primary-color);
+		outline-offset: 2px;
+	}
+
+	&--sensitive {
+		border-color: var(--danger-color);
+		background-color: rgb(from var(--danger-color) r g b / 0.4);
+	}
+}
+
+.skeleton {
+	.placeholder:not(.book-cover) {
+		border-radius: 8px;
+		background-color: var(--hover-color);
+	}
+
+	.back,
+	.skeleton-action {
+		width: 44px;
+		height: 44px;
+	}
+
+	.heading {
+		gap: 14px;
+	}
+
+	.skeleton-title {
+		width: min(420px, 100%);
+		height: 44px;
+	}
+
+	.skeleton-byline {
+		width: min(300px, 100%);
+		height: 18px;
+	}
+
+	.reading-btn {
+		width: 172px;
+	}
+
+	.book-description {
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+
+	.skeleton-line {
+		height: 14px;
+
+		&:nth-child(2) {
+			width: 95%;
+		}
+
+		&:nth-child(3) {
+			width: 63%;
+		}
+	}
+
+	.tags .skeleton-tag {
+		height: 30px;
+		border-radius: 999px;
+	}
+}
+
+.skeleton-chapters {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding-top: 113px;
+
+	> div {
+		display: flex;
+		flex-direction: column;
+		gap: 7px;
+		padding: 13px 17px;
+		border-radius: 12px;
+		background-color: rgb(from var(--secondary-color) r g b / 0.45);
+	}
+
+	.placeholder {
+		width: min(420px, 60%);
+		height: 20px;
+
+		+ .placeholder {
+			width: min(260px, 40%);
+			height: 12px;
+		}
+	}
+
+}
+
+@include mobile {
+	.content {
+		gap: 20px;
+		width: calc(100% - 32px);
+		padding-block: 16px 16px;
+	}
+
+	.backdrop {
+		height: 420px;
+
+		&::after {
+			background-image: linear-gradient(
+				180deg,
+				rgb(from var(--app-background-color) r g b / 0.35) 0%,
+				rgb(from var(--app-background-color) r g b / 0.52) 35%,
+				rgb(from var(--app-background-color) r g b / 0.75) 72%,
 				var(--app-background-color) 100%
 			);
 		}
 	}
-}
 
-// ─── Aurora Scene ─────────────────────────────────────────────────────────────
-.aurora-scene {
-	position: fixed;
-	inset: 0;
-	z-index: -2;
-	pointer-events: none;
-	overflow: hidden;
-}
-
-.aurora-orb {
-	position: absolute;
-	border-radius: 50%;
-	filter: blur(90px);
-	will-change: transform;
-	&--warm {
-		width: 700px;
-		height: 500px;
-		background: radial-gradient(
-			circle,
-			rgba(241, 133, 34, 0.15) 0%,
-			rgba(241, 133, 34, 0.05) 60%,
-			transparent 100%
-		);
-		top: -15%;
-		right: -10%;
-		animation: orb-float-a 22s ease-in-out infinite;
+	.backdrop-image {
+		height: 560px;
+		margin-top: -80px;
 	}
 
-	&--cold {
-		width: 500px;
-		height: 500px;
-		background: radial-gradient(
-			circle,
-			rgba(169, 114, 255, 0.12) 0%,
-			rgba(169, 114, 255, 0.04) 60%,
-			transparent 100%
-		);
-		bottom: 5%;
-		left: -8%;
-		animation: orb-float-b 28s ease-in-out infinite;
-		animation-delay: -10s;
+	.back {
+		margin-bottom: -4px;
 	}
 
-	&--accent {
-		width: 400px;
-		height: 400px;
-		background: radial-gradient(
-			circle,
-			rgba(23, 162, 184, 0.1) 0%,
-			rgba(23, 162, 184, 0.03) 60%,
-			transparent 100%
-		);
-		top: 40%;
-		left: 30%;
-		animation: orb-float-a 18s ease-in-out infinite reverse;
-	}
-}
+	.book {
+		grid-template-columns: 136px minmax(0, 1fr);
+		grid-template-rows: none;
+		column-gap: 16px;
+		padding-block: 0;
 
-.aurora-mesh {
-	position: absolute;
-	inset: 0;
-	background:
-		radial-gradient(
-			at 0% 0%,
-			rgb(from var(--primary-color) r g b / 0.03) 0px,
-			transparent 50%
-		),
-		radial-gradient(
-			at 100% 0%,
-			rgb(from var(--primary-color) r g b / 0.03) 0px,
-			transparent 50%
-		),
-		radial-gradient(
-			at 100% 100%,
-			rgb(from var(--primary-color) r g b / 0.03) 0px,
-			transparent 50%
-		);
-	z-index: 1;
-}
+		> :not(.book-cover, .heading, .progress) {
+			grid-column: 1 / -1;
+		}
+	}
 
-@keyframes orb-float-a {
-	0%,
-	100% {
-		transform: translate(0, 0) scale(1);
+	.book-cover {
+		grid-row: 1 / 3;
 	}
-	33% {
-		transform: translate(-30px, 40px) scale(1.06);
-	}
-	66% {
-		transform: translate(20px, -20px) scale(0.96);
-	}
-}
 
-@keyframes orb-float-b {
-	0%,
-	100% {
-		transform: translate(0, 0) scale(1);
+	.heading {
+		align-self: end;
+		gap: 8px;
+		padding-top: 0;
 	}
-	33% {
-		transform: translate(40px, -30px) scale(0.96);
+
+	.title {
+		font-size: 24px;
+		font-weight: 600;
+		line-height: 1.35;
+
+		&--long {
+			font-size: 20px;
+			font-weight: 500;
+			line-height: 1.4;
+		}
 	}
-	66% {
-		transform: translate(-20px, 20px) scale(1.06);
+
+	.byline {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.authors {
+		font-size: 14px;
+		line-height: 1.5;
+
+		+ .facts::before {
+			content: none;
+		}
+	}
+
+	.facts {
+		font-family: var(--font-ui);
+		font-size: 12px;
+		font-weight: 500;
+		line-height: 1.3;
+	}
+
+	.fact + .fact::before {
+		margin-inline: 3px;
+	}
+
+	.auto-update-icon {
+		width: 12px;
+		height: 12px;
+		margin-left: 6px;
+	}
+
+	.progress {
+		grid-row: 2;
+		align-self: start;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 8px;
+		margin-top: 16px;
+	}
+
+	.track {
+		width: 100%;
+	}
+
+	.progress-label {
+		color: var(--app-text-color);
+	}
+
+	.progress-unit {
+		display: none;
+	}
+
+	.actions {
+		--icon-button-size: 48px;
+		position: relative;
+		grid-row: 3;
+		gap: 8px;
+		margin-top: 16px;
+	}
+
+	.reading-btn {
+		flex: 1 1 160px;
+	}
+
+	// The menu follows the whole row, or it could leave the screen on the left.
+	.options-wrapper {
+		position: static;
+	}
+
+	.book-description {
+		font-size: 14px;
+		line-height: 1.5;
+	}
+
+	.skeleton .skeleton-action {
+		width: 48px;
+		height: 48px;
 	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.aurora-orb,
-	.aurora-scene * {
+	.cover-blur,
+	.cover-image,
+	.tag {
+		transition: none;
+	}
+
+	.options-dropdown {
 		animation: none;
-	}
-}
-
-.placeholder-background {
-	width: 100%;
-	height: 100%;
-	background-color: var(--primary-color);
-	opacity: 0.4;
-}
-
-.book {
-	position: relative;
-	max-width: $page-size;
-	margin: 0 auto;
-	padding: 0 20px;
-	display: flex;
-	align-items: center;
-	flex-direction: column;
-	z-index: 10;
-
-	.back-navigation {
-		width: 100%;
-		display: flex;
-		justify-content: flex-start;
-		margin-bottom: -20px;
-		z-index: 25;
-		position: relative;
-
-		app-icon-button {
-			display: inline-block;
-			width: 44px;
-			height: 44px;
-			font-size: 1.5rem;
-			color: var(--app-text-color);
-			opacity: 0.7;
-			transition: opacity 0.2s;
-
-			&:hover {
-				opacity: 1;
-			}
-		}
-	}
-
-	.glass-panel {
-		display: flex;
-		flex-direction: column;
-		width: 100%;
-		padding: 40px 20px;
-		margin-top: 40px;
-		margin-bottom: 2rem;
-		position: relative;
-		z-index: 20;
-
-		.glass-panel-bg {
-			position: absolute;
-			inset: 0;
-			z-index: -1;
-			background: color-mix(
-				in srgb,
-				var(--app-background-color) 75%,
-				transparent
-			);
-			@include glass-panel;
-			border: 1px solid var(--border-color);
-			border-radius: 24px;
-			box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
-			pointer-events: none;
-		}
-	}
-
-	.book-header {
-		display: flex;
-		width: 100%;
-		padding: 0 5%;
-		gap: 1.6rem;
-		height: 350px;
-		margin-bottom: 0;
-		@include mobile {
-			flex-direction: column;
-			align-items: center;
-			height: auto;
-		}
-
-		.book-cover {
-			position: relative;
-			flex: 0 0 auto;
-			width: 200px;
-			aspect-ratio: var(--book-aspect-ratio, 2 / 3);
-			overflow: hidden;
-			border-radius: 12px;
-			border: 1px solid var(--border-color);
-			box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35);
-
-			img {
-				height: 100%;
-				width: 100%;
-				border-radius: inherit;
-				object-fit: cover;
-				opacity: 0;
-				transition:
-					opacity 0.5s ease-in-out,
-					transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-				position: relative;
-				z-index: 2;
-
-				&.loaded {
-					opacity: 1;
-				}
-
-				&:hover {
-					transform: scale(1.05);
-				}
-			}
-
-			.book-origin-flag {
-				position: absolute;
-				bottom: 8px;
-				right: 8px;
-				width: 28px;
-				height: 20px;
-				border-radius: 4px;
-				object-fit: cover;
-				box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5);
-				z-index: 3;
-				opacity: 1;
-			}
-
-			.blur-placeholder {
-				position: absolute;
-				top: 0;
-				left: 0;
-				width: 100%;
-				height: 100%;
-				background-size: cover;
-				background-position: center;
-				transform: scale(1.1);
-				transition: opacity 0.5s ease-in-out;
-				z-index: 1;
-
-				&.fade-out {
-					opacity: 0;
-					pointer-events: none;
-				}
-			}
-
-			.cover-placeholder {
-				position: absolute;
-				inset: 0;
-				z-index: 0;
-				width: 100%;
-				height: 100%;
-				border-radius: inherit;
-				background-color: var(--secondary-color);
-				display: flex;
-				align-items: center;
-				justify-content: center;
-
-				app-icons {
-					width: 64px;
-					height: 64px;
-					color: var(--app-text-color);
-					opacity: 0.4;
-				}
-			}
-		}
-
-		.book-info {
-			position: relative;
-			flex: 1 1 0;
-			min-width: 0;
-			height: 100%;
-			display: flex;
-			flex-direction: column;
-			justify-content: space-between;
-
-			.top {
-				display: flex;
-				flex-direction: column;
-
-				h1 {
-					font-size: 2rem;
-					line-height: 3rem;
-					margin-bottom: 0.5rem;
-					font-weight: lighter;
-					word-wrap: break-word;
-					overflow-wrap: break-word;
-					hyphens: auto;
-					transition: font-size 0.2s ease;
-					display: inline-flex;
-					align-items: center;
-					flex-wrap: wrap;
-					gap: 0.5rem;
-
-					.auto-update-icon {
-						color: var(--green);
-						width: 1.8rem;
-						height: 1.8rem;
-						display: flex;
-						align-items: center;
-						justify-content: center;
-						cursor: help;
-						opacity: 0.8;
-						transition: opacity 0.2s;
-
-						&:hover {
-							opacity: 1;
-						}
-					}
-
-					&.long-title {
-						font-size: 1.6rem;
-						line-height: 2.4rem;
-					}
-
-					&.very-long-title {
-						font-size: 1.3rem;
-						line-height: 2rem;
-					}
-
-					@include mobile {
-						font-size: 2rem;
-						line-height: 3rem;
-						text-align: center;
-					}
-
-					&.placeholder {
-						height: 4rem;
-					}
-				}
-
-				h6 {
-					@include mobile {
-						text-align: center;
-					}
-
-					&.placeholder {
-						height: 2rem;
-					}
-				}
-			}
-
-			.bottom {
-				@include mobile {
-					text-align: center;
-				}
-
-				.admin-actions {
-					display: flex;
-					gap: 1rem;
-				}
-
-				.actions {
-					display: flex;
-					align-items: center;
-					flex-wrap: wrap;
-					gap: 0.75rem;
-					margin-top: 1rem;
-
-					.reading-btn {
-						height: 44px;
-						@include mobile {
-							width: 100%;
-							flex: none;
-						}
-					}
-
-					@include mobile {
-						flex-direction: column;
-						align-items: stretch;
-						width: max-content;
-						margin-left: auto;
-						margin-right: auto;
-
-						&.single-action {
-							flex-direction: row;
-							width: 100%;
-
-							.reading-btn {
-								flex: 1 1 auto;
-								width: auto;
-							}
-						}
-					}
-
-					.small-actions-group {
-						display: flex;
-						gap: 0.75rem;
-						align-items: center;
-						
-						@include mobile {
-							justify-content: space-between;
-						}
-					}
-
-					app-button {
-						flex: 0 0 auto;
-					}
-
-					.btn-actions {
-						position: relative;
-						width: 44px;
-						height: 44px;
-					}
-
-					.options-wrapper {
-						app-button {
-							width: 100%;
-							height: 100%;
-							cursor: pointer;
-							transition:
-								background-color 0.2s,
-								transform 0.1s;
-						}
-
-						.options-dropdown {
-							@include dropdown.dropdown-menu-base;
-							position: absolute;
-							top: calc(100% + 8px);
-							right: 0;
-							z-index: 100;
-
-							@include mobile {
-								right: 0;
-								left: auto;
-							}
-
-							button {
-								@include dropdown.dropdown-menu-item;
-
-								app-icons {
-									@include dropdown.dropdown-menu-icon;
-								}
-
-								span {
-									@include dropdown.dropdown-menu-label;
-								}
-							}
-
-							.dropdown-divider {
-								height: 1px;
-								background-color: var(--app-text-color);
-								opacity: 0.1;
-								margin: 0.5rem 0;
-								width: 100%;
-							}
-						}
-					}
-				}
-
-				.caps {
-					&.placeholder {
-						height: 2rem;
-						margin-bottom: 0.5rem;
-					}
-				}
-
-				.release {
-					&.placeholder {
-						height: 2rem;
-					}
-				}
-			}
-		}
-	}
-
-	.book-info-plus {
-		width: 100%;
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-		margin-bottom: 2rem;
-
-		.tags {
-			display: flex;
-			justify-content: center;
-			flex-wrap: wrap;
-			gap: 0.5rem;
-			span {
-				padding: 6px 14px;
-				border-radius: 12px;
-				font-size: 0.85rem;
-				font-weight: 500;
-				color: var(--app-text-color);
-				text-transform: capitalize;
-				cursor: pointer;
-				background: rgb(from var(--app-background-color) r g b / 0.4);
-				@include glass-medium;
-				border: 1px solid var(--border-color);
-				position: relative;
-				overflow: hidden;
-				transition:
-					border-color 0.35s ease,
-					box-shadow 0.35s ease,
-					transform 0.15s ease;
-				z-index: 1;
-
-				&::before {
-					content: "";
-					position: absolute;
-					inset: 0;
-					background: linear-gradient(
-						110deg,
-						rgba(241, 133, 34, 0.08) 0%,
-						rgba(169, 114, 255, 0.1) 50%,
-						rgba(241, 133, 34, 0.06) 100%
-					);
-					background-size: 200% 100%;
-					background-position: 100% 0;
-					opacity: 0;
-					transition:
-						opacity 0.35s ease,
-						background-position 0.6s ease;
-					border-radius: inherit;
-					pointer-events: none;
-					z-index: -1;
-				}
-
-				&:hover {
-					transform: translateY(-2px);
-					border-color: rgb(from var(--primary-color) r g b / 0.35);
-					box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-
-					&::before {
-						opacity: 1;
-						background-position: 0% 0;
-					}
-				}
-
-				&:active {
-					transform: scale(0.95);
-				}
-			}
-			.tag {
-				color: var(--primary-color);
-			}
-			.sensitive {
-				color: var(--danger-color);
-				border-color: rgb(from var(--danger-color) r g b / 0.3);
-
-				&::before {
-					background: linear-gradient(
-						110deg,
-						rgba(255, 71, 87, 0.08) 0%,
-						rgba(255, 107, 129, 0.1) 50%,
-						rgba(255, 71, 87, 0.06) 100%
-					);
-				}
-
-				&:hover {
-					border-color: rgb(from var(--danger-color) r g b / 0.5);
-				}
-			}
-
-			.placeholder {
-				width: 4rem;
-				height: 2rem;
-				&::after {
-					filter: blur(1rem);
-				}
-			}
-		}
-
-		.book-description {
-			font-size: 1rem;
-			line-height: 1.5;
-			text-align: center;
-
-			&.placeholder {
-				height: 6rem;
-			}
-		}
-
-		.book-description {
-			font-size: 1rem;
-			line-height: 1.5;
-			text-align: center;
-
-			&.placeholder {
-				height: 6rem;
-			}
-		}
-	}
-}
-
-app-info-book {
-	display: block;
-	width: 100%;
-	max-width: $page-size;
-	margin: 0 auto;
-}
-
-app-aside {
-	h1 {
-		display: inline-flex;
-		font-size: 1.2rem;
-		line-height: 1.7rem;
-		font-weight: lighter;
-		gap: 0.5rem;
-	}
-	.line {
-		width: 90%;
-		height: 3px;
-		border-radius: 9999999px;
-		background-color: var(--app-text-color);
-		margin: 1rem auto;
-	}
-	.actions {
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-	}
-	app-button {
-		width: 100%;
-		margin-bottom: 0.4rem;
-		font-size: 1.4rem;
-	}
-}
-
-@keyframes fadeIn {
-	from {
-		opacity: 0;
-		transform: translateY(-4px);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0);
-	}
-}
-
-// ─── Firefox Mobile Performance Overrides ─────────────────────────────────────
-@supports (-moz-appearance: none) {
-	@media (pointer: coarse), (max-width: 768px) {
-		// Disable heavy aurora animations and blurs
-		.aurora-scene {
-			display: none !important;
-		}
-		
-		// We no longer need these hacks because the background is now purely blurHash and dominantColor globally!
-		// The heavy detailed-background has been removed.
-		
-		// Simplify background masking by simulating the fade-out with an ::after overlay
-		.background-container {
-			mask-image: none !important;
-			-webkit-mask-image: none !important;
-			background-image: none !important;
-
-			&::after {
-				content: '';
-				position: absolute;
-				inset: 0;
-				background: linear-gradient(
-					to bottom,
-					rgba(0,0,0,0) 0%,
-					rgba(0,0,0,0) 50%,
-					var(--app-background-color) 90%,
-					var(--app-background-color) 100%
-				) !important;
-				z-index: 5;
-				pointer-events: none;
-			}
-		}
-		
-		// Glass panels fallback to solid color on Firefox Mobile
-		.glass-panel .glass-panel-bg {
-			backdrop-filter: none !important;
-			-webkit-backdrop-filter: none !important;
-			background: rgb(from var(--app-background-color) r g b / 0.95) !important;
-		}
 	}
 }
