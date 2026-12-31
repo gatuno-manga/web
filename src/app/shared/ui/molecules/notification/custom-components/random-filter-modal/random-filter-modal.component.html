@@ -1,72 +1,30 @@
-<div
-	class="random-filter-modal-content"
-	role="dialog"
-	aria-labelledby="random-filter-title"
->
-	<div class="settings-header">
-		<h2 id="random-filter-title">Filtros Aleatórios</h2>
-		<p class="subtitle">
-			Escolha quais categorias devem ser selecionadas aleatoriamente.
-		</p>
+<div class="random-filter" role="dialog" aria-modal="true" aria-labelledby="random-filter-title">
+	<header>
+		<h2 id="random-filter-title">Sortear filtros</h2>
+		<p>Escolha o que entra no sorteio.</p>
+	</header>
+	<div>
+		<app-switch class="row" [value]="randomizeTags()" (valueChange)="randomizeTags.set($event)">
+			<span class="text">
+				<span class="title">Tags</span>
+				<span class="hint">Sorteia algumas tags.</span>
+			</span>
+		</app-switch>
+		<app-switch class="row" [value]="randomizeTypes()" (valueChange)="randomizeTypes.set($event)">
+			<span class="text">
+				<span class="title">Tipo</span>
+				<span class="hint">Mangá, manhwa, manhua, comic ou novel.</span>
+			</span>
+		</app-switch>
+		<app-switch class="row" [value]="randomizeSensitive()" (valueChange)="randomizeSensitive.set($event)">
+			<span class="text">
+				<span class="title">Conteúdo sensível</span>
+				<span class="hint">Só entre os que você já deixa aparecer.</span>
+			</span>
+		</app-switch>
 	</div>
-
-	<div class="settings-body">
-		<div class="setting-item">
-			<div class="setting-info">
-				<div class="setting-icon">
-					<app-icons name="tag" size="24" />
-				</div>
-				<div class="setting-text">
-					<h3>Tags</h3>
-					<p>Selecionar tags aleatórias</p>
-				</div>
-			</div>
-			<app-switch
-				[value]="randomizeTags()"
-				(valueChange)="randomizeTags.set($event)"
-				aria-label="Randomizar tags"
-			/>
-		</div>
-
-		<div class="setting-item">
-			<div class="setting-info">
-				<div class="setting-icon">
-					<app-icons name="book-type" size="24" />
-				</div>
-				<div class="setting-text">
-					<h3>Tipos</h3>
-					<p>Selecionar tipo de obra aleatório</p>
-				</div>
-			</div>
-			<app-switch
-				[value]="randomizeTypes()"
-				(valueChange)="randomizeTypes.set($event)"
-				aria-label="Randomizar tipos"
-			/>
-		</div>
-
-		<div class="setting-item">
-			<div class="setting-info">
-				<div class="setting-icon">
-					<app-icons name="eye-off" size="24" />
-				</div>
-				<div class="setting-text">
-					<h3>Conteúdo Sensível</h3>
-					<p>Incluir conteúdo sensível aleatório</p>
-				</div>
-			</div>
-			<app-switch
-				[value]="randomizeSensitive()"
-				(valueChange)="randomizeSensitive.set($event)"
-				aria-label="Randomizar conteúdo sensível"
-			/>
-		</div>
-	</div>
-
-	<div class="settings-footer">
-		<app-button (click)="cancel()" variant="text">Cancelar</app-button>
-		<app-button (click)="confirm()" variant="primary" rightIcon="dices">
-			Gerar Filtros
-		</app-button>
+	<div class="actions">
+		<app-button appearance="atom" variant="outline" tone="neutral" (click)="cancel()">Cancelar</app-button>
+		<app-button appearance="atom" (click)="confirm()">Sortear</app-button>
 	</div>
 </div>

@@ -29,7 +29,7 @@ input {
 	padding: 2px;
 	border-radius: 11px;
 	background-color: rgb(from var(--app-text-color) r g b / 0.15);
-	transition: background-color 0.2s ease;
+	transition: background-color var(--motion-feedback) var(--motion-ease);
 
 	&::before {
 		content: '';
@@ -38,10 +38,21 @@ input {
 		height: 18px;
 		border-radius: 50%;
 		background-color: rgb(from var(--app-text-color) r g b / 0.55);
-		transition: transform 0.2s ease, background-color 0.2s ease;
+		transition:
+			transform var(--motion-feedback) var(--motion-ease),
+			background-color var(--motion-feedback) var(--motion-ease);
 	}
 }
 
+input:enabled:hover ~ .track {
+	background-color: rgb(from var(--app-text-color) r g b / 0.25);
+}
+
+input:enabled:active ~ .track {
+	opacity: 0.8;
+}
+
+input:enabled:checked ~ .track,
 input:checked ~ .track {
 	background-color: var(--primary-color);
 
@@ -58,11 +69,4 @@ input:focus-visible ~ .track {
 
 input:disabled ~ .track {
 	opacity: 0.5;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.track,
-	.track::before {
-		transition: none;
-	}
 }

@@ -268,6 +268,22 @@ export class ChapterCommentsComponent {
 	deleteComment(commentId: string): void {
 		if (this.pending() || !this.checkAuthAndPrompt()) return;
 
+		this.modalNotificationService.show(
+			'Excluir o comentário?',
+			'As respostas continuam na conversa.',
+			[
+				{ label: 'Cancelar', type: 'secondary' },
+				{
+					label: 'Excluir',
+					type: 'danger',
+					callback: () => this.confirmDelete(commentId),
+				},
+			],
+			'warning',
+		);
+	}
+
+	private confirmDelete(commentId: string): void {
 		const chapterId = this.chapterId();
 		this.pending.set(`delete-${commentId}`);
 		this.chapterCommentsService
@@ -429,12 +445,12 @@ export class ChapterCommentsComponent {
 		if (this.signedIn()) return true;
 
 		this.modalNotificationService.show(
-			'Ação não permitida',
-			'Você precisa estar logado para realizar esta ação. Deseja fazer login?',
+			'Entre para comentar',
+			'Você precisa de uma conta para participar.',
 			[
 				{ label: 'Cancelar', type: 'secondary' },
 				{
-					label: 'Fazer login',
+					label: 'Entrar',
 					type: 'primary',
 					callback: () =>
 						this.router.navigate(['/auth/login'], {

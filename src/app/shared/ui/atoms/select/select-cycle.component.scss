@@ -1,3 +1,5 @@
+@use 'motion';
+
 :host {
 	display: block;
 	width: max-content;
@@ -22,7 +24,7 @@
 	background: none;
 	color: var(--app-text-color-secondary);
 	cursor: pointer;
-	transition: background-color 0.2s ease-out, color 0.2s ease-out;
+	@include motion.feedback;
 
 	&:hover:enabled {
 		background-color: var(--hover-color);

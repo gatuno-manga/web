@@ -1,16 +1,21 @@
-import { BreakpointObserver } from '@angular/cdk/layout';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NotificationService } from '@core/services/notification/notification.service';
-import { of } from 'rxjs';
+import { HistoryNotification } from '@models/notification.models';
 import { NotificationMenuOrganismComponent } from './notification-menu.organism';
 
 describe('NotificationMenuOrganismComponent', () => {
 	let fixture: ComponentFixture<NotificationMenuOrganismComponent>;
 	const notificationService = {
-		history: signal([]),
+		history: signal<Partial<HistoryNotification>[]>([]),
 		unreadCount: signal(0),
-		markAllAsRead: jasmine.createSpy('markAllAsRead'),
+		markAllAsRead: jasmine
+			.createSpy('markAllAsRead')
+			.and.callFake(() =>
+				notificationService.history.update((history) =>
+					history.map((notif) => ({ ...notif, read: true })),
+				),
+			),
 	};
 
 	const query = <T extends HTMLElement>(selector: string) =>
@@ -24,16 +29,13 @@ describe('NotificationMenuOrganismComponent', () => {
 
 	beforeEach(async () => {
 		notificationService.unreadCount.set(0);
+		notificationService.history.set([]);
 		notificationService.markAllAsRead.calls.reset();
 
 		await TestBed.configureTestingModule({
 			imports: [NotificationMenuOrganismComponent],
 			providers: [
 				{ provide: NotificationService, useValue: notificationService },
-				{
-					provide: BreakpointObserver,
-					useValue: { observe: () => of({ matches: true }) },
-				},
 			],
 		}).compileComponents();
 
@@ -65,8 +67,13 @@ describe('NotificationMenuOrganismComponent', () => {
 		);
 	});
 
-	it('should open with the button, mark all as read, and close again', () => {
-		setUnread(2);
+	it('should mark all as read when it opens, but still show which ones were new', () => {
+		const unread = () =>
+			fixture.nativeElement.querySelectorAll('li.unread').length;
+		notificationService.history.set([
+			{ id: 'new', title: 'Capítulo 120', message: '', read: false },
+			{ id: 'old', title: 'Capítulo 119', message: '', read: true },
+		]);
 		trigger().click();
 		fixture.detectChanges();
 
@@ -75,11 +82,15 @@ describe('NotificationMenuOrganismComponent', () => {
 			query(`#${trigger().getAttribute('aria-controls')}`),
 		).toBeTruthy();
 		expect(notificationService.markAllAsRead).toHaveBeenCalledTimes(1);
+		expect(unread()).toBe(1);
 
 		trigger().click();
 		fixture.detectChanges();
 		expect(trigger().getAttribute('aria-expanded')).toBe('false');
-		expect(query('#notification-menu')).toBeNull();
+
+		trigger().click();
+		fixture.detectChanges();
+		expect(unread()).toBe(0);
 	});
 
 	it('should close with Escape and return focus to the button', () => {
@@ -98,7 +109,9 @@ describe('NotificationMenuOrganismComponent', () => {
 
 	it('should close when another part of the page is clicked', () => {
 		trigger().click();
-		document.body.click();
+		document.body.dispatchEvent(
+			new PointerEvent('pointerdown', { bubbles: true }),
+		);
 
 		expect(fixture.componentInstance.isOpen()).toBeFalse();
 	});

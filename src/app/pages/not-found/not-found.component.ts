@@ -10,6 +10,16 @@ import { MetaDataService } from '@core/services/browser/meta-data.service';
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NotFoundComponent {
+	/** Radius of the halftone dots in each band of the drawings, from top to bottom. */
+	protected readonly streetDots = Array.from(
+		{ length: 12 },
+		(_, band) => 0.2 + band * 0.1,
+	);
+	protected readonly wallDots = Array.from(
+		{ length: 10 },
+		(_, band) => 0.2 + band * 0.078,
+	);
+
 	constructor() {
 		inject(MetaDataService).setMetaData({
 			title: 'Página não encontrada',
