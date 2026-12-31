@@ -1,4 +1,5 @@
 @use 'mixins';
+@use 'motion';
 
 :host {
 	display: flex;
@@ -31,6 +32,7 @@
 	font-weight: 600;
 	line-height: 1.2;
 	color: var(--primary-color);
+	@include motion.feedback;
 
 	&:hover {
 		text-decoration: underline;

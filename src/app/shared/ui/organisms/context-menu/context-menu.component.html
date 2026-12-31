@@ -1,11 +1,13 @@
 @if (state().visible) {
-  <div #menu class="context-menu" [style.left.px]="state().x" [style.top.px]="state().y" (click)="$event.stopPropagation()" (contextmenu)="$event.stopPropagation(); $event.preventDefault()">
+  <div #menu class="context-menu" animate.enter="menu-enter" animate.leave="menu-leave" [style.left.px]="state().x" [style.top.px]="state().y" (click)="$event.stopPropagation()" (contextmenu)="$event.stopPropagation(); $event.preventDefault()">
     @for (item of state().items; track $index) {
       @if (item.type === 'separator') {
         <div class="separator"></div>
       } @else {
-        <div 
-          class="menu-item" 
+        <button
+          type="button"
+          class="menu-item"
+          [disabled]="item.disabled"
           [class.disabled]="item.disabled"
           [class.danger]="item.danger"
           (click)="onItemClick($event, item)"
@@ -17,7 +19,7 @@
           @if (item.shortcut) {
             <span class="shortcut">{{ item.shortcut }}</span>
           }
-        </div>
+        </button>
       }
     }
   </div>
