@@ -3,6 +3,7 @@ import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
+	DestroyRef,
 	inject,
 	OnDestroy,
 	OnInit,
@@ -119,6 +120,7 @@ export class BookComponent implements OnInit, OnDestroy {
 	private sensitiveContentService = inject(SensitiveContentService);
 	private location = inject(Location);
 	private platformId = inject(PLATFORM_ID);
+	private destroyRef = inject(DestroyRef);
 	private env = inject(ENVIRONMENT, { optional: true });
 
 	goBack() {
@@ -193,6 +195,7 @@ export class BookComponent implements OnInit, OnDestroy {
 				}
 				try {
 					const offlineBook = await this.downloadService.getBook(id);
+					if (this.destroyRef.destroyed) return;
 					if (offlineBook) {
 						if (this.coverUrl) URL.revokeObjectURL(this.coverUrl);
 						this.coverUrl = URL.createObjectURL(offlineBook.cover);

@@ -10,7 +10,7 @@ import { BookService } from '@features/books/services/book.service';
 import { DownloadService } from '@features/books/services/download.service';
 import { ChapterService } from '@features/reading/services/chapter.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { BookComponent } from './book.component';
 
 describe('BookComponent', () => {
@@ -52,6 +52,24 @@ describe('BookComponent', () => {
 		expect(callArgs.description).toBe('Uma jornada felina');
 		expect(callArgs.url).toContain('/books/book-123');
 		expect(callArgs.url).not.toContain('example.com');
+	});
+
+	it('should leave no cover URL behind when the reader leaves before the download is read', async () => {
+		spyOn(TestBed.inject(BookService), 'getBook').and.returnValue(
+			throwError(() => new Error('sem rede')),
+		);
+		spyOn(TestBed.inject(DownloadService), 'getBook').and.resolveTo({
+			id: 'book-123',
+			title: 'Aventura',
+			cover: new Blob(),
+		} as any);
+		const created = spyOn(URL, 'createObjectURL').and.callThrough();
+
+		(component as any).loadBook('book-123');
+		fixture.destroy();
+		await new Promise((resolve) => setTimeout(resolve));
+
+		expect(created).not.toHaveBeenCalled();
 	});
 
 	it('should hold site updates while saving the book, since the reader is told to keep browsing', async () => {

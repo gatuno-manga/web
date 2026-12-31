@@ -26,8 +26,9 @@ import {
 } from '@models/book.models';
 import { BookTitleCheckResult } from '@models/book-admin.models';
 import { Paginated } from '@models/miscellaneous.models';
+import { OfflineBook } from '@models/offline.models';
 import { firstValueFrom, forkJoin, from, Observable, of } from 'rxjs';
-import { catchError, map } from 'rxjs/operators';
+import { catchError, map, switchMap } from 'rxjs/operators';
 import { DownloadService } from './download.service';
 import { SensitiveContentService } from './sensitive-content.service';
 import { TagsService } from './tags.service';
@@ -77,6 +78,19 @@ function toBookSummary({
 		blurHash: cover?.metadata?.blurHash,
 		dominantColor: cover?.metadata?.dominantColor,
 	};
+}
+
+/**
+ * Unlike an object URL, it needs no revoking: the lists that show the covers of
+ * downloaded books are many, and nobody knows when the last one is gone.
+ */
+function toDataUrl(blob: Blob): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(reader.result as string);
+		reader.onerror = () => reject(reader.error);
+		reader.readAsDataURL(blob);
+	});
 }
 
 @Injectable({
@@ -386,7 +400,7 @@ export class BookService {
 		const opts = { ...options };
 
 		return from(this.downloadService.getAllBooks()).pipe(
-			map((books) => {
+			switchMap(async (books) => {
 				let filteredBooks = books as unknown as BookBasic[];
 
 				// 1. Filtrar por Conteúdo Sensível
@@ -450,37 +464,6 @@ export class BookService {
 					});
 				}
 
-				// Mapear para BookList
-				const data: BookList[] = filteredBooks.map((book) => ({
-					id: book.id,
-					title: book.title,
-					tags: book.tags || [],
-					cover:
-						(book as unknown as Record<string, unknown>)[
-							'cover'
-						] instanceof Blob
-							? URL.createObjectURL(
-									(
-										book as unknown as Record<
-											string,
-											unknown
-										>
-									)['cover'] as Blob,
-								)
-							: typeof (
-										book as unknown as Record<
-											string,
-											unknown
-										>
-									)['cover'] === 'string'
-								? ((book as unknown as Record<string, unknown>)[
-										'cover'
-									] as string)
-								: '',
-					description: book.description,
-					scrapingStatus: ScrapingStatus.READY, // Livros offline estão sempre "prontos"
-				}));
-
 				// Simular paginação (retornando tudo por enquanto ou implementando slice se necessário)
 				// Para offline, geralmente retorna tudo ou aplica paginação simples em memória
 				const page = opts.page || 1;
@@ -488,12 +471,27 @@ export class BookService {
 				const start = (page - 1) * limit;
 				const end = start + limit;
 
+				const data = await Promise.all(
+					filteredBooks.slice(start, end).map(
+						async (book): Promise<BookList> => ({
+							id: book.id,
+							title: book.title,
+							tags: book.tags || [],
+							cover: await toDataUrl(
+								(book as unknown as OfflineBook).cover,
+							).catch(() => ''),
+							description: book.description,
+							scrapingStatus: ScrapingStatus.READY, // Livros offline estão sempre "prontos"
+						}),
+					),
+				);
+
 				return {
-					data: data.slice(start, end),
+					data,
 					metadata: {
-						total: data.length,
+						total: filteredBooks.length,
 						page: page,
-						lastPage: Math.ceil(data.length / limit),
+						lastPage: Math.ceil(filteredBooks.length / limit),
 					},
 				};
 			}),

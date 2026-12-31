@@ -12,6 +12,7 @@ import {
 	HomeBooksRequest,
 } from '@models/book.models';
 import { OfflineBook } from '@models/offline.models';
+import { firstValueFrom } from 'rxjs';
 import { BookService } from './book.service';
 import { DownloadService } from './download.service';
 import { SensitiveContentService } from './sensitive-content.service';
@@ -139,9 +140,7 @@ describe('BookService', () => {
 		);
 		sensitiveContentServiceSpy.getContentAllow.and.returnValue([]); // Default: allow nothing
 
-		// Mock URL.createObjectURL
 		spyOn(URL, 'createObjectURL').and.returnValue('blob:url');
-		spyOn(URL, 'revokeObjectURL');
 	});
 
 	describe('getBooksByIds', () => {
@@ -430,14 +429,25 @@ describe('BookService', () => {
 				});
 		});
 
-		it('should map cover Blobs to object URLs', (done) => {
-			sensitiveContentServiceSpy.getContentAllow.and.returnValue([]);
+		it('should keep the covers on screen valid after their book is deleted and another list is loaded', async () => {
+			const cover = new Blob(['capa'], { type: 'image/webp' });
+			downloadServiceSpy.getAllBooks.and.resolveTo([
+				{ ...mockOfflineBooks[0], cover },
+			]);
+			const { data } = await firstValueFrom(service.getOfflineBooks({}));
 
-			service.getOfflineBooks({}).subscribe((page) => {
-				expect(URL.createObjectURL).toHaveBeenCalled();
-				expect(page.data[0].cover).toBe('blob:url');
-				done();
-			});
+			downloadServiceSpy.getAllBooks.and.resolveTo([]);
+			await firstValueFrom(service.getOfflineBooks({ search: 'x' }));
+
+			expect(data[0].cover).toBe(
+				`data:image/webp;base64,${btoa('capa')}`,
+			);
+		});
+
+		it('should create no object URL, which nobody could tell when to revoke', async () => {
+			await firstValueFrom(service.getOfflineBooks({}));
+
+			expect(URL.createObjectURL).not.toHaveBeenCalled();
 		});
 	});
 

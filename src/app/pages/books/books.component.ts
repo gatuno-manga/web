@@ -592,6 +592,7 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 	async loadOfflineBooks() {
 		try {
 			const offlineBooks = await this.downloadService.getAllBooks();
+			if (this.destroyRef.destroyed) return;
 
 			let filtered = offlineBooks;
 			if (this.filterOptions.search) {
