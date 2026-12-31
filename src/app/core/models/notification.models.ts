@@ -32,6 +32,7 @@ interface NotificationText extends NotificationBase {
 
 export interface ToastNotification extends NotificationText {
 	id: string;
+	title?: string;
 	timeout: number;
 }
 

@@ -89,7 +89,7 @@ describe('BookMenuService', () => {
 
 		await choose('Baixar Livro');
 		expect(ongoingWork.isWorking()).toBeFalse();
-		const download = confirm('Baixar');
+		const download = confirm('Salvar');
 		expect(ongoingWork.isWorking()).toBeTrue();
 
 		chapters.next([]);
