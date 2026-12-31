@@ -30,7 +30,7 @@
 This section contains mandatory rules for any AI agent or developer working on this project.
 
 ### 1. Component Reusability (CRITICAL)
-**Rule:** Always verify if a component already exists in `src/app/components/` before proposing or creating a new UI element.
+**Rule:** Always verify if a component already exists in `src/app/shared/ui/` or in the `components/` of a feature (`src/app/features/*/components/`) before proposing or creating a new UI element.
 - **Key UI Primitives:** Check `inputs`, `select`, `context-menu`, `dropdown-menu`, `notification`, and `icons`.
 - **Complex UI:** Check `image-viewer`, `blurhash`, `readers`, and `book-filter`.
 - **Strategy:** If a component exists but lacks a specific feature, extend its functionality (e.g., via new inputs/outputs) instead of creating a duplicate.
