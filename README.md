@@ -31,7 +31,7 @@ A aplicação é feita em **Angular 22** com renderização no servidor (SSR) se
 - atualizações em tempo real via MQTT sobre WebSocket (`mqtt`), como o status de processamento dos livros;
 - sincronização do progresso de leitura entre abas e dispositivos;
 - login sem senha com passkeys (WebAuthn, `@simplewebauthn/browser`);
-- visualização de PDF (`ng2-pdf-viewer`), Markdown (`ngx-markdown`) e gráficos (`echarts`).
+- visualização de PDF (`ng2-pdf-viewer`) e Markdown (`ngx-markdown`).
 
 # 📋 Motivo
 

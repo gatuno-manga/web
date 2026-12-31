@@ -1,0 +1,66 @@
+<div
+	class="merge"
+	role="dialog"
+	aria-modal="true"
+	aria-labelledby="merge-title"
+	aria-describedby="merge-description"
+	(keydown.escape)="cancel()"
+>
+	<h2 id="merge-title">Mesclar em “{{ target().name }}”</h2>
+	<p id="merge-description">
+		Os livros das {{ plural() }} marcadas passam para “{{ target().name }}” e elas deixam de
+		existir. Não dá para desfazer.
+	</p>
+
+	<label class="search">
+		<app-icons name="search" size="16px" />
+		<input
+			type="search"
+			autocomplete="off"
+			[placeholder]="'Buscar ' + singular()"
+			[attr.aria-label]="'Buscar ' + singular()"
+			[value]="query()"
+			(input)="query.set($any($event.target).value)"
+		/>
+	</label>
+
+	<div class="options" role="group" [attr.aria-label]="plural()" [style.--rows]="items().length">
+		@for (item of results(); track item.id) {
+			<label class="option">
+				<input
+					type="checkbox"
+					[checked]="selected().has(item.id)"
+					[disabled]="pending()"
+					(change)="toggle(item.id)"
+				/>
+				<span>{{ item.name }}</span>
+			</label>
+		} @empty {
+			<p class="empty">Nenhuma {{ singular() }} encontrada.</p>
+		}
+	</div>
+
+	@if (failed()) {
+		<p class="error" role="alert">Não foi possível mesclar. Tente de novo.</p>
+	}
+
+	<div class="actions">
+		<app-button
+			variant="outline"
+			tone="neutral"
+			appearance="atom"
+			[disabled]="pending()"
+			(click)="cancel()"
+		>
+			Cancelar
+		</app-button>
+		<button
+			type="button"
+			class="action action--danger"
+			[disabled]="pending() || !selected().size"
+			(click)="confirm()"
+		>
+			{{ confirmLabel() }}
+		</button>
+	</div>
+</div>

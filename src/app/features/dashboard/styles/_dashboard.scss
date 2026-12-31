@@ -1,0 +1,36 @@
+@use 'mixins';
+
+// The global placeholder is a shade of black, invisible on the dark themes.
+@mixin skeleton($width, $height, $radius: 4px) {
+	@include mixins.skeleton-block($width, $height, $radius);
+	background-color: var(--hover-color);
+}
+
+// The rows bring their own space, so they sit closer to the heading than other content.
+@mixin work-list {
+	margin: -12px 0 0;
+	padding: 0;
+	list-style: none;
+
+	&:empty {
+		margin-top: -16px;
+	}
+}
+
+// Rows of the panel, with a line under each one.
+@mixin row {
+	display: flex;
+	align-items: center;
+	border-bottom: 1px solid var(--border-color);
+}
+
+// Same height as the row it stands for, so nothing moves when the data arrives.
+@mixin skeleton-row($height) {
+	@include row;
+	height: $height;
+
+	&::before {
+		content: '';
+		@include skeleton(40%, 14px);
+	}
+}
