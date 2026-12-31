@@ -14,6 +14,7 @@ import { CollectionViewComponent } from '@features/books/components/collection-v
 import { CollectionService } from '@features/books/services/collection.service';
 import { BookList } from '@models/book.models';
 import { CollectionSummary, PublicCollection } from '@models/collection.models';
+import { isUuid } from '@shared/utils/uuid.utils';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
 import {
 	catchError,
@@ -96,7 +97,7 @@ export class CollectionComponent {
 		id: string | null,
 		ownerId: string | null,
 	): Observable<CollectionState> {
-		if (!id || !ownerId) return of('not-found');
+		if (!isUuid(id) || !isUuid(ownerId)) return of('not-found');
 
 		return this.collectionService.getPublicCollection(ownerId, id).pipe(
 			switchMap((collection) =>
