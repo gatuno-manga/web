@@ -1,123 +1,75 @@
 import { isPlatformBrowser } from '@angular/common';
 import {
 	ChangeDetectionStrategy,
-	ChangeDetectorRef,
 	Component,
 	computed,
 	inject,
-	NgZone,
 	PLATFORM_ID,
 	signal,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { MetaDataService } from '@core/services/browser/meta-data.service';
+import { NotificationService } from '@core/services/notification/notification.service';
+import { NotificationSeverity } from '@core/services/notification/notification-strategy.interface';
 import { TagsService } from '@features/books/services/tags.service';
+import { MergeDialogComponent } from '@features/dashboard/components/merge-dialog/merge-dialog.component';
+import { SettingsPageComponent } from '@features/user/components/settings-page/settings-page.component';
+import { normalizeText } from '@features/user/utils/normalize-text';
 import { Tag } from '@models/tags.models';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
-import { ListCheckboxComponent } from '@ui/atoms/inputs/list-checkbox/list-checkbox.component';
-import { ListCheckboxItem } from '@ui/atoms/inputs/list-checkbox/list-checkbox.type';
+import { tap } from 'rxjs';
 
 @Component({
 	selector: 'app-tags',
-	imports: [
-		ButtonComponent,
-		ListCheckboxComponent,
-		IconsComponent,
-		FormsModule,
-		RouterLink,
-	],
+	imports: [ButtonComponent, IconsComponent, SettingsPageComponent],
 	templateUrl: './tags.component.html',
 	styleUrl: './tags.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class TagsComponent {
-	tags: Tag[] = [];
+	private readonly tagsService = inject(TagsService);
+	private readonly notificationService = inject(NotificationService);
 
-	searchQuery = signal('');
-	filteredTags = computed(() => {
-		const search = this.searchQuery().toLowerCase();
-		if (!search) return this.tags;
-		return this.tags.filter((t) => t.name.toLowerCase().includes(search));
-	});
-
-	isLoading = signal(true);
-	mergingSelection: Tag | null = null;
-	mergingTags: ListCheckboxItem[] = [];
-
-	mergeSearchQuery = signal('');
-	filteredMergingTags = computed(() => {
-		const search = this.mergeSearchQuery().toLowerCase();
-		if (!search) return this.mergingTags;
-		return this.mergingTags.filter((t) =>
-			t.label.toLowerCase().includes(search),
+	/** Undefined until they load. */
+	readonly tags = signal<Tag[] | undefined>(undefined);
+	readonly query = signal('');
+	readonly results = computed(() => {
+		const query = normalizeText(this.query().trim());
+		return this.tags()?.filter(({ name }) =>
+			normalizeText(name).includes(query),
 		);
 	});
 
-	private platformId = inject(PLATFORM_ID);
-	private isBrowser = isPlatformBrowser(this.platformId);
-	private cdr = inject(ChangeDetectorRef);
-	private ngZone = inject(NgZone);
+	constructor() {
+		if (!isPlatformBrowser(inject(PLATFORM_ID))) return;
 
-	constructor(
-		private tagsService: TagsService,
-		private metaService: MetaDataService,
-	) {
-		this.setMetaData();
+		this.tagsService.getTags().subscribe((tags) => this.tags.set(tags));
 	}
 
-	setMetaData() {
-		this.metaService.setMetaData({
-			title: 'Tags | Dashboard',
-			description: 'Gerencie suas tags.',
+	openMerge(target: Tag): void {
+		this.notificationService.notify({
+			message: '',
+			level: 'custom',
+			severity: NotificationSeverity.CRITICAL,
+			component: MergeDialogComponent,
+			componentData: {
+				target,
+				items: this.tags()?.filter(({ id }) => id !== target.id),
+				singular: 'tag',
+				plural: 'tags',
+				merge: (ids: string[]) =>
+					this.tagsService.mergeTags(target.id, ids).pipe(
+						tap(() => {
+							this.tags.update((tags) =>
+								tags?.filter(({ id }) => !ids.includes(id)),
+							);
+							this.notificationService.success(
+								`Tags mescladas em “${target.name}”.`,
+							);
+						}),
+					),
+				close: () => this.notificationService.dismissModal(),
+			},
+			closeButton: false,
 		});
-	}
-
-	ngOnInit() {
-		if (this.isBrowser) {
-			this.loadTags();
-		}
-	}
-
-	loadTags() {
-		this.tagsService.getTags().subscribe((tags) => {
-			this.ngZone.run(() => {
-				this.tags = tags;
-				this.isLoading.set(false);
-				this.cdr.detectChanges();
-			});
-		});
-	}
-
-	mergeSelect(tag: Tag) {
-		this.mergingSelection = tag;
-		this.mergingTags = this.tags
-			.filter((t) => t.id !== tag.id)
-			.map((t) => ({
-				id: t.id,
-				label: t.name,
-				checked: false,
-			}));
-	}
-	cancelMerge() {
-		this.mergingSelection = null;
-		this.mergingTags = [];
-		this.mergeSearchQuery.set('');
-	}
-
-	mergeTags() {
-		if (!this.mergingSelection) return;
-
-		const tags = this.mergingTags.filter((t) => t.checked).map((t) => t.id);
-		this.tagsService
-			.mergeTags(this.mergingSelection.id, tags)
-			.subscribe(() => {
-				this.ngZone.run(() => {
-					this.loadTags();
-					this.mergingSelection = null;
-					this.cdr.detectChanges();
-				});
-			});
 	}
 }

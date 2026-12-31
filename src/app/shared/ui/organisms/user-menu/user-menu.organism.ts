@@ -1,21 +1,28 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { CommonModule } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 import {
+	afterNextRender,
 	ChangeDetectionStrategy,
 	Component,
+	computed,
 	DestroyRef,
 	ElementRef,
 	HostListener,
+	Injector,
 	inject,
 	OnInit,
 	signal,
 	viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterModule } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '@core/services/auth/auth.service';
 import { UserTokenService } from '@core/services/auth/user-token.service';
-import { AppTheme, ThemeService } from '@core/services/theme/theme.service';
+import {
+	AppTheme,
+	THEMES,
+	ThemeService,
+} from '@core/services/theme/theme.service';
 import { SensitiveContentService } from '@features/books/services/sensitive-content.service';
 import { UserService } from '@features/user/services/user.service';
 import { SensitiveContentResponse } from '@models/book.models';
@@ -27,7 +34,7 @@ export type MenuView = 'main' | 'theme' | 'filter';
 @Component({
 	selector: 'app-user-menu',
 	standalone: true,
-	imports: [CommonModule, RouterModule, IconsComponent, AsideComponent],
+	imports: [NgTemplateOutlet, RouterLink, IconsComponent, AsideComponent],
 	templateUrl: './user-menu.organism.html',
 	styleUrl: './user-menu.organism.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -47,14 +54,19 @@ export class UserMenuOrganismComponent implements OnInit {
 	isOpen = signal(false);
 	currentView = signal<MenuView>('main');
 
-	aside = viewChild<AsideComponent>(AsideComponent);
-
 	readonly menuId = 'user-menu';
 	private trigger =
 		viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
+	private menu = viewChild<ElementRef<HTMLElement>>('menu');
+	private injector = inject(Injector);
 
 	isLoggedIn = this.userTokenService.hasValidAccessTokenSignal;
 	userProfile = this.userService.profileSignal;
+	protected profileLink = computed(() => {
+		const id = this.userProfile()?.id;
+		return id ? ['/users', id] : null;
+	});
+	protected readonly themes = THEMES;
 	currentTheme = this.themeService.currentTheme;
 
 	availableFilters = signal<SensitiveContentResponse[]>([]);
@@ -79,12 +91,12 @@ export class UserMenuOrganismComponent implements OnInit {
 	}
 
 	toggle() {
+		if (!this.isOpen()) this.currentView.set('main');
 		this.isOpen.update((v) => !v);
 	}
 
 	close() {
 		this.isOpen.set(false);
-		setTimeout(() => this.currentView.set('main'), 300);
 	}
 
 	closeWithKeyboard() {
@@ -95,10 +107,24 @@ export class UserMenuOrganismComponent implements OnInit {
 
 	setView(view: MenuView) {
 		this.currentView.set(view);
+		this.focusItem('button');
 	}
 
 	backToMain() {
+		const view = this.currentView();
 		this.currentView.set('main');
+		this.focusItem(`[data-view=${view}]`);
+	}
+
+	/** Trocar de lista remove o botão que tinha o foco. */
+	private focusItem(selector: string) {
+		afterNextRender(
+			() =>
+				this.menu()
+					?.nativeElement.querySelector<HTMLElement>(selector)
+					?.focus(),
+			{ injector: this.injector },
+		);
 	}
 
 	@HostListener('document:click', ['$event'])

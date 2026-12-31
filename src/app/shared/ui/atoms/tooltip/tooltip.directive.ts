@@ -121,11 +121,9 @@ export class TooltipDirective implements OnDestroy {
 		if (this.tooltipElement) {
 			const el = this.tooltipElement;
 			this.renderer.removeClass(el, 'show');
-			setTimeout(() => {
-				if (el.parentNode) {
-					this.renderer.removeChild(document.body, el);
-				}
-			}, 200); // Mesmo tempo do transition no CSS
+			void Promise.allSettled(
+				el.getAnimations().map(({ finished }) => finished),
+			).then(() => el.remove());
 			this.tooltipElement = null;
 		}
 	}

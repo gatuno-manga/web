@@ -19,7 +19,7 @@
 <main class="stage">
   <div class="moon" aria-hidden="true"></div>
   <div class="cat" aria-hidden="true" [class.cat--eyes-closed]="passwordInUse()">
-    <img class="cat-open" src="/assets/auth/cat.svg" alt="" width="168" height="165" />
+    <img src="/assets/auth/cat.svg" alt="" width="168" height="165" />
     <img class="cat-closed" src="/assets/auth/cat-eyes-closed.svg" alt="" width="168" height="165" />
   </div>
   <div class="card" (focusin)="onFocusIn($event)" (focusout)="passwordInUse.set(false)">

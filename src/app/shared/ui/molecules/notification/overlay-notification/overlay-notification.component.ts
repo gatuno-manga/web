@@ -12,11 +12,13 @@ import {
 } from '@angular/core';
 import { BodyScrollService } from '@core/services/browser/body-scroll.service';
 import { NotificationService } from '@core/services/notification/notification.service';
+import { NotificationType } from '@models/notification.models';
+import { IconsComponent } from '@ui/atoms/icons/icons.component';
 
 @Component({
 	selector: 'app-overlay-notification',
 	standalone: true,
-	imports: [NgComponentOutlet],
+	imports: [NgComponentOutlet, IconsComponent],
 	templateUrl: './overlay-notification.component.html',
 	styleUrl: './overlay-notification.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -30,9 +32,19 @@ export class OverlayNotificationComponent {
 	private modalContent = viewChild<ElementRef<HTMLElement>>('modalContent');
 
 	// Consumindo dados reativos (Signals) do serviço unificado
-	toasts = this.notificationService.toasts;
 	modal = this.notificationService.modal;
-	overlays = this.notificationService.overlays;
+	protected notices = computed(() => [
+		...this.notificationService.overlays(),
+		...this.notificationService
+			.toasts()
+			.map((toast) => ({ ...toast, dismissible: true })),
+	]);
+	protected toastIcons: Record<NotificationType, string> = {
+		success: 'check-circle',
+		error: 'x-circle',
+		warning: 'alert-triangle',
+		info: 'alert-circle',
+	};
 	private isModalOpen = computed(() => !!this.modal());
 
 	constructor() {
@@ -109,10 +121,21 @@ export class OverlayNotificationComponent {
 		};
 	}
 
-	// Modais com componente próprio têm selects e menus que também usam Esc;
-	// cada um decide se a tecla o fecha.
-	onEscape(): void {
+	// Modais com componente próprio têm selects e menus que também usam Esc, e
+	// campos que um clique fora perderia; cada um decide como se fecha.
+	dismissConfirmation(): void {
 		if (!this.modal()?.component) this.notificationService.dismissModal();
+	}
+
+	protected dismissNotice(id: string): void {
+		this.notificationService.dismissToast(id);
+		this.notificationService.dismissOverlay(id);
+	}
+
+	/** O tempo só volta a contar sem o ponteiro e sem o foco no aviso. */
+	protected resumeDismiss(id: string, card: HTMLElement): void {
+		if (card.matches(':hover, :focus-within')) return;
+		this.notificationService.resumeDismiss(id);
 	}
 
 	onModalButtonClick(callback?: () => void): void {

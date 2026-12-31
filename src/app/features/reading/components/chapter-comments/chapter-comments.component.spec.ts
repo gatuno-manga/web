@@ -63,6 +63,11 @@ describe('ChapterCommentsComponent', () => {
 		target.click();
 		await settle();
 	};
+	const confirmDelete = async () => {
+		const buttons = modal.show.calls.mostRecent().args[2];
+		buttons?.find(({ label }) => label === 'Excluir')?.callback?.();
+		await settle();
+	};
 	const submit = async (scope: string) => {
 		const buttons = element.querySelectorAll<HTMLButtonElement>(
 			`${scope} app-comment-editor .actions button`,
@@ -420,7 +425,10 @@ describe('ChapterCommentsComponent', () => {
 			const response = new Subject<{ message: string }>();
 			api.deleteComment.and.returnValue(response);
 			await click('#comment-mine', 'Excluir');
+			expect(api.deleteComment).not.toHaveBeenCalled();
+			await confirmDelete();
 			fixture.componentInstance.deleteComment('mine');
+			expect(modal.show).toHaveBeenCalledTimes(1);
 			expect(api.deleteComment).toHaveBeenCalledOnceWith('c1', 'mine');
 
 			roots[0] = node('mine', { userId: 'me', isDeleted: true });
@@ -435,6 +443,7 @@ describe('ChapterCommentsComponent', () => {
 			api.deleteComment.and.returnValue(httpError(500));
 
 			await click('#comment-mine', 'Excluir');
+			await confirmDelete();
 
 			expect(toasts.error).toHaveBeenCalled();
 			expect(button('#comment-mine', 'Excluir')?.disabled).toBeFalse();

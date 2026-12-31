@@ -78,6 +78,8 @@ export class SelectComponent implements ControlValueAccessor {
 	searchQuery = signal<string>('');
 
 	protected readonly listId = `select-list-${nextListId++}`;
+	/** The list slides from the field, which is below it near the end of the screen. */
+	protected readonly opensUp = signal(false);
 	protected readonly activeIndex = signal<number>(-1);
 	protected readonly activeOptionId = computed(() =>
 		this.isOpen() && this.activeIndex() >= 0

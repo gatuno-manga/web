@@ -58,4 +58,15 @@ describe('TooltipDirective', () => {
 		buttonEl.triggerEventHandler('mouseleave', null);
 		tick(200);
 	}));
+
+	it('should leave the page once the pointer leaves', fakeAsync(() => {
+		buttonEl.triggerEventHandler('mouseenter', null);
+		tick(200);
+		expect(document.querySelector('.gatuno-custom-tooltip')).toBeTruthy();
+
+		buttonEl.triggerEventHandler('mouseleave', null);
+		tick();
+
+		expect(document.querySelector('.gatuno-custom-tooltip')).toBeNull();
+	}));
 });

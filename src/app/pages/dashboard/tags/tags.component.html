@@ -1,72 +1,37 @@
-@if (mergingSelection) {
-<div class="glass-overlay">
-	<div id="merge-modal" class="premium-card nested-core">
-		<div class="title">
-			<div class="eyebrow">AÇÃO IRREVERSÍVEL</div>
-			<h2>Mesclar Tags</h2>
-			<p>
-				Selecione os itens que você deseja transferir e mesclar em "<strong>{{ mergingSelection.name }}</strong>".
-			</p>
-			<button type="button" class="cancel-button" (click)="cancelMerge()">
-				<app-icons name="close" />
-			</button>
-		</div>
-		<div class="modal-search">
-			<app-icons name="search" class="search-icon" />
-			<input type="text" [(ngModel)]="mergeSearchQuery" (ngModelChange)="mergeSearchQuery.set($event)" placeholder="Filtrar itens..." class="search-input" />
-		</div>
-		<div class="body">
-			<app-list-checkbox [items]="filteredMergingTags()" />
-		</div>
-		<div class="modal-actions">
-			<app-button class="danger-button" (click)="mergeTags()">Confirmar Mesclagem</app-button>
-		</div>
-	</div>
-</div>
-}
+<app-settings-page heading="Tags" description="Junte tags repetidas ou escritas de outro jeito">
+	<label class="search">
+		<app-icons name="search" size="16px" />
+		<input
+			type="search"
+			placeholder="Buscar tag"
+			aria-label="Buscar tag"
+			autocomplete="off"
+			[value]="query()"
+			(input)="query.set($any($event.target).value)"
+		/>
+	</label>
 
-<div id="dashboard-wrapper">
-	<header class="section-header">
-		<a routerLink="/dashboard/home" class="eyebrow back-link">
-			<app-icons name="arrow-left" /> Voltar
-		</a>
-		<h1 class="section-title">Tags</h1>
-	</header>
-
-	<div class="premium-card outer-shell search-bar-container">
-		<div class="inner-core search-core">
-			<app-icons name="search" class="search-icon" />
-			<input type="text" [(ngModel)]="searchQuery" (ngModelChange)="searchQuery.set($event)" placeholder="Pesquisar tags..." class="search-input" />
-		</div>
-	</div>
-
-	<div id="tags-list">
-		@if (isLoading()) {
-			<div class="skeleton-list">
-				@for (i of [1,2,3,4,5]; track $index) {
-					<div class="premium-card outer-shell skeleton-item">
-						<div class="inner-core placeholder"></div>
-					</div>
+	<ul>
+		@for (tag of results(); track tag.id) {
+			<li class="tag">
+				<span class="name">{{ tag.name }}</span>
+				<app-button
+					variant="outline"
+					tone="neutral"
+					appearance="atom"
+					(click)="openMerge(tag)"
+				>
+					Mesclar
+				</app-button>
+			</li>
+		} @empty {
+			@if (tags()) {
+				<li class="empty">{{ query() ? 'Nenhuma tag encontrada.' : 'Nenhuma tag cadastrada.' }}</li>
+			} @else {
+				@for (row of [1, 2, 3, 4, 5, 6, 7, 8]; track row) {
+					<li class="row-skeleton"></li>
 				}
-			</div>
-		} @else {
-			@for (item of filteredTags(); track $index) {
-			<div class="premium-card outer-shell tag-item fluid-fade-up" [style.animation-delay]="$index * 50 + 'ms'">
-				<div class="inner-core content-core">
-					<div class="info">
-						<span class="name">{{ item.name }}</span>
-					</div>
-					<div class="actions">
-						<app-button class="secondary-btn" (click)="mergeSelect(item)">Mesclar</app-button>
-					</div>
-				</div>
-			</div>
-			} @empty {
-				<div class="empty-state">
-					<app-icons name="inbox" class="empty-icon" />
-					<p>Nenhuma tag encontrada.</p>
-				</div>
 			}
 		}
-	</div>
-</div>
+	</ul>
+</app-settings-page>
