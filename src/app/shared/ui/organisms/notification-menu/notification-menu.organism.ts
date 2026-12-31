@@ -1,43 +1,30 @@
-import { BreakpointObserver } from '@angular/cdk/layout';
-import { CommonModule } from '@angular/common';
 import {
 	ChangeDetectionStrategy,
 	Component,
 	computed,
-	DestroyRef,
 	ElementRef,
 	HostListener,
 	inject,
 	signal,
 	viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
-import { IconsComponent } from '@ui/atoms/icons/icons.component';
-import { AsideComponent } from '@ui/organisms/aside/aside.component';
 
 const MAX_BADGE_COUNT = 9;
 
 @Component({
 	selector: 'app-notification-menu',
 	standalone: true,
-	imports: [
-		CommonModule,
-		IconButtonComponent,
-		IconsComponent,
-		AsideComponent,
-	],
+	imports: [IconButtonComponent],
 	templateUrl: './notification-menu.organism.html',
 	styleUrl: './notification-menu.organism.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NotificationMenuOrganismComponent {
 	private notificationService = inject(NotificationService);
-	private breakpointObserver = inject(BreakpointObserver);
 	private elementRef = inject(ElementRef);
 
-	isLargeScreen = signal(false);
 	isOpen = signal(false);
 
 	notifications = this.notificationService.history;
@@ -58,25 +45,18 @@ export class NotificationMenuOrganismComponent {
 		return `Notificações, ${count} ${count === 1 ? 'não lida' : 'não lidas'}`;
 	});
 
-	private destroyRef = inject(DestroyRef);
-
-	constructor() {
-		this.breakpointObserver
-			.observe(['(min-width: 768px)'])
-			.pipe(takeUntilDestroyed(this.destroyRef))
-			.subscribe((result) => {
-				this.isLargeScreen.set(result.matches);
-			});
-	}
+	/** Não lidas quando o menu abriu: seguem marcadas até ele fechar. */
+	protected seenNow = signal<ReadonlySet<string>>(new Set());
 
 	toggleMenu() {
-		this.isOpen.update((v) => {
-			const willOpen = !v;
-			if (willOpen && this.unreadCount() > 0) {
-				this.notificationService.markAllAsRead();
-			}
-			return willOpen;
-		});
+		if (this.isOpen()) {
+			this.close();
+			return;
+		}
+		const unread = this.notifications().filter((notif) => !notif.read);
+		this.seenNow.set(new Set(unread.map((notif) => notif.id)));
+		if (unread.length > 0) this.notificationService.markAllAsRead();
+		this.isOpen.set(true);
 	}
 
 	close() {
@@ -89,13 +69,10 @@ export class NotificationMenuOrganismComponent {
 		this.trigger().focus();
 	}
 
-	@HostListener('document:click', ['$event'])
-	onDocumentClick(event: MouseEvent) {
-		if (this.isLargeScreen() && this.isOpen()) {
-			const target = event.target as HTMLElement;
-			if (!this.elementRef.nativeElement.contains(target)) {
-				this.close();
-			}
+	@HostListener('document:pointerdown', ['$event'])
+	onPointerDown(event: PointerEvent) {
+		if (!this.elementRef.nativeElement.contains(event.target)) {
+			this.close();
 		}
 	}
 }

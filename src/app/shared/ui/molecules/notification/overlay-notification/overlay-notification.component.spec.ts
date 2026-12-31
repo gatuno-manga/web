@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -30,6 +32,7 @@ describe('OverlayNotificationComponent', () => {
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
 			imports: [OverlayNotificationComponent],
+			providers: [provideHttpClient(), provideHttpClientTesting()],
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(OverlayNotificationComponent);
@@ -172,6 +175,60 @@ describe('OverlayNotificationComponent', () => {
 			pressEscape();
 
 			expect(notificationService.modal()).not.toBeNull();
+		});
+	});
+
+	describe('toasts', () => {
+		const cards = () => [
+			...fixture.nativeElement.querySelectorAll(
+				'.toast:not(.toast-leave)',
+			),
+		];
+		const wait = (time: number) => {
+			jasmine.clock().tick(time);
+			fixture.detectChanges();
+		};
+
+		beforeEach(() => {
+			jasmine.clock().install();
+			document.body.append(fixture.nativeElement);
+		});
+
+		afterEach(() => jasmine.clock().uninstall());
+
+		it('should close alone, and later when it tells about a failure', () => {
+			notificationService.success('Salvo');
+			notificationService.error(
+				'Confira a internet.',
+				'Não deu para salvar',
+			);
+			fixture.detectChanges();
+			expect(cards().length).toBe(2);
+
+			wait(3000);
+			expect(cards().length).toBe(1);
+			expect(cards()[0].getAttribute('role')).toBe('alert');
+			expect(cards()[0].textContent).toContain('Não deu para salvar');
+
+			wait(2000);
+			expect(cards().length).toBe(0);
+		});
+
+		it('should not disappear while it has the pointer or the focus', () => {
+			notificationService.success('Salvo');
+			fixture.detectChanges();
+			const [card] = cards();
+
+			card.dispatchEvent(new PointerEvent('pointerenter'));
+			card.querySelector('button').focus();
+			wait(10000);
+			card.dispatchEvent(new PointerEvent('pointerleave'));
+			wait(10000);
+			expect(cards().length).toBe(1);
+
+			card.querySelector('button').blur();
+			wait(3000);
+			expect(cards().length).toBe(0);
 		});
 	});
 });

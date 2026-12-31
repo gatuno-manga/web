@@ -29,6 +29,15 @@ const SERVER_RENDER_CONFIG = (key: string) => ({
 
 export const routes: Routes = [
 	{
+		path: 'auth',
+		loadComponent: () =>
+			import('./pages/auth/outlet/outlet.component').then(
+				(m) => m.OutletComponent,
+			),
+		loadChildren: () =>
+			import('./pages/auth/auth.routes').then((m) => m.authRoutes),
+	},
+	{
 		path: '',
 		loadComponent: () =>
 			import(
@@ -133,15 +142,13 @@ export const routes: Routes = [
 						(m) => m.dashboardRoutes,
 					),
 			},
+			{
+				path: '**',
+				loadComponent: () =>
+					import('./pages/not-found/not-found.component').then(
+						(m) => m.NotFoundComponent,
+					),
+			},
 		],
-	},
-	{
-		path: 'auth',
-		loadComponent: () =>
-			import('./pages/auth/outlet/outlet.component').then(
-				(m) => m.OutletComponent,
-			),
-		loadChildren: () =>
-			import('./pages/auth/auth.routes').then((m) => m.authRoutes),
 	},
 ];

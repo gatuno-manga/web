@@ -14,44 +14,21 @@
 		<span class="badge" aria-hidden="true">{{ badgeText() }}</span>
 	}
 
-	<ng-template #menuContent>
-		<div class="menu-content-wrapper" [id]="menuId">
-			<div class="header">
-				<h3>Notificações</h3>
-			</div>
-			<div class="list">
-				@for (notif of notifications(); track notif.id) {
-					<div class="notification-item" [class.unread]="!notif.read">
-						<div class="icon">
-							<app-icons name="bell" size="20" />
-						</div>
-						<div class="content">
-							<h4>{{ notif.title }}</h4>
+	@if (isOpen()) {
+		<div class="menu" [id]="menuId" animate.enter="menu-enter" animate.leave="menu-leave">
+			<h2>Notificações</h2>
+			@if (notifications().length) {
+				<ul>
+					@for (notif of notifications(); track notif.id) {
+						<li [class.unread]="!notif.read || seenNow().has(notif.id)">
+							<h3>{{ notif.title }}</h3>
 							<p>{{ notif.message }}</p>
-						</div>
-					</div>
-				}
-				@if (notifications().length === 0) {
-					<div class="empty-state">
-						<app-icons name="bell" size="32" class="empty-icon" />
-						<p>Nenhuma notificação por enquanto.</p>
-					</div>
-				}
-			</div>
+						</li>
+					}
+				</ul>
+			} @else {
+				<p class="empty">Nenhuma notificação por enquanto.</p>
+			}
 		</div>
-	</ng-template>
-
-	@if (isLargeScreen()) {
-		@if (isOpen()) {
-			<div class="desktop-menu" (click)="$event.stopPropagation()">
-				<ng-container *ngTemplateOutlet="menuContent"></ng-container>
-			</div>
-		}
-	} @else {
-		<app-aside position="right" [topOffset]="0" [(isOpen)]="isOpen">
-			<div class="mobile-menu-container" [attr.inert]="isOpen() ? null : ''">
-				<ng-container *ngTemplateOutlet="menuContent"></ng-container>
-			</div>
-		</app-aside>
 	}
 </div>
