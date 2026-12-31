@@ -5,7 +5,6 @@ import {
 	inject,
 	input,
 	signal,
-	WritableSignal,
 } from '@angular/core';
 import {
 	FormBuilder,
@@ -14,6 +13,7 @@ import {
 	Validators,
 } from '@angular/forms';
 import { Router } from '@angular/router';
+import { ProgressListener } from '@core/http/with-upload-progress';
 import { AuthService } from '@core/services/auth/auth.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { ProfileVisibilityComponent } from '@features/user/components/profile-visibility/profile-visibility.component';
@@ -24,6 +24,14 @@ import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { TextInputComponent } from '@ui/atoms/inputs/text-input/text-input.component';
 import { FileInputComponent } from '@ui/molecules/file-input/file-input.component';
 import { firstValueFrom, Observable } from 'rxjs';
+
+/** What the page knows about each of its two images. */
+class ImageUpload {
+	readonly isLoading = signal(false);
+	readonly progress = signal(0);
+	/** Kept after a failure, so that it does not have to be chosen again. */
+	readonly unsent = signal<File | null>(null);
+}
 
 @Component({
 	selector: 'app-profile',
@@ -52,8 +60,8 @@ export class ProfileComponent {
 	isLoading = signal(false);
 	saveFailed = signal(false);
 	imageError = signal<string | null>(null);
-	isAvatarLoading = signal(false);
-	isBannerLoading = signal(false);
+	readonly avatar = new ImageUpload();
+	readonly banner = new ImageUpload();
 
 	constructor(
 		private readonly authService: AuthService,
@@ -102,48 +110,41 @@ export class ProfileComponent {
 		}
 	}
 
-	async onAvatarSelected(
-		file: File | null,
-		input: FileInputComponent,
-	): Promise<void> {
-		if (!file) return;
-		await this.uploadImage(
-			this.userService.uploadAvatar(file),
-			this.isAvatarLoading,
-			input,
+	onAvatarSelected(file: File | null): Promise<void> {
+		return this.uploadImage(this.avatar, file, (onProgress) =>
+			this.userService.uploadAvatar(file as File, onProgress),
 		);
 	}
 
-	async onBannerSelected(
-		file: File | null,
-		input: FileInputComponent,
-	): Promise<void> {
-		if (!file) return;
-		await this.uploadImage(
-			this.userService.uploadBanner(file),
-			this.isBannerLoading,
-			input,
+	onBannerSelected(file: File | null): Promise<void> {
+		return this.uploadImage(this.banner, file, (onProgress) =>
+			this.userService.uploadBanner(file as File, onProgress),
 		);
 	}
 
 	private async uploadImage(
-		upload: Observable<unknown>,
-		isUploading: WritableSignal<boolean>,
-		input: FileInputComponent,
+		state: ImageUpload,
+		file: File | null,
+		send: (onProgress: ProgressListener) => Observable<unknown>,
 	): Promise<void> {
 		this.imageError.set(null);
-		isUploading.set(true);
+		state.unsent.set(null);
+		if (!file) return;
+
+		state.progress.set(0);
+		state.isLoading.set(true);
 		try {
-			await firstValueFrom(upload);
+			await firstValueFrom(
+				send((progress) => state.progress.set(progress)),
+			);
 		} catch (error) {
 			console.error('Error uploading image', error);
-			// The preview is of an image that was not saved.
-			input.localPreviewUrl.set(null);
+			state.unsent.set(file);
 			this.imageError.set(
 				'Não foi possível enviar a imagem. Tente de novo.',
 			);
 		} finally {
-			isUploading.set(false);
+			state.isLoading.set(false);
 		}
 	}
 

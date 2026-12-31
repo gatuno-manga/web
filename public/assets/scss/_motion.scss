@@ -162,6 +162,10 @@
 		opacity: 0;
 	}
 
+	.upload-leave {
+		animation: motion-fade-out var(--motion-cover) var(--motion-ease) both;
+	}
+
 	.placeholder-leave {
 		animation: motion-hold var(--motion-cover);
 	}
@@ -201,6 +205,7 @@
 		.drawer-leave,
 		.drawer-content-leave,
 		.placeholder-leave,
+		.upload-leave,
 		.toast-enter,
 		.toast-leave {
 			animation: none;

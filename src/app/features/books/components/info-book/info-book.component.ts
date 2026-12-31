@@ -2229,6 +2229,8 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 		id,
 		title,
 		file,
+		onProgress,
+		onSaved,
 	}: CoverEditSaveEvent): Promise<boolean> {
 		let changes: Partial<Cover> = { title };
 		try {
@@ -2239,6 +2241,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 						id,
 						file,
 						title,
+						onProgress,
 					),
 				);
 				// The address may be the same, with the old image in the cache.
@@ -2261,6 +2264,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 				cover.id === id ? { ...cover, ...changes } : cover,
 			),
 		);
+		await onSaved?.();
 		return true;
 	}
 

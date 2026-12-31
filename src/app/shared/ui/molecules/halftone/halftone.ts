@@ -6,10 +6,14 @@ const STEP = 13;
 type DrawDot = (x: number, y: number) => void;
 
 /** Rows are half a step apart and shifted, which gives the slanted print grid. */
-function forEachDot(width: number, height: number, draw: DrawDot) {
+function forEachDot(
+	{ width, height }: HTMLCanvasElement,
+	step: number,
+	draw: DrawDot,
+) {
 	let shifted = false;
-	for (let y = 0; y < height + STEP; y += STEP / 2) {
-		for (let x = shifted ? STEP / 2 : 0; x < width + STEP; x += STEP) {
+	for (let y = 0; y < height + step; y += step / 2) {
+		for (let x = shifted ? step / 2 : 0; x < width + step; x += step) {
 			draw(x, y);
 		}
 		shifted = !shifted;
@@ -27,40 +31,49 @@ function fillDot(
 	context.fill();
 }
 
+/** One dot for each pixel of a small picture, larger where it is lighter. */
+export function drawDots(
+	context: CanvasRenderingContext2D,
+	pixels: Uint8ClampedArray,
+	columns: number,
+	rows: number,
+	step: number,
+) {
+	const total = [0, 0, 0];
+	for (let i = 0; i < pixels.length; i++) {
+		if (i % 4 < 3) total[i % 4] += pixels[i];
+	}
+	// Ink of the picture itself, so that it suits light and dark themes.
+	const ink = total.map((sum) => (sum / (columns * rows)) * 0.3);
+	context.fillStyle = `rgb(${ink.join(' ')})`;
+	context.fillRect(0, 0, context.canvas.width, context.canvas.height);
+
+	forEachDot(context.canvas, step, (x, y) => {
+		const column = Math.min(columns - 1, Math.round(x / step));
+		const row = Math.min(rows - 1, Math.round(y / step));
+		const start = (row * columns + column) * 4;
+		const [r, g, b] = pixels.subarray(start, start + 3);
+		const light = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+		context.fillStyle = `rgb(${r * 1.15 + 14} ${g * 1.15 + 14} ${b * 1.15 + 14})`;
+		// From a point to touching the next one.
+		fillDot(context, x, y, step * (0.16 + 0.42 * Math.sqrt(light)));
+	});
+}
+
 /** Returns false when the hash is not valid. */
 export function drawHalftone(
 	context: CanvasRenderingContext2D,
 	hash: string,
 ): boolean {
-	const { width, height } = context.canvas;
-	const columns = Math.ceil(width / STEP) + 1;
-	const rows = Math.ceil(height / STEP) + 1;
-	let pixels: Uint8ClampedArray;
+	const columns = Math.ceil(context.canvas.width / STEP) + 1;
+	const rows = Math.ceil(context.canvas.height / STEP) + 1;
 	try {
-		pixels = blurhashPixels(hash, columns, rows);
+		const pixels = blurhashPixels(hash, columns, rows);
+		drawDots(context, pixels, columns, rows, STEP);
+		return true;
 	} catch {
 		return false;
 	}
-
-	const total = [0, 0, 0];
-	for (let i = 0; i < pixels.length; i++) {
-		if (i % 4 < 3) total[i % 4] += pixels[i];
-	}
-	// Ink of the cover itself, so that it suits light and dark themes.
-	const ink = total.map((sum) => (sum / (columns * rows)) * 0.3);
-	context.fillStyle = `rgb(${ink.join(' ')})`;
-	context.fillRect(0, 0, width, height);
-
-	forEachDot(width, height, (x, y) => {
-		const column = Math.min(columns - 1, Math.round(x / STEP));
-		const row = Math.min(rows - 1, Math.round(y / STEP));
-		const [r, g, b] = pixels.subarray((row * columns + column) * 4);
-		const light = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-		context.fillStyle = `rgb(${r * 1.15 + 14} ${g * 1.15 + 14} ${b * 1.15 + 14})`;
-		// The area of the dot follows the light, from a point to touching the next.
-		fillDot(context, x, y, STEP * (0.16 + 0.42 * Math.sqrt(light)));
-	});
-	return true;
 }
 
 export function drawPlainDots(
@@ -73,5 +86,7 @@ export function drawPlainDots(
 
 	// Only a veil: the colour itself is already the background of the cover.
 	context.fillStyle = 'rgb(255 255 255 / 0.14)';
-	forEachDot(width, height, (x, y) => fillDot(context, x, y, STEP * 0.3));
+	forEachDot(context.canvas, STEP, (x, y) =>
+		fillDot(context, x, y, STEP * 0.3),
+	);
 }

@@ -1,6 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Cover } from '@models/book.models';
-import { CoverEditModalComponent } from './cover-edit-modal.component';
+import {
+	CoverEditModalComponent,
+	CoverEditSaveEvent,
+} from './cover-edit-modal.component';
 
 describe('CoverEditModalComponent', () => {
 	let component: CoverEditModalComponent;
@@ -80,11 +83,27 @@ describe('CoverEditModalComponent', () => {
 
 		component.onSave();
 
-		expect(closeSpy).toHaveBeenCalledWith({
-			id: mockCover.id,
-			title: 'Updated Title',
-			file: undefined,
+		expect(closeSpy).toHaveBeenCalledWith(
+			jasmine.objectContaining({
+				id: mockCover.id,
+				title: 'Updated Title',
+				file: undefined,
+			}),
+		);
+	});
+
+	it('says that it was saved before the dialog closes', async () => {
+		let confirmation: Promise<void> | undefined;
+		fixture.componentRef.setInput('close', (result: CoverEditSaveEvent) => {
+			confirmation = result.onSaved?.();
+			return confirmation;
 		});
+
+		const saving = component.onSave();
+		fixture.detectChanges();
+
+		expect(fixture.nativeElement.textContent).toContain('Salvo');
+		await saving;
 	});
 
 	it('should call close with null on cancel', () => {

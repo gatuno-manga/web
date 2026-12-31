@@ -1,4 +1,7 @@
+import { isPlatformBrowser } from '@angular/common';
 import {
+	FetchBackend,
+	HttpBackend,
 	provideHttpClient,
 	withFetch,
 	withInterceptors,
@@ -9,6 +12,7 @@ import {
 	inject,
 	isDevMode,
 	LOCALE_ID,
+	PLATFORM_ID,
 	provideBrowserGlobalErrorListeners,
 	provideEnvironmentInitializer,
 	provideZonelessChangeDetection,
@@ -29,6 +33,7 @@ import {
 } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
 import { GlobalErrorHandler } from '@core/errors/global-error-handler';
+import { UploadProgressBackend } from '@core/http/upload-progress.backend';
 import { HttpClientRequestInterceptor } from '@core/interceptors/http-client-request.interceptor';
 import { httpClientResponseInterceptor } from '@core/interceptors/http-client-response.interceptor';
 import { isTransferable } from '@core/interceptors/transfer-cache';
@@ -77,6 +82,15 @@ export const appConfig: ApplicationConfig = {
 				httpClientResponseInterceptor,
 			]),
 		),
+		UploadProgressBackend,
+		{
+			provide: HttpBackend,
+			// The server uploads nothing, and Angular expects `fetch` there.
+			useFactory: () =>
+				isPlatformBrowser(inject(PLATFORM_ID))
+					? inject(UploadProgressBackend)
+					: inject(FetchBackend),
+		},
 		provideServiceWorker('custom-sw.js', {
 			enabled: !isDevMode(),
 			registrationStrategy: 'registerWhenStable:30000',

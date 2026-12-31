@@ -6,26 +6,32 @@
 	<app-settings-section heading="Foto, banner e nome" [hideHeading]="true">
 		<div class="images">
 			<app-file-input
-				#banner
+				#bannerInput
 				class="banner"
 				id="banner-input"
 				label="Adicionar banner"
 				variant="banner"
 				[initialPreviewUrl]="profileSignal()?.profileBannerUrl ?? null"
-				[isLoading]="isBannerLoading()"
-				(fileSelected)="onBannerSelected($event, banner)"
+				[isLoading]="banner.isLoading()"
+				[progress]="banner.progress()"
+				[failed]="!!banner.unsent()"
+				(fileSelected)="onBannerSelected($event)"
+				(retry)="onBannerSelected(banner.unsent())"
 				(error)="imageError.set($event)"
 				[maxSize]="5"
 			/>
 			<app-file-input
-				#avatar
+				#avatarInput
 				class="avatar"
 				id="avatar-input"
 				label="Adicionar foto"
 				variant="avatar"
 				[initialPreviewUrl]="profileSignal()?.profileImageUrl ?? null"
-				[isLoading]="isAvatarLoading()"
-				(fileSelected)="onAvatarSelected($event, avatar)"
+				[isLoading]="avatar.isLoading()"
+				[progress]="avatar.progress()"
+				[failed]="!!avatar.unsent()"
+				(fileSelected)="onAvatarSelected($event)"
+				(retry)="onAvatarSelected(avatar.unsent())"
 				(error)="imageError.set($event)"
 				[maxSize]="2"
 			/>
@@ -35,20 +41,20 @@
 			<button
 				type="button"
 				class="action"
-				[disabled]="isAvatarLoading()"
-				(click)="avatar.triggerInput()"
-				(paste)="avatar.onPaste($event)"
+				[disabled]="avatar.isLoading()"
+				(click)="avatarInput.triggerInput()"
+				(paste)="avatarInput.onPaste($event)"
 			>
-				{{ isAvatarLoading() ? 'Enviando…' : 'Trocar foto' }}
+				{{ avatar.isLoading() ? 'Enviando…' : 'Trocar foto' }}
 			</button>
 			<button
 				type="button"
 				class="action"
-				[disabled]="isBannerLoading()"
-				(click)="banner.triggerInput()"
-				(paste)="banner.onPaste($event)"
+				[disabled]="banner.isLoading()"
+				(click)="bannerInput.triggerInput()"
+				(paste)="bannerInput.onPaste($event)"
 			>
-				{{ isBannerLoading() ? 'Enviando…' : 'Trocar banner' }}
+				{{ banner.isLoading() ? 'Enviando…' : 'Trocar banner' }}
 			</button>
 		</div>
 
