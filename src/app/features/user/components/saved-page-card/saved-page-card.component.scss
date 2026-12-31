@@ -108,10 +108,3 @@
 .linked:active .page img {
 	opacity: 0.85;
 }
-
-@media (prefers-reduced-motion: reduce) {
-	.frame::before,
-	.page img {
-		transition: none;
-	}
-}

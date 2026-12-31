@@ -4,7 +4,6 @@
 	[class.bars-hidden]="!barsVisible()"
 	[class.progress-on-top]="settings().progressBarPosition === 'top'"
 	[class.zoomed]="pdfZoom() > 100"
-	[class.reduce-motion]="settings().reduceMotion"
 	[class.epub]="isEpub()"
 >
 	<header class="bar" (focusin)="barsVisible.set(true)">

@@ -147,12 +147,8 @@
 		background-color: var(--primary-color);
 		border-radius: 50%;
 		display: inline-block;
-		animation: dot-pulse 1.4s infinite ease-in-out both;
+		animation: dot-pulse calc(1.4s * var(--motion-scale)) infinite ease-in-out;
 		transform: translateZ(0);
-
-		@media (prefers-reduced-motion: reduce) {
-			animation: none;
-		}
 
 		&:nth-child(1) {
 			animation-delay: -0.32s;

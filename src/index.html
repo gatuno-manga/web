@@ -32,6 +32,15 @@
 			}
 
 			applyTheme(getInitialTheme());
+
+			try {
+				const motion = window.localStorage.getItem('@gatuno/motion');
+				if(motion === 'reduced' || motion === 'full') {
+					document.documentElement.setAttribute('data-motion', motion);
+				}
+			} catch(e) {
+				console.error('Erro ao acessar localStorage:', e);
+			}
 		})();
 	</script>
 

@@ -23,7 +23,6 @@ $bleed: 16px;
 	overflow-y: hidden;
 	border-bottom: 1px solid rgb(from var(--app-text-color) r g b / 0.1);
 	scrollbar-width: none; // Firefox
-	scroll-behavior: smooth;
 
 	&::-webkit-scrollbar {
 		display: none; // Chrome, Safari, Opera
@@ -35,11 +34,9 @@ $bleed: 16px;
 		left: 0;
 		width: 100px;
 		height: 3px;
-		border-radius: 2px;
 		background-color: var(--primary-color);
-		transition:
-			left 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-			width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+		transform-origin: left;
+		transition: transform var(--motion-drawer-in) var(--motion-ease);
 	}
 
 	button {
@@ -54,7 +51,7 @@ $bleed: 16px;
 		white-space: nowrap;
 		color: var(--app-text-color-secondary);
 		cursor: pointer;
-		transition: color 0.2s ease-out;
+		transition: color var(--motion-feedback) var(--motion-ease);
 
 		&:hover {
 			color: var(--app-text-color);
@@ -88,41 +85,25 @@ $bleed: 16px;
 	gap: 24px;
 	padding: 24px $bleed;
 
-	// Slide animation (Default)
-	&:not(.reduced-motion) {
-		transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s 0.3s;
-		visibility: hidden;
-		pointer-events: none;
-		opacity: 1;
+	visibility: hidden;
+	pointer-events: none;
+	transition:
+		transform var(--motion-drawer-in) var(--motion-ease),
+		visibility 0s var(--motion-drawer-in);
 
-		&.left {
-			transform: translateX(-100%);
-		}
-		&.right {
-			transform: translateX(100%);
-		}
-		&.selected {
-			transform: translateX(0);
-			visibility: visible;
-			transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), visibility 0s 0s;
-			pointer-events: auto;
-			z-index: 1;
-		}
+	&.left {
+		transform: translateX(-100%);
 	}
 
-	// Fade animation (Reduced motion)
-	&.reduced-motion {
-		opacity: 0;
-		visibility: hidden;
-		pointer-events: none;
-		transition: opacity 0.25s ease, visibility 0.25s ease;
+	&.right {
+		transform: translateX(100%);
+	}
 
-		&.selected {
-			opacity: 1;
-			visibility: visible;
-			pointer-events: auto;
-			z-index: 1;
-		}
+	&.selected {
+		z-index: 1;
+		visibility: visible;
+		pointer-events: auto;
+		transition-delay: 0s;
 	}
 }
 
@@ -179,7 +160,7 @@ $bleed: 16px;
 }
 
 .sort-icon {
-	transition: transform 0.2s ease-out;
+	transition: transform var(--motion-feedback) var(--motion-ease);
 
 	&.rotated {
 		transform: rotate(180deg);
@@ -232,7 +213,9 @@ $bleed: 16px;
 	content-visibility: auto;
 	contain-intrinsic-size: auto 26px;
 	cursor: pointer;
-	transition: background-color 0.2s ease-out, border-color 0.2s ease-out;
+	transition:
+		background-color var(--motion-feedback) var(--motion-ease),
+		border-color var(--motion-feedback) var(--motion-ease);
 
 	@include focus-ring;
 
@@ -301,7 +284,7 @@ $bleed: 16px;
 	font-family: var(--font-body);
 	font-size: 16px;
 	line-height: 1.6;
-	transition: color 0.2s ease-out;
+	transition: color var(--motion-feedback) var(--motion-ease);
 
 	.chapter.read:not(.selected) & {
 		color: var(--app-text-color-secondary);
@@ -345,7 +328,7 @@ $bleed: 16px;
 
 .icon-download {
 	color: var(--app-text-color-secondary);
-	transition: color 0.2s ease-out;
+	transition: color var(--motion-feedback) var(--motion-ease);
 
 	.download:hover & {
 		color: var(--app-text-color);
@@ -354,7 +337,7 @@ $bleed: 16px;
 
 .icon-downloaded {
 	color: var(--success-color);
-	transition: color 0.2s ease-out;
+	transition: color var(--motion-feedback) var(--motion-ease);
 
 	.download:hover & {
 		color: var(--danger-color);
@@ -465,7 +448,7 @@ $bleed: 16px;
 	contain-intrinsic-size: auto 295px;
 
 	&.cdk-drag-animating {
-		transition: transform 250ms cubic-bezier(0, 0, 0.2, 1);
+		transition: transform var(--motion-drawer-in) var(--motion-ease);
 	}
 }
 
@@ -489,11 +472,6 @@ $bleed: 16px;
 		object-fit: cover;
 		-webkit-user-drag: none;
 		pointer-events: none;
-		transition: transform 0.2s ease-out;
-
-		.cover:hover & {
-			transform: scale(1.06);
-		}
 	}
 
 	.selection-indicator {
@@ -610,7 +588,7 @@ $bleed: 16px;
 	}
 
 	a.item {
-		transition: border-color 0.2s ease-out;
+		transition: border-color var(--motion-feedback) var(--motion-ease);
 
 		@include focus-ring;
 
@@ -701,7 +679,7 @@ $bleed: 16px;
 	background-color: var(--black);
 	color: var(--beige);
 	cursor: pointer;
-	transition: background-color 0.2s ease-out;
+	transition: background-color var(--motion-feedback) var(--motion-ease);
 
 	@include focus-ring;
 
@@ -850,24 +828,5 @@ $bleed: 16px;
 	.related-books-grid {
 		grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
 		gap: 20px 16px;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	#header {
-		scroll-behavior: auto;
-
-		.selector {
-			transition: none;
-		}
-	}
-
-	.sort-icon,
-	.cover-frame img {
-		transition: none;
-	}
-
-	.cover:hover .cover-frame img {
-		transform: none;
 	}
 }

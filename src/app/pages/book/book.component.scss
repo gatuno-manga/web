@@ -88,7 +88,7 @@
 .cover-blur {
 	position: absolute;
 	inset: 0;
-	transition: opacity 0.5s ease-in-out;
+	transition: opacity var(--motion-cover) var(--motion-ease);
 
 	&.fade-out {
 		opacity: 0;
@@ -102,7 +102,7 @@
 	height: 100%;
 	object-fit: cover;
 	opacity: 0;
-	transition: opacity 0.5s ease-in-out;
+	transition: opacity var(--motion-cover) var(--motion-ease);
 
 	&.loaded {
 		opacity: 1;
@@ -280,7 +280,7 @@
 	font-size: 13px;
 	font-weight: 500;
 	line-height: 1.3;
-	transition: border-color 0.2s ease-out;
+	transition: border-color var(--motion-feedback) var(--motion-ease);
 
 	&:hover {
 		border-color: var(--primary-color);
@@ -519,13 +519,5 @@
 	.skeleton .skeleton-action {
 		width: 48px;
 		height: 48px;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.cover-blur,
-	.cover-image,
-	.tag {
-		transition: none;
 	}
 }

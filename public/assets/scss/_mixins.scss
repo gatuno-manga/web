@@ -18,16 +18,10 @@
 			rgba(var(--shadow-base), 0.25) 60%,
 			rgba(255, 255, 255, 0) 100%
 		);
-		animation: skeleton-shimmer 2s infinite;
-	}
-
-	// O shimmer roda `infinite` e mantém o refresh driver do Firefox acordado
-	// (~90 ticks/s) enquanto houver qualquer skeleton na página. Respeitar
-	// reduced-motion desliga isso por completo para quem optou por menos animação.
-	@media (prefers-reduced-motion: reduce) {
-		&::after {
-			animation: none;
-		}
+		// O shimmer roda `infinite` e mantém o refresh driver do Firefox acordado
+		// (~90 ticks/s) enquanto houver qualquer skeleton na página. A escala
+		// desliga isso por completo para quem optou por menos animação.
+		animation: skeleton-shimmer calc(2s * var(--motion-scale)) infinite;
 	}
 }
 

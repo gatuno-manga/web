@@ -42,6 +42,7 @@ import {
 } from '@core/services/notification';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
+import { MotionService } from '@core/services/theme/motion.service';
 import { BookService } from '@features/books/services/book.service';
 import { BookRelationshipService } from '@features/books/services/book-relationship.service';
 import {
@@ -106,6 +107,9 @@ enum tab {
 	reviews = 5,
 }
 
+/** Width of the bar under the tabs, which is scaled to fit each one. */
+const SELECTOR_WIDTH = 100;
+
 /** The limit of the API. */
 const SAVED_PAGE_COMMENT_MAX_LENGTH = 1000;
 
@@ -154,6 +158,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	private savedPagesService = inject(SavedPagesService);
 	public userTokenService = inject(UserTokenService);
 	private notificationService = inject(NotificationService);
+	private motion = inject(MotionService);
 	private platformId = inject(PLATFORM_ID);
 	private ngZone = inject(NgZone);
 	private router = inject(Router);
@@ -172,7 +177,6 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 	updated = output<void>();
 
 	selectedTab = signal<tab>(tab.chapters);
-	reducedAnimations = signal(false);
 	sortAscending = signal(true);
 
 	tabsList = [
@@ -512,7 +516,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 
 				header.scrollTo({
 					left: scrollLeft,
-					behavior: 'smooth',
+					behavior: this.motion.reduced() ? 'auto' : 'smooth',
 				});
 			}
 			this.updateSelectorPosition(clickedElement);
@@ -540,8 +544,7 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 			const width = targetElement.offsetWidth;
 
 			const selectorEl = this.selector.nativeElement;
-			selectorEl.style.left = `${left}px`;
-			selectorEl.style.width = `${width}px`;
+			selectorEl.style.transform = `translateX(${left}px) scaleX(${width / SELECTOR_WIDTH})`;
 		}
 	}
 

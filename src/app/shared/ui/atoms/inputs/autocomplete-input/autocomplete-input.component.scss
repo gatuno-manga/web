@@ -40,7 +40,7 @@
 	}
 
 	.spin-icon {
-		animation: spin 1s linear infinite;
+		animation: spin calc(1s * var(--motion-scale)) linear infinite;
 		color: var(--primary-color);
 	}
 }

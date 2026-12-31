@@ -128,7 +128,7 @@
 	color: var(--white);
 
 	.spin-icon {
-		animation: spin 1s linear infinite;
+		animation: spin calc(1s * var(--motion-scale)) linear infinite;
 	}
 }
 
@@ -142,11 +142,7 @@
 		transparent
 	);
 	background-size: 200% 100%;
-	animation: shimmer 1.5s infinite;
-
-	@media (prefers-reduced-motion: reduce) {
-		animation: none;
-	}
+	animation: shimmer calc(1.5s * var(--motion-scale)) infinite;
 }
 
 .error-tooltip {

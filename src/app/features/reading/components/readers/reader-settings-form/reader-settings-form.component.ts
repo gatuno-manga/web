@@ -11,6 +11,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { FullscreenService } from '@core/services/browser/fullscreen.service';
+import { MotionService } from '@core/services/theme/motion.service';
 import {
 	LEXEND_FONT,
 	toggledDyslexiaMode,
@@ -79,6 +80,8 @@ export class ReaderSettingsFormComponent {
 		['text', 'all'].includes(this.contentType()),
 	);
 	protected showImage = computed(() => this.contentType() !== 'text');
+
+	protected readonly motion = inject(MotionService);
 
 	protected prefersMoreContrast =
 		isPlatformBrowser(this.platformId) &&

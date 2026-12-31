@@ -60,6 +60,15 @@ describe('AppearanceComponent', () => {
 		expect(themeService.setTheme).toHaveBeenCalledWith('dracula');
 	});
 
+	it('offers the choice of animations saved for the whole site', async () => {
+		stored['motion'] = 'reduced';
+		await create();
+
+		expect(element.querySelector('app-select')?.textContent).toContain(
+			'Reduzidas',
+		);
+	});
+
 	it('saves the number of books and stops at the maximum', async () => {
 		await create();
 		button('Mais livros por página').click();

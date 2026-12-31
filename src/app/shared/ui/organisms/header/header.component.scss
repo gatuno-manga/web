@@ -25,7 +25,7 @@ header {
 		inset: 0;
 		z-index: -1;
 		@include glass-light;
-		transition: background-color 0.2s ease;
+		transition: background-color var(--motion-feedback) var(--motion-ease);
 	}
 
 	&.solid::before {
@@ -98,8 +98,3 @@ app-user-menu {
 	}
 }
 
-@media (prefers-reduced-motion: reduce) {
-	header::before {
-		transition: none;
-	}
-}

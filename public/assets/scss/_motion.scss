@@ -1,35 +1,37 @@
+// The device asks for less motion, unless the settings of the site say otherwise.
+@mixin when-reduced {
+	@media (prefers-reduced-motion: reduce) {
+		:root:not([data-motion='full']) {
+			@content;
+		}
+	}
+
+	:root[data-motion='reduced'] {
+		@content;
+	}
+}
+
 // Durations and easing of the "Movimento" frame in Figma. Closing is never
 // slower than opening, and only position and opacity change.
 @mixin motion-tokens {
-	--motion-ease: cubic-bezier(0, 0, 0.2, 1);
-	--motion-feedback: 150ms;
-	--motion-cover: 200ms;
-	--motion-menu-in: 150ms;
-	--motion-menu-out: 100ms;
-	--motion-dialog-in: 200ms;
-	--motion-dialog-out: 150ms;
-	--motion-drawer-in: 250ms;
-	--motion-drawer-out: 200ms;
-	--motion-toast-in: 200ms;
-	--motion-toast-out: 150ms;
-	--motion-reader-bars: 200ms;
-	--motion-login-cat: 180ms;
+	// 0 when animations are reduced, so what uses the tokens gets the direct
+	// change with no rule of its own. Multiply by it any duration that is not a
+	// token: `prefers-reduced-motion` alone ignores the choice in the settings.
+	--motion-scale: 1;
 
-	// Whatever uses the tokens gets the direct change, with no rule of its own.
-	@media (prefers-reduced-motion: reduce) {
-		--motion-feedback: 0ms;
-		--motion-cover: 0ms;
-		--motion-menu-in: 0ms;
-		--motion-menu-out: 0ms;
-		--motion-dialog-in: 0ms;
-		--motion-dialog-out: 0ms;
-		--motion-drawer-in: 0ms;
-		--motion-drawer-out: 0ms;
-		--motion-toast-in: 0ms;
-		--motion-toast-out: 0ms;
-		--motion-reader-bars: 0ms;
-		--motion-login-cat: 0ms;
-	}
+	--motion-ease: cubic-bezier(0, 0, 0.2, 1);
+	--motion-feedback: calc(150ms * var(--motion-scale));
+	--motion-cover: calc(200ms * var(--motion-scale));
+	--motion-menu-in: calc(150ms * var(--motion-scale));
+	--motion-menu-out: calc(100ms * var(--motion-scale));
+	--motion-dialog-in: calc(200ms * var(--motion-scale));
+	--motion-dialog-out: calc(150ms * var(--motion-scale));
+	--motion-drawer-in: calc(250ms * var(--motion-scale));
+	--motion-drawer-out: calc(200ms * var(--motion-scale));
+	--motion-toast-in: calc(200ms * var(--motion-scale));
+	--motion-toast-out: calc(150ms * var(--motion-scale));
+	--motion-reader-bars: calc(200ms * var(--motion-scale));
+	--motion-login-cat: calc(180ms * var(--motion-scale));
 }
 
 // Hover, selection and press of what can be clicked.
@@ -152,7 +154,9 @@
 		animation: motion-slide-out var(--motion-toast-out) var(--motion-ease) both;
 	}
 
-	@media (prefers-reduced-motion: reduce) {
+	@include when-reduced {
+		--motion-scale: 0;
+
 		.backdrop-enter,
 		.backdrop-leave,
 		.menu-enter,

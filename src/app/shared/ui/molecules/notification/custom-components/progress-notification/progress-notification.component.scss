@@ -41,7 +41,7 @@
 		var(--primary-color),
 		var(--success-color)
 	);
-	transition: transform 0.3s ease;
+	transition: transform var(--motion-cover) var(--motion-ease);
 	transform-origin: left;
 	border-radius: 4px;
 }
@@ -64,7 +64,7 @@
 
 	app-icons {
 		flex-shrink: 0;
-		animation: spin 1s linear infinite;
+		animation: spin calc(1s * var(--motion-scale)) linear infinite;
 	}
 
 	strong {

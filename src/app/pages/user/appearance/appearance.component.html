@@ -10,6 +10,21 @@
 		<app-theme-picker />
 	</app-settings-section>
 
+	<app-settings-section heading="Animações">
+		<app-settings-row
+			label="Movimento no site"
+			description="Reduzidas trocam tudo de uma vez, sem deslizar."
+		>
+			<app-select
+				size="sm"
+				aria-label="Movimento no site"
+				[options]="motionOptions"
+				[ngModel]="motion.preference()"
+				(valueChange)="onMotionChange($event)"
+			/>
+		</app-settings-row>
+	</app-settings-section>
+
 	<app-settings-section heading="Idioma">
 		<app-settings-row
 			label="Idioma do site"
