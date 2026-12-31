@@ -331,13 +331,7 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		try {
 			// Obtém todo o histórico local
 			const localProgress = await this.localService.getAllProgress();
-			const lastSyncAt = this.syncStatus().lastSyncAt;
-
-			const progressToSync = lastSyncAt
-				? localProgress.filter(
-						(p) => new Date(p.updatedAt) > lastSyncAt,
-					)
-				: localProgress;
+			const progressToSync = localProgress.filter((p) => !p.syncedAt);
 
 			if (progressToSync.length === 0) {
 				return;

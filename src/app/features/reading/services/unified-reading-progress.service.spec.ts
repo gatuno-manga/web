@@ -2,7 +2,7 @@ import {
 	HttpClientTestingModule,
 	HttpTestingController,
 } from '@angular/common/http/testing';
-import { PLATFORM_ID, signal } from '@angular/core';
+import { PLATFORM_ID, signal, WritableSignal } from '@angular/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
@@ -48,7 +48,6 @@ describe('UnifiedReadingProgressService react to userIdSignal', () => {
 			{
 				progressSynced$: new Subject(),
 				progressDeleted$: new Subject(),
-				syncStatus: signal({ lastSyncAt: null }),
 			},
 		);
 		syncServiceSpy.syncAll.and.returnValue(Promise.resolve());
@@ -385,6 +384,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 		local = TestBed.inject(ReadingProgressService);
 		http = TestBed.inject(HttpTestingController);
 		await local.deleteProgress('follow-1');
+		await local.deleteProgress('follow-2');
 	});
 
 	it('should open at the page read later on another device and keep it for offline use', async () => {
@@ -438,7 +438,6 @@ describe('UnifiedReadingProgressService following the server', () => {
 
 	it('should follow the server for every chapter in the login sync, except the unsent ones', async () => {
 		await saveAndSync(9, T1);
-		await local.deleteProgress('follow-2');
 		await local.saveProgress('follow-2', 'book-1', 1);
 
 		const synced = service.syncAll();
@@ -454,19 +453,118 @@ describe('UnifiedReadingProgressService following the server', () => {
 		expect((await local.getProgress('follow-2'))?.pageIndex).toBe(1);
 	});
 
-	it('should follow the server after it settles a bulk upload', async () => {
-		await local.saveProgress('follow-1', 'book-1', 5);
+	it('should keep a page the login upload could not settle, because nobody else has it', async () => {
+		await saveAndSync(10, T1);
+		await local.saveProgress('follow-1', 'book-1', 30);
 
 		const uploaded = service.syncLocalHistoryToServer();
 		(await request('POST', `${API}/sync`)).flush({
 			data: {
 				synced: [],
-				conflicts: [{ remote: serverRow(8, T1) }],
+				conflicts: [{ remote: serverRow(10, T1) }],
+				lastSyncAt: T2,
+			},
+		});
+		await uploaded;
+
+		expect(await local.getProgress('follow-1')).toEqual(
+			jasmine.objectContaining({ pageIndex: 30, syncedAt: null }),
+		);
+	});
+
+	it('should upload at login only what the server has not accepted, even with a wrong clock', async () => {
+		await saveAndSync(3, T1);
+		await local.saveProgress(
+			'follow-2',
+			'book-1',
+			6,
+			undefined,
+			new Date('2000-01-01'),
+		);
+
+		const uploaded = service.syncLocalHistoryToServer();
+		const upload = await request('POST', `${API}/sync`);
+		expect(
+			upload.request.body.progress.map(
+				(row: { chapterId: string }) => row.chapterId,
+			),
+		).toEqual(['follow-2']);
+		upload.flush({
+			data: {
+				synced: [{ ...serverRow(6, T1), chapterId: 'follow-2' }],
+				conflicts: [],
 				lastSyncAt: T1,
 			},
 		});
 		await uploaded;
 
-		expect((await local.getProgress('follow-1'))?.pageIndex).toBe(8);
+		await service.syncLocalHistoryToServer();
+		http.expectNone(`${API}/sync`);
+	});
+
+	it('should tell the server the date it gave, because this clock can be wrong', async () => {
+		const synced = service.syncAll();
+		(await request('GET', API)).flush({
+			data: [serverRow(1, T1), serverRow(2, T2)],
+		});
+		await synced;
+		await local.saveProgress('follow-1', 'book-1', 5);
+
+		const uploaded = service.syncLocalHistoryToServer();
+		const upload = await request('POST', `${API}/sync`);
+		expect(upload.request.body.lastSyncAt).toEqual(new Date(T2));
+		upload.flush({ data: { synced: [], conflicts: [], lastSyncAt: T2 } });
+		await uploaded;
+	});
+
+	it('should stop the login upload when the account changes between batches', async () => {
+		spyOn(service, 'onUserLogin').and.resolveTo();
+		spyOn(local, 'getAllProgress').and.resolveTo(
+			Array.from({ length: 501 }, (_, i) => ({
+				id: `user-follow_bulk-${i}`,
+				chapterId: `bulk-${i}`,
+				bookId: 'book-1',
+				userId: 'user-follow',
+				pageIndex: 1,
+				updatedAt: new Date(T1),
+			})),
+		);
+
+		const uploaded = service.syncLocalHistoryToServer();
+		const first = await request('POST', `${API}/sync`);
+		(
+			TestBed.inject(UserTokenService).userIdSignal as WritableSignal<
+				string | null
+			>
+		).set('user-other');
+		first.flush({ data: { synced: [], conflicts: [], lastSyncAt: T1 } });
+		await uploaded;
+
+		http.expectNone(`${API}/sync`);
+	});
+
+	it('should split a history larger than the server takes at once', async () => {
+		const sizes: number[] = [];
+		const rows = Array.from({ length: 501 }, (_, i) => ({
+			id: `user-follow_bulk-${i}`,
+			chapterId: `bulk-${i}`,
+			bookId: 'book-1',
+			userId: 'user-follow',
+			pageIndex: 1,
+			updatedAt: new Date(T1),
+		}));
+		spyOn(local, 'getAllProgress').and.resolveTo(rows);
+
+		const uploaded = service.syncLocalHistoryToServer();
+		for (let batch = 0; batch < 2; batch++) {
+			const upload = await request('POST', `${API}/sync`);
+			sizes.push(upload.request.body.progress.length);
+			upload.flush({
+				data: { synced: [], conflicts: [], lastSyncAt: T1 },
+			});
+		}
+		await uploaded;
+
+		expect(sizes).toEqual([500, 1]);
 	});
 });
