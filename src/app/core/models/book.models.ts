@@ -229,6 +229,14 @@ export interface Chapter {
 	contentFormat?: ContentFormat;
 	documentPath?: string;
 	documentFormat?: DocumentFormat;
+	/** Missing in an offline chapter. */
+	scanGroups?: ScanGroup[];
+}
+
+export interface ScanGroup {
+	id: string;
+	name: string;
+	url: string | null;
 }
 
 export interface ChapterCommentNode {
