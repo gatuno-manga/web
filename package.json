@@ -73,7 +73,7 @@
 		"playwright": "^1.66.1",
 		"secretlint": "^13.0.0",
 		"semantic-release": "^25.0.3",
-		"typescript": "~6.0.3",
+		"typescript": "~7.1.2",
 		"vitest": "^5.1.2"
 	}
 }
