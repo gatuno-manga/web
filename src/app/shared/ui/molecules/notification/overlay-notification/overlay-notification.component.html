@@ -1,39 +1,43 @@
-@if (modal()) {
-  @let currentModal = modal()!;
-  <div class="modal-backdrop" [class.show]="currentModal.useBackdrop" [style.--backdrop-opacity]="currentModal.backdropOpacity || 0.4"></div>
-  <div class="modal-container">
-      <div
-          #modalContent
-          class="modal-content"
-          [class]="currentModal.size ? 'size-' + currentModal.size : ''"
-          [attr.role]="currentModal.component ? null : 'dialog'"
-          [attr.aria-modal]="currentModal.component ? null : true"
-          [attr.aria-labelledby]="currentModal.component ? null : 'modal-title'"
-          (keydown.escape)="onEscape()"
-      >
-          @if (currentModal.closeButton !== false) {
-              <button type="button" class="close-modal-btn" aria-label="Fechar modal" (click)="notificationService.dismissModal()">×</button>
-          }
-          
-          @if (currentModal.component) {
-              <ng-container *ngComponentOutlet="currentModal.component; inputs: currentModal.componentData" />
-          } @else {
-              <div class="modal-header" [class]="currentModal.type">
-                  <h3 id="modal-title">{{ currentModal.title }}</h3>
-              </div>
-              <div class="modal-body">
-                  <p>{{ currentModal.description }}</p>
-              </div>
-              <div class="modal-footer">
-                  @for (button of currentModal.buttons; track button.label) {
-                      <button type="button" [class]="button.type" (click)="onModalButtonClick(button.callback)">
-                          {{ button.label }}
-                      </button>
-                  }
-              </div>
-          }
-      </div>
-  </div>
+@if (modal(); as currentModal) {
+	<div
+		class="modal-backdrop"
+		[class.show]="currentModal.useBackdrop"
+		animate.enter="backdrop-enter"
+		animate.leave="backdrop-leave"
+		(click)="dismissConfirmation()"
+	></div>
+	<div class="modal-container">
+		<div
+			#modalContent
+			class="modal-content"
+			[class]="currentModal.size ? 'size-' + currentModal.size : ''"
+			[class.confirmation]="!currentModal.component"
+			[attr.role]="currentModal.component ? null : 'dialog'"
+			[attr.aria-modal]="currentModal.component ? null : true"
+			[attr.aria-labelledby]="currentModal.component ? null : 'modal-title'"
+			[attr.aria-describedby]="currentModal.component ? null : 'modal-description'"
+			animate.enter="dialog-enter"
+			animate.leave="dialog-leave"
+			(keydown.escape)="dismissConfirmation()"
+		>
+			@if (currentModal.component) {
+				@if (currentModal.closeButton !== false) {
+					<button type="button" class="close-modal-btn" aria-label="Fechar modal" (click)="notificationService.dismissModal()">×</button>
+				}
+				<ng-container *ngComponentOutlet="currentModal.component; inputs: currentModal.componentData" />
+			} @else {
+				<h3 id="modal-title" class="modal-header">{{ currentModal.title }}</h3>
+				<p id="modal-description" class="modal-body">{{ currentModal.description }}</p>
+				<div class="modal-footer">
+					@for (button of currentModal.buttons; track button.label) {
+						<button type="button" [class]="button.type" (click)="onModalButtonClick(button.callback)">
+							{{ button.label }}
+						</button>
+					}
+				</div>
+			}
+		</div>
+	</div>
 }
 
 <div class="toasts-container">
