@@ -16,20 +16,16 @@ header {
 	border-bottom: 1px solid var(--border-color);
 	color: var(--app-text-color);
 
-	// O vidro fica num pseudo-elemento porque `backdrop-filter` no próprio header
-	// viraria o bloco de contenção dos menus `position: fixed` e anularia o blur
-	// dos dropdowns.
 	&::before {
 		content: '';
 		position: absolute;
 		inset: 0;
 		z-index: -1;
-		@include glass-light;
 		transition: background-color var(--motion-feedback) var(--motion-ease);
 	}
 
 	&.solid::before {
-		background-color: var(--context-menu-bg);
+		background-color: var(--app-background-color);
 	}
 }
 
@@ -83,18 +79,3 @@ app-user-menu {
 		flex: none;
 	}
 }
-
-// ─── Firefox Mobile Performance Overrides ─────────────────────────────────────
-// O header fixo refaz o readback do backdrop a cada frame de rolagem.
-@supports (-moz-appearance: none) {
-	@media (pointer: coarse), (max-width: 768px) {
-		header::before {
-			backdrop-filter: none;
-		}
-
-		header.solid::before {
-			background-color: rgb(from var(--app-background-color) r g b / 0.95);
-		}
-	}
-}
-

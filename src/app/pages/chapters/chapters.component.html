@@ -218,7 +218,7 @@
 						Fim do capítulo {{ currentChapter.index | chapterIndex }}
 					</h2>
 					@if (chapterRead()) {
-						<p class="read-mark">
+						<p class="read-mark" animate.enter="dialog-enter">
 							<app-icons name="eye" size="16" />
 							Marcado como lido
 						</p>

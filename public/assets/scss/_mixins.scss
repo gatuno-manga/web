@@ -49,47 +49,11 @@
 	}
 }
 
-// ==========================================
-// Glassmorphism / Blur effects
-// ==========================================
-
-@mixin glass-backdrop($blur, $saturate: null) {
-	@if $saturate {
-		backdrop-filter: blur($blur) saturate($saturate);
-		-webkit-backdrop-filter: blur($blur) saturate($saturate);
-	} @else {
-		backdrop-filter: blur($blur);
-		-webkit-backdrop-filter: blur($blur);
-	}
-}
-
-// Para componentes leves, fundos de itens 
-@mixin glass-light {
-	@include glass-backdrop(4px);
-}
-
-// Para o fundo de itens maiores
-@mixin glass-medium {
-	@include glass-backdrop(8px);
-}
-
-// Para o fundo (overlay) de modais e componentes fixos pequenos
-@mixin glass-overlay {
-	@include glass-backdrop(12px);
-}
-
-// Para menus suspensos, selects e popovers (intensidade média)
-@mixin glass-dropdown {
-	@include glass-backdrop(8px, 160%);
-}
-
-// Para painéis flutuantes grandes (ex: container modal). Blur moderado (24px)
-// em vez de valores extremos (ex: 96px): o custo de backdrop-filter escala
-// de forma superlinear com o raio do blur, e a partir de ~24-32px o ganho
-// visual já satura — usar mais do que isso só queima GPU sem diferença
-// perceptível, especialmente em mobile.
-@mixin glass-panel {
-	@include glass-backdrop(24px, 180%);
+// Só para esconder o que é sensível. Fora disso as superfícies são sólidas: o
+// `backdrop-filter` é refeito a cada quadro e pesa na maioria dos aparelhos.
+@mixin privacy-blur {
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
 }
 
 // Painel dos menus que saem dos botões do cabeçalho.
