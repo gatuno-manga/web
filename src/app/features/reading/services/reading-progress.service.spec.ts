@@ -1,5 +1,6 @@
 import { PLATFORM_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { RemoteReadingProgress } from '@models/reading-progress-events.model';
 import { ReadingProgressService } from './reading-progress.service';
 
 describe('ReadingProgressService pending read marks', () => {
@@ -98,5 +99,41 @@ describe('ReadingProgressService local storage', () => {
 			5,
 		);
 		expect(await service.getProgress('save-1', 'guest')).toBeUndefined();
+	});
+
+	it('should compare dates for a row stored before the server date was kept', async () => {
+		service.setCurrentUser('user-a');
+		const storeOldRow = async (updatedAt: string) => {
+			const db = await new Promise<IDBDatabase>((resolve, reject) => {
+				const request = indexedDB.open('gatuno_db');
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+			});
+			const transaction = db.transaction('reading_progress', 'readwrite');
+			transaction.objectStore('reading_progress').put({
+				id: 'user-a_save-1',
+				chapterId: 'save-1',
+				bookId: 'book-1',
+				userId: 'user-a',
+				pageIndex: 4,
+				updatedAt: new Date(updatedAt),
+			});
+			await new Promise((resolve) => {
+				transaction.oncomplete = resolve;
+			});
+			db.close();
+		};
+		const remote = {
+			chapterId: 'save-1',
+			bookId: 'book-1',
+			pageIndex: 7,
+			updatedAt: new Date('2026-01-02'),
+		} as RemoteReadingProgress;
+
+		await storeOldRow('2026-01-03');
+		expect((await service.storeServerProgress(remote))?.pageIndex).toBe(4);
+
+		await storeOldRow('2026-01-01');
+		expect((await service.storeServerProgress(remote))?.pageIndex).toBe(7);
 	});
 });

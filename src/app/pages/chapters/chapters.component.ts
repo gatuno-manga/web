@@ -489,7 +489,8 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		origin: ChapterLoadOrigin = 'unknown',
 	) {
 		const requestId = ++this.currentLoadRequestId;
-		this.maxReadPageIndex = 0;
+		// Um progresso gravado antes de saber a página salva valeria mais que ela.
+		this.maxReadPageIndex = Number.POSITIVE_INFINITY;
 		this.hasMarkedCurrentChapterRead = false;
 		this.readingProgress.set(0);
 		this.currentPage.set(0);
@@ -528,6 +529,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			try {
 				await this.restoreReadingProgress();
 			} catch (e) {
+				this.maxReadPageIndex = 0;
 				console.warn('Erro ao restaurar progresso:', e);
 			}
 		} catch (e) {

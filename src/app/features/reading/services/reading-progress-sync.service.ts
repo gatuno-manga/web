@@ -1,5 +1,6 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Inject, Injectable, inject, OnDestroy, signal } from '@angular/core';
+import { isCsrfTokenInvalidError } from '@core/services/auth/refresh-error.util';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { BackgroundSyncRegistrationService } from '@core/services/realtime/background-sync-registration.service';
 import { MqttService } from '@core/services/realtime/mqtt.service';
@@ -10,16 +11,18 @@ import {
 	RemoteReadingProgress,
 	SaveProgressDto,
 	SyncReadingProgressDto,
+	SyncReadingProgressResult,
 	SyncResponse,
 } from '@models/reading-progress-events.model';
+import { buildApiUrl } from '@shared/utils/api-url.utils';
 import {
 	LogLevel,
 	logConnectionEvent,
 	logWebSocketError,
 } from '@shared/utils/websocket-logger.utils';
 import { IDBPDatabase, openDB } from 'idb';
-import { firstValueFrom, Subject, Subscription } from 'rxjs';
-import { map } from 'rxjs/operators';
+import { firstValueFrom, from, of, Subject, Subscription } from 'rxjs';
+import { map, timeout } from 'rxjs/operators';
 import { BatchReadResult, ChapterService } from './chapter.service';
 import {
 	ReadingProgress,
@@ -29,7 +32,6 @@ import {
 export interface SyncStatus {
 	connected: boolean;
 	syncing: boolean;
-	lastSyncAt: Date | null;
 	pendingChanges: number;
 }
 
@@ -44,10 +46,16 @@ export class ReadingProgressSyncService implements OnDestroy {
 	private networkSubscription: Subscription | null = null;
 	private readonly serviceName = 'ReadingProgressSync';
 	private readonly baseUrl = 'users/me/reading-progress';
+	private readonly MAX_BULK_ROWS = 500;
+	/** O leitor não grava páginas enquanto não sabe onde o capítulo abre. */
+	private readonly OPENING_WAIT_MS = 5_000;
+	private readonly SYNC_TAG = 'sync-reading-progress';
 	private dbPromise?: Promise<IDBPDatabase<unknown>>;
 
 	private mqttService = inject(MqttService);
 	private chapterService = inject(ChapterService);
+	private flushQueue: Promise<void> = Promise.resolve();
+	private stopListeningToWorker?: () => void;
 	private isFlushingReadMarks = false;
 	private pendingFlushRequested = false;
 
@@ -55,7 +63,6 @@ export class ReadingProgressSyncService implements OnDestroy {
 	private readonly _syncStatus = signal<SyncStatus>({
 		connected: false,
 		syncing: false,
-		lastSyncAt: null,
 		pendingChanges: 0,
 	});
 	public readonly syncStatus = this._syncStatus.asReadonly();
@@ -76,7 +83,7 @@ export class ReadingProgressSyncService implements OnDestroy {
 		private localProgressService: ReadingProgressService,
 		private networkStatusService: NetworkStatusService,
 		private backgroundSyncService: BackgroundSyncRegistrationService,
-		@Inject(ENVIRONMENT) _env: Environment,
+		@Inject(ENVIRONMENT) private env: Environment,
 		@Inject(WINDOW) private window: Window,
 	) {
 		this.isBrowser = typeof this.window.location !== 'undefined';
@@ -90,28 +97,47 @@ export class ReadingProgressSyncService implements OnDestroy {
 
 			this.setupNetworkListener();
 			this.setupMqttListeners();
-
-			this.initLastSyncAt();
+			this.stopListeningToWorker = this.backgroundSyncService.onSync(
+				this.SYNC_TAG,
+				() => this.syncPendingChanges(),
+			);
 		}
 	}
 
-	private async initLastSyncAt(): Promise<void> {
-		if (!this.dbPromise) return;
+	/**
+	 * Data do servidor até onde este navegador já recebeu o progresso da conta.
+	 * O servidor a compara com as datas dele, então nunca vem deste relógio.
+	 */
+	private async readServerSyncDate(
+		userId: string,
+	): Promise<Date | undefined> {
 		try {
 			const db = await this.dbPromise;
-			const savedSync = await db.get('keyval', 'last_sync_at');
-			if (savedSync) {
-				this._syncStatus.update((state) => ({
-					...state,
-					lastSyncAt: new Date(savedSync),
-				}));
-			}
+			return await db?.get('keyval', this.serverSyncKey(userId));
 		} catch (e) {
-			console.error('Failed to load last_sync_at from IDB', e);
+			console.error('Failed to load the server sync date from IDB', e);
+			return undefined;
 		}
+	}
+
+	private async writeServerSyncDate(
+		userId: string,
+		date: Date,
+	): Promise<void> {
+		try {
+			const db = await this.dbPromise;
+			await db?.put('keyval', date, this.serverSyncKey(userId));
+		} catch (e) {
+			console.error('Failed to save the server sync date to IDB', e);
+		}
+	}
+
+	private serverSyncKey(userId: string): string {
+		return `server_sync_date_${userId}`;
 	}
 
 	ngOnDestroy(): void {
+		this.stopListeningToWorker?.();
 		this.mqttSubscription?.unsubscribe();
 		this.mqttConnectionSubscription?.unsubscribe();
 		this.networkSubscription?.unsubscribe();
@@ -120,9 +146,7 @@ export class ReadingProgressSyncService implements OnDestroy {
 	private setupNetworkListener(): void {
 		this.networkSubscription =
 			this.networkStatusService.wentOnline$.subscribe(() => {
-				if (this.pendingChanges.size > 0) {
-					this.syncPendingChanges();
-				}
+				void this.syncPendingChanges();
 				void this.flushPendingReadMarks();
 			});
 	}
@@ -147,14 +171,8 @@ export class ReadingProgressSyncService implements OnDestroy {
 
 				if (response.success && response.progress) {
 					const progress = response.progress;
-					await this.localProgressService.saveProgress(
-						progress.chapterId,
-						progress.bookId,
-						progress.pageIndex,
-						undefined,
-						progress.updatedAt
-							? new Date(progress.updatedAt)
-							: new Date(progress.timestamp),
+					await this.localProgressService.storeServerProgress(
+						progress,
 					);
 					this.progressSyncedSubject.next(progress);
 				}
@@ -189,8 +207,14 @@ export class ReadingProgressSyncService implements OnDestroy {
 	 * Envia um progresso que o chamador já gravou localmente. Nada pode ser
 	 * aguardado antes do POST: ao fechar a aba, só o trecho síncrono roda.
 	 */
-	async saveProgress(progressData: SaveProgressDto): Promise<void> {
+	async saveProgress(progress: SaveProgressDto): Promise<void> {
+		const progressData = {
+			...progress,
+			timestamp: progress.timestamp ?? Date.now(),
+		};
 		const { chapterId } = progressData;
+		const userId = this.localProgressService.getCurrentUserId();
+		const isGuest = this.localProgressService.isGuestUser();
 
 		// Adiciona à fila de pendentes em memória
 		this.pendingChanges.set(chapterId, progressData);
@@ -198,13 +222,16 @@ export class ReadingProgressSyncService implements OnDestroy {
 
 		// Tenta sincronizar via HTTP imediatamente
 		try {
-			await this.syncViaHttp(progressData);
-			this.pendingChanges.delete(chapterId);
-			this.updateSyncStatus({
-				pendingChanges: this.pendingChanges.size,
-				lastSyncAt: new Date(),
-			});
-		} catch (_err) {
+			await this.syncViaHttp(progressData, userId);
+			this.forgetPendingChange(progressData);
+		} catch (error) {
+			if (this.isRefused(error)) {
+				this.forgetPendingChange(progressData);
+				return;
+			}
+			// Uma página mais nova já está a caminho; esta não deve chegar depois.
+			if (this.pendingChanges.get(chapterId) !== progressData) return;
+
 			logConnectionEvent(
 				this.serviceName,
 				'sync',
@@ -215,30 +242,69 @@ export class ReadingProgressSyncService implements OnDestroy {
 			// Só recorre ao Background Sync (IndexedDB + tag) quando o HTTP
 			// imediato falha - offline, rede instável etc. Evita I/O extra
 			// em toda gravação enquanto o usuário está online.
-			const token = this.userTokenService.accessToken;
-			if (token && this.isBrowser) {
+			if (!isGuest && this.isBrowser) {
+				// A conta pode ter mudado durante o envio.
+				const isSameAccount =
+					this.userTokenService.userIdSignal() === userId;
 				await this.localProgressService.enqueueSync({
 					...progressData,
-					timestamp: progressData.timestamp ?? Date.now(),
-					accessToken: token,
+					userId,
+					accessToken:
+						(isSameAccount && this.userTokenService.accessToken) ||
+						undefined,
+					csrfToken:
+						(isSameAccount && this.userTokenService.csrfToken) ||
+						undefined,
+					url: buildApiUrl(this.baseUrl, {
+						isBrowser: true,
+						apiUrl: this.env.apiURL,
+						origin: this.window.location.origin,
+					}),
 				});
 
 				this.backgroundSyncService
-					.register('sync-reading-progress')
-					.catch(() => {});
+					.register(this.SYNC_TAG)
+					.catch((error) =>
+						logWebSocketError(
+							this.serviceName,
+							error,
+							'Erro ao agendar o Background Sync',
+						),
+					);
 			}
 		}
 	}
 
 	async getProgress(chapterId: string): Promise<ReadingProgress | undefined> {
-		const localProgress =
-			await this.localProgressService.getProgress(chapterId);
+		const userId = this.localProgressService.getCurrentUserId();
+		const localProgress = await this.localProgressService.getProgress(
+			chapterId,
+			userId,
+		);
 
-		if (!this.isBrowser || !this.userTokenService.hasValidAccessToken) {
+		if (!this.canSyncAuthenticated()) {
 			return localProgress;
 		}
 
+		// Desistir de esperar não cancela o pedido: ele pode ser o que renova o
+		// token para toda a aba, e a resposta ainda serve à próxima abertura.
+		return firstValueFrom(
+			from(this.fetchProgress(chapterId, userId, localProgress)).pipe(
+				timeout({
+					first: this.OPENING_WAIT_MS,
+					with: () => of(localProgress),
+				}),
+			),
+		);
+	}
+
+	private async fetchProgress(
+		chapterId: string,
+		userId: string,
+		localProgress: ReadingProgress | undefined,
+	): Promise<ReadingProgress | undefined> {
 		try {
+			this.assertCurrentAccount(userId);
 			const remote = await firstValueFrom(
 				this.http
 					.get<{ data: RemoteReadingProgress | null }>(
@@ -247,23 +313,12 @@ export class ReadingProgressSyncService implements OnDestroy {
 					.pipe(map((res) => res.data)),
 			);
 
-			if (
-				!remote ||
-				(localProgress && localProgress.pageIndex >= remote.pageIndex)
-			) {
-				return localProgress;
-			}
+			if (!remote) return localProgress;
 
-			await this.localProgressService.saveProgress(
-				remote.chapterId,
-				remote.bookId,
-				remote.pageIndex,
-				undefined,
-				remote.updatedAt
-					? new Date(remote.updatedAt)
-					: new Date(remote.timestamp),
+			return await this.localProgressService.storeServerProgress(
+				remote,
+				userId,
 			);
-			return this.localProgressService.getProgress(chapterId);
 		} catch (error) {
 			logWebSocketError(
 				this.serviceName,
@@ -289,30 +344,81 @@ export class ReadingProgressSyncService implements OnDestroy {
 		}
 	}
 
-	async syncPendingChanges(): Promise<void> {
-		if (this.pendingChanges.size === 0) return;
+	/**
+	 * Envia o que ficou pendente deste usuário. Passa pelo HttpClient, que
+	 * renova na vez certa um token vencido enquanto não havia rede. Um pedido
+	 * por vez, e cada um relê a fila, que pode ter mudado durante o anterior.
+	 */
+	syncPendingChanges(): Promise<void> {
+		this.flushQueue = this.flushQueue
+			.then(() => this.flushPendingChanges())
+			.catch((error) =>
+				logWebSocketError(
+					this.serviceName,
+					error,
+					'Erro ao ler a fila de sincronização',
+				),
+			);
+		return this.flushQueue;
+	}
 
-		const pendingArray = Array.from(this.pendingChanges.values());
+	private async flushPendingChanges(): Promise<void> {
+		const userId = this.userTokenService.userIdSignal();
+		if (
+			!userId ||
+			!this.canSyncAuthenticated() ||
+			this.networkStatusService.isOffline()
+		) {
+			return;
+		}
 
-		for (const progress of pendingArray) {
+		const unsent =
+			await this.localProgressService.getUnsentProgress(userId);
+		for (const progress of unsent) {
+			// Uma troca de conta no meio do envio mudaria o dono do progresso.
+			if (this.userTokenService.userIdSignal() !== userId) return;
 			try {
-				await this.syncViaHttp(progress);
-				this.pendingChanges.delete(progress.chapterId);
+				await this.syncViaHttp(progress, userId);
+				this.forgetPendingChange(progress);
 			} catch (error) {
 				logWebSocketError(
 					this.serviceName,
 					error,
 					`Erro ao sincronizar ${progress.chapterId}`,
 				);
+				// O resto espera a próxima chance, sem insistir.
+				if (
+					error instanceof HttpErrorResponse &&
+					error.status === 429
+				) {
+					return;
+				}
 			}
 		}
-
-		this.updateSyncStatus({ pendingChanges: this.pendingChanges.size });
 	}
 
-	private static readonly NON_RETRYABLE_READ_MARK_STATUSES = new Set([
+	private forgetPendingChange(sent: SaveProgressDto): void {
+		const pending = this.pendingChanges.get(sent.chapterId);
+		if (pending?.timestamp === sent.timestamp) {
+			this.pendingChanges.delete(sent.chapterId);
+			this.updateSyncStatus({ pendingChanges: this.pendingChanges.size });
+		}
+	}
+
+	private static readonly NON_RETRYABLE_STATUSES = new Set([
 		400, 403, 404, 422,
 	]);
+
+	/** Um 403 por CSRF passa com um token novo; os outros se repetiriam. */
+	private isRefused(error: unknown): boolean {
+		return (
+			error instanceof HttpErrorResponse &&
+			ReadingProgressSyncService.NON_RETRYABLE_STATUSES.has(
+				error.status,
+			) &&
+			!isCsrfTokenInvalidError(error)
+		);
+	}
 
 	private canSyncAuthenticated(): boolean {
 		return (
@@ -339,8 +445,12 @@ export class ReadingProgressSyncService implements OnDestroy {
 			return;
 		}
 
+		const userId = this.localProgressService.getCurrentUserId();
 		if (this.networkStatusService.isOffline()) {
-			await this.localProgressService.enqueuePendingReadMark(chapterId);
+			await this.localProgressService.enqueuePendingReadMark(
+				chapterId,
+				userId,
+			);
 			return;
 		}
 
@@ -349,7 +459,7 @@ export class ReadingProgressSyncService implements OnDestroy {
 		} catch (error) {
 			if (
 				error instanceof HttpErrorResponse &&
-				ReadingProgressSyncService.NON_RETRYABLE_READ_MARK_STATUSES.has(
+				ReadingProgressSyncService.NON_RETRYABLE_STATUSES.has(
 					error.status,
 				)
 			) {
@@ -359,7 +469,10 @@ export class ReadingProgressSyncService implements OnDestroy {
 				);
 				return;
 			}
-			await this.localProgressService.enqueuePendingReadMark(chapterId);
+			await this.localProgressService.enqueuePendingReadMark(
+				chapterId,
+				userId,
+			);
 		}
 	}
 
@@ -386,6 +499,7 @@ export class ReadingProgressSyncService implements OnDestroy {
 			if (pending.length === 0) return;
 
 			const userId = pending[0].userId;
+			this.assertCurrentAccount(userId);
 			const chapterIds = pending.map((item) => item.chapterId);
 			const results: BatchReadResult[] = await firstValueFrom(
 				this.chapterService.markManyAsRead(chapterIds),
@@ -416,18 +530,30 @@ export class ReadingProgressSyncService implements OnDestroy {
 		}
 	}
 
-	async uploadProgress(progress: SaveProgressDto[]): Promise<void> {
+	async uploadProgress(
+		progress: SaveProgressDto[],
+		userId: string,
+	): Promise<void> {
 		if (progress.length === 0) return;
 
 		try {
-			await this.syncBulkViaHttp(progress);
-			for (const item of progress) {
-				this.pendingChanges.delete(item.chapterId);
+			const lastSyncAt = await this.readServerSyncDate(userId);
+			let serverDate = lastSyncAt;
+			for (let i = 0; i < progress.length; i += this.MAX_BULK_ROWS) {
+				const batch = progress.slice(i, i + this.MAX_BULK_ROWS);
+				const result = await this.syncBulkViaHttp(
+					batch,
+					lastSyncAt,
+					userId,
+				);
+				await this.followBulkResult(batch, result, userId);
+				for (const item of batch) {
+					this.pendingChanges.delete(item.chapterId);
+				}
+				serverDate = new Date(result.lastSyncAt);
 			}
-			this.updateSyncStatus({
-				pendingChanges: this.pendingChanges.size,
-				lastSyncAt: new Date(),
-			});
+			if (serverDate) await this.writeServerSyncDate(userId, serverDate);
+			this.updateSyncStatus({ pendingChanges: this.pendingChanges.size });
 		} catch (error) {
 			logWebSocketError(
 				this.serviceName,
@@ -438,9 +564,46 @@ export class ReadingProgressSyncService implements OnDestroy {
 		}
 	}
 
+	/**
+	 * Um conflito não resolve o que só este navegador tem: a linha mais nova do
+	 * servidor pode ser desta mesma conta. Ela continua pendente e vai pelo
+	 * envio individual.
+	 */
+	private async followBulkResult(
+		sent: SaveProgressDto[],
+		{ synced, conflicts }: SyncReadingProgressResult,
+		userId: string,
+	): Promise<void> {
+		for (const row of synced) {
+			if (row.deleted) continue;
+			const item = sent.find((p) => p.chapterId === row.chapterId);
+			// Na mesma página a API pode responder a linha dela, sem a conclusão.
+			const isAccepted = !item?.completed || row.completed;
+			await this.localProgressService.storeServerProgress(
+				row,
+				userId,
+				isAccepted ? item : undefined,
+			);
+		}
+		for (const { remote } of conflicts) {
+			if (remote.deleted) continue;
+			await this.localProgressService.storeServerProgress(remote, userId);
+		}
+	}
+
+	/** A conta pode mudar entre a leitura do progresso e o envio. */
+	private assertCurrentAccount(userId: string): void {
+		if (this.userTokenService.userIdSignal() !== userId) {
+			throw new Error('O progresso é de outra conta');
+		}
+	}
+
 	private async syncBulkViaHttp(
 		progress: SaveProgressDto[],
-	): Promise<SyncResponse> {
+		lastSyncAt: Date | undefined,
+		userId: string,
+	): Promise<SyncReadingProgressResult> {
+		this.assertCurrentAccount(userId);
 		const sanitizedProgress = progress.map((p) => {
 			const { timestamp, ...rest } = p as unknown as Record<
 				string,
@@ -451,13 +614,16 @@ export class ReadingProgressSyncService implements OnDestroy {
 
 		const dto: SyncReadingProgressDto = {
 			progress: sanitizedProgress as unknown as SaveProgressDto[],
-			lastSyncAt: this._syncStatus().lastSyncAt || undefined,
+			lastSyncAt,
 		};
 
 		try {
 			const response = await firstValueFrom(
 				this.http
-					.post<{ data: SyncResponse }>(`${this.baseUrl}/sync`, dto)
+					.post<{ data: SyncReadingProgressResult }>(
+						`${this.baseUrl}/sync`,
+						dto,
+					)
 					.pipe(map((res) => res.data)),
 			);
 			logConnectionEvent(
@@ -477,7 +643,11 @@ export class ReadingProgressSyncService implements OnDestroy {
 		}
 	}
 
-	private async syncViaHttp(progress: SaveProgressDto): Promise<void> {
+	private async syncViaHttp(
+		progress: SaveProgressDto,
+		userId: string,
+	): Promise<void> {
+		this.assertCurrentAccount(userId);
 		const payload = {
 			chapterId: progress.chapterId,
 			bookId: progress.bookId,
@@ -487,7 +657,7 @@ export class ReadingProgressSyncService implements OnDestroy {
 		};
 
 		try {
-			await firstValueFrom(
+			const saved = await firstValueFrom(
 				this.http
 					.post<{ data: RemoteReadingProgress }>(
 						this.baseUrl,
@@ -495,6 +665,11 @@ export class ReadingProgressSyncService implements OnDestroy {
 						{ keepalive: true },
 					)
 					.pipe(map((res) => res.data)),
+			);
+			await this.localProgressService.storeServerProgress(
+				saved,
+				userId,
+				progress,
 			);
 			logConnectionEvent(
 				this.serviceName,
@@ -508,12 +683,21 @@ export class ReadingProgressSyncService implements OnDestroy {
 				error,
 				'Erro ao sincronizar via HTTP',
 			);
+			if (this.isRefused(error)) {
+				await this.localProgressService.markRefused(
+					progress.chapterId,
+					progress,
+					userId,
+				);
+			}
 			throw error;
 		}
 	}
 
 	private async syncAllViaHttp(): Promise<void> {
+		const userId = this.localProgressService.getCurrentUserId();
 		try {
+			this.assertCurrentAccount(userId);
 			const remoteProgress = await firstValueFrom(
 				this.http
 					.get<{ data: RemoteReadingProgress[] }>(this.baseUrl)
@@ -521,28 +705,22 @@ export class ReadingProgressSyncService implements OnDestroy {
 			);
 
 			for (const progress of remoteProgress) {
-				const localProgress =
-					await this.localProgressService.getProgress(
-						progress.chapterId,
-					);
-
-				if (
-					!localProgress ||
-					progress.pageIndex > localProgress.pageIndex
-				) {
-					await this.localProgressService.saveProgress(
-						progress.chapterId,
-						progress.bookId,
-						progress.pageIndex,
-						undefined,
-						progress.updatedAt
-							? new Date(progress.updatedAt)
-							: new Date(progress.timestamp),
-					);
-				}
+				await this.localProgressService.storeServerProgress(
+					progress,
+					userId,
+				);
 			}
 
-			this.updateSyncStatus({ lastSyncAt: new Date() });
+			if (remoteProgress.length > 0) {
+				const newest = Math.max(
+					...remoteProgress.map((progress) =>
+						new Date(
+							progress.updatedAt ?? progress.timestamp,
+						).getTime(),
+					),
+				);
+				await this.writeServerSyncDate(userId, new Date(newest));
+			}
 			logConnectionEvent(
 				this.serviceName,
 				'event',
@@ -560,22 +738,6 @@ export class ReadingProgressSyncService implements OnDestroy {
 	}
 
 	private updateSyncStatus(partial: Partial<SyncStatus>): void {
-		this._syncStatus.update((state) => {
-			if (partial.lastSyncAt && this.dbPromise) {
-				this.dbPromise.then((db) => {
-					db.put(
-						'keyval',
-						partial.lastSyncAt?.toISOString(),
-						'last_sync_at',
-					).catch((e) => {
-						console.error('Failed to save last_sync_at to IDB', e);
-					});
-				});
-			}
-			return {
-				...state,
-				...partial,
-			};
-		});
+		this._syncStatus.update((state) => ({ ...state, ...partial }));
 	}
 }
