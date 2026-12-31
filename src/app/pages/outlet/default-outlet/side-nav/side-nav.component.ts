@@ -5,10 +5,10 @@ import {
 	inject,
 	output,
 } from '@angular/core';
-import { Router, RouterModule } from '@angular/router';
+import { RouterModule } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { ThemeService } from '@core/services/theme/theme.service';
-import { BookService } from '@features/books/services/book.service';
+import { RandomBookService } from '@features/books/services/random-book.service';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
 
 interface NavItem {
@@ -34,8 +34,7 @@ export class SideNavComponent {
 	close = output<void>();
 	private themeService = inject(ThemeService);
 	private userTokenService = inject(UserTokenService);
-	private bookService = inject(BookService);
-	private router = inject(Router);
+	private randomBookService = inject(RandomBookService);
 
 	isDarkTheme = computed(() => this.themeService.currentTheme() === 'dark');
 	isLoggedIn = this.userTokenService.hasValidAccessTokenSignal;
@@ -101,13 +100,6 @@ export class SideNavComponent {
 
 	goToRandomBook() {
 		this.onClose();
-		this.bookService.randomBook().subscribe({
-			next: (book) => {
-				this.router.navigate(['/books', book.id]);
-			},
-			error: (err) => {
-				console.error('Erro ao buscar livro aleatório:', err);
-			},
-		});
+		this.randomBookService.open();
 	}
 }

@@ -39,6 +39,7 @@ import { BookFilterComponent } from '@features/books/components/book-filter/book
 import { BookGridComponent } from '@features/books/components/book-grid/book-grid.component';
 import { BookService } from '@features/books/services/book.service';
 import { DownloadService } from '@features/books/services/download.service';
+import { RandomBookService } from '@features/books/services/random-book.service';
 import { SensitiveContentService } from '@features/books/services/sensitive-content.service';
 import { TagsService } from '@features/books/services/tags.service';
 import {
@@ -110,6 +111,7 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 	private sensitiveContentService = inject(SensitiveContentService);
 	private tagsService = inject(TagsService);
 	private modalService = inject(ModalNotificationService);
+	private randomBookService = inject(RandomBookService);
 	private networkStatus = inject(NetworkStatusService);
 	private ngZone = inject(NgZone);
 	private scrollRestoration = inject(ScrollRestorationService);
@@ -918,9 +920,7 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 		);
 
 		if (filters.random) {
-			this.bookService.randomBook(cleanParams).subscribe((book) => {
-				this.router.navigate(['/books', book.id]);
-			});
+			this.randomBookService.open(cleanParams);
 		} else {
 			this.router.navigate([], {
 				relativeTo: this.route,

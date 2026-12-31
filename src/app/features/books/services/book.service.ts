@@ -787,6 +787,8 @@ export class BookService {
 		if (!opts.sensitiveContent)
 			opts.sensitiveContent =
 				this.sensitiveContentService.getContentAllow();
+		if (!opts.excludeTags)
+			opts.excludeTags = this.tagsService.excludedTagsSignal();
 		if (
 			!this.userTokenService.hasValidAccessToken &&
 			!this.userTokenService.hasValidRefreshToken
