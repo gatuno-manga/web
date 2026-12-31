@@ -14,13 +14,3 @@ export interface BookReview {
 	createdAt: string;
 	updatedAt: string;
 }
-
-export interface FavoriteResponse {
-	bookId: string;
-	favorited: boolean;
-}
-
-export interface SubscribeResponse {
-	bookId: string;
-	subscribed: boolean;
-}

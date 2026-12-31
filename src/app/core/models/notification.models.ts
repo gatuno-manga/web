@@ -36,8 +36,6 @@ export interface ToastNotification extends NotificationText {
 	timeout: number;
 }
 
-export interface Notification extends NotificationText {}
-
 export interface HistoryNotification {
 	id: string;
 	title: string;

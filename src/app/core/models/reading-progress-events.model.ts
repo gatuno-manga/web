@@ -1,7 +1,7 @@
 /**
  * Modelo de dados para progresso de leitura remoto (servidor).
  */
-export interface RemoteReadingProgress {
+interface RemoteReadingProgress {
 	id: string;
 	userId: string;
 	chapterId: string;
