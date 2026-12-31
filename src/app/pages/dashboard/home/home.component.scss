@@ -1,9 +1,8 @@
-@use '../../../features/dashboard/styles/list';
+@use '../../../features/dashboard/styles/dashboard';
 @use '../../../features/user/styles/settings';
-@use 'mixins';
 
 .work {
-	@include list.work-list;
+	@include dashboard.work-list;
 }
 
 dl,
@@ -78,11 +77,11 @@ dd {
 }
 
 .book-skeleton {
-	@include mixins.skeleton-block(100%, 108px, 12px);
+	@include dashboard.skeleton(100%, 108px, 12px);
 }
 
 .row-skeleton {
-	@include list.skeleton-row(71px);
+	@include dashboard.skeleton-row(71px);
 }
 
 .action {
@@ -229,9 +228,9 @@ dd,
 }
 
 .status-skeleton {
-	@include mixins.skeleton-block(100%, 140px, 8px);
+	@include dashboard.skeleton(100%, 140px, 8px);
 }
 
 .ranking-skeleton {
-	@include mixins.skeleton-block(100%, 356px, 8px);
+	@include dashboard.skeleton(100%, 356px, 8px);
 }

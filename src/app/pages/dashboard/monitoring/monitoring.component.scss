@@ -1,4 +1,4 @@
-@use '../../../features/dashboard/styles/list';
+@use '../../../features/dashboard/styles/dashboard';
 
 :host {
 	display: block;
@@ -6,7 +6,7 @@
 }
 
 ul {
-	@include list.work-list;
+	@include dashboard.work-list;
 
 	// This heading has no description when there are events.
 	&.events {
@@ -15,6 +15,8 @@ ul {
 }
 
 .update-all {
+	// The label changes while it is pending, the size does not.
+	min-width: 198px;
 	height: 48px;
 	margin-bottom: 32px;
 
@@ -36,5 +38,5 @@ ul {
 }
 
 .row-skeleton {
-	@include list.skeleton-row(71px);
+	@include dashboard.skeleton-row(71px);
 }

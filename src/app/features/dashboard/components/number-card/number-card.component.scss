@@ -1,5 +1,5 @@
 @use '../../../user/styles/settings';
-@use 'mixins';
+@use '../../styles/dashboard';
 
 :host {
 	flex: 1 0 0;
@@ -45,5 +45,5 @@ a.card {
 
 .skeleton {
 	margin: 4px 0;
-	@include mixins.skeleton-block(64px, 24px);
+	@include dashboard.skeleton(64px, 24px);
 }

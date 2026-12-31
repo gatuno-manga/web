@@ -1,4 +1,4 @@
-@use '../../../features/dashboard/styles/list';
+@use '../../../features/dashboard/styles/dashboard';
 @use '../../../features/user/styles/settings';
 
 ul {
@@ -16,7 +16,7 @@ ul {
 .tag {
 	gap: 16px;
 	padding: 10px 0;
-	@include list.row;
+	@include dashboard.row;
 
 	app-button {
 		flex-shrink: 0;
@@ -37,5 +37,5 @@ ul {
 }
 
 .row-skeleton {
-	@include list.skeleton-row(69px);
+	@include dashboard.skeleton-row(69px);
 }

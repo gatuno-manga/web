@@ -1,5 +1,11 @@
 @use 'mixins';
 
+// The global placeholder is a shade of black, invisible on the dark themes.
+@mixin skeleton($width, $height, $radius: 4px) {
+	@include mixins.skeleton-block($width, $height, $radius);
+	background-color: var(--hover-color);
+}
+
 // The rows bring their own space, so they sit closer to the heading than other content.
 @mixin work-list {
 	margin: -12px 0 0;
@@ -25,6 +31,6 @@
 
 	&::before {
 		content: '';
-		@include mixins.skeleton-block(40%, 14px);
+		@include skeleton(40%, 14px);
 	}
 }

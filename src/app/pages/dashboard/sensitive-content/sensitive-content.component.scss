@@ -1,4 +1,4 @@
-@use '../../../features/dashboard/styles/list';
+@use '../../../features/dashboard/styles/dashboard';
 @use '../../../features/user/styles/settings';
 
 ul {
@@ -66,7 +66,7 @@ ul {
 .category {
 	gap: 12px;
 	padding: 8px 0;
-	@include list.row;
+	@include dashboard.row;
 }
 
 // The global style of the preview brings its own padding and border.
@@ -179,5 +179,5 @@ ul {
 }
 
 .row-skeleton {
-	@include list.skeleton-row(65px);
+	@include dashboard.skeleton-row(65px);
 }

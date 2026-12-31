@@ -105,22 +105,6 @@ export class SensitiveContentService {
 	}
 
 	/**
-	 * Atualiza uma tag de conteúdo sensível existente.
-	 */
-	updateSensitiveContent(
-		id: string,
-		name: string,
-		weight?: number,
-	): Observable<SensitiveContentResponse> {
-		return this.http
-			.put<SensitiveContentResponse>(`sensitive-content/${id}`, {
-				name,
-				weight,
-			})
-			.pipe(tap(() => this.invalidateCache()));
-	}
-
-	/**
 	 * Remove uma tag de conteúdo sensível.
 	 */
 	deleteSensitiveContent(id: string): Observable<void> {

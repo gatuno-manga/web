@@ -1,11 +1,11 @@
 @use '../../../user/styles/settings';
-@use '../../styles/list';
+@use '../../styles/dashboard';
 
 :host {
 	gap: 16px;
 	padding: 14px 0;
 	color: var(--app-text-color-secondary);
-	@include list.row;
+	@include dashboard.row;
 }
 
 :host(.active) {
