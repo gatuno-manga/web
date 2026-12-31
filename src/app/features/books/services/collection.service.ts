@@ -8,6 +8,7 @@ import {
 	LibraryCollection,
 	PublicCollection,
 	ShareCollectionDto,
+	UpdateCollectionDto,
 } from '@models/collection.models';
 import { catchError, map, Observable, of, switchMap, tap } from 'rxjs';
 import { BookService } from './book.service';
@@ -193,12 +194,14 @@ export class CollectionService {
 		if (ids.length === 0) return of([]);
 
 		return this.bookService
-			.getBooks({ ids, limit: Math.max(ids.length, MIN_PAGE_SIZE) })
+			.getOnlineBooks({ ids, limit: Math.max(ids.length, MIN_PAGE_SIZE) })
 			.pipe(
 				map(({ data }) =>
 					data
 						.map((book) => ({
 							...book,
+							blurHash:
+								book.blurHash ?? book.coverMetadata?.blurHash,
 							dominantColor:
 								book.dominantColor ??
 								book.coverMetadata?.dominantColor,
@@ -226,40 +229,9 @@ export class CollectionService {
 	 */
 	updateCollection(
 		collectionId: string,
-		data: Partial<CreateCollectionDto>,
-	): Observable<Collection> {
-		return this.http
-			.put<Collection | { data: Collection }>(
-				`collections/${collectionId}`,
-				data,
-			)
-			.pipe(
-				map((response: Collection | { data: Collection }) => {
-					return 'data' in response ? response.data : response;
-				}),
-				tap((updatedCollection: Collection) => {
-					this.myCollectionsSignal.update((current) =>
-						current.map((c) =>
-							c.id === collectionId ? updatedCollection : c,
-						),
-					);
-				}),
-			);
-	}
-
-	/**
-	 * Upload da capa da coleção.
-	 */
-	uploadCover(
-		collectionId: string,
-		file: File,
-	): Observable<{ message: string }> {
-		const formData = new FormData();
-		formData.append('file', file);
-		return this.http.post<{ message: string }>(
-			`collections/${collectionId}/cover/upload`,
-			formData,
-		);
+		changes: UpdateCollectionDto,
+	): Observable<void> {
+		return this.http.put<void>(`collections/${collectionId}`, changes);
 	}
 }
 

@@ -23,8 +23,11 @@ export interface CreateCollectionDto {
 	title: string;
 	description?: string | null;
 	isPublic?: boolean;
-	coverUrl?: string | null;
 }
+
+export type UpdateCollectionDto = Partial<
+	Pick<CreateCollectionDto, 'title' | 'description' | 'isPublic'>
+>;
 
 /** What the pages need to draw a collection. The books come apart, by their ids. */
 export interface CollectionSummary {

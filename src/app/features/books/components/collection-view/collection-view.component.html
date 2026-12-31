@@ -1,0 +1,64 @@
+<div class="page" [class.without-cover]="collection()?.covers?.length === 0">
+	@if (collection()?.covers?.length) {
+		<div class="backdrop" aria-hidden="true">
+			<div class="backdrop-image" [style.background-color]="collection()?.dominantColor">
+				@if (collection()?.blurHash; as hash) {
+					<app-blurhash [hash]="hash" [width]="2" [height]="3" />
+				}
+			</div>
+		</div>
+	}
+
+	<div class="content">
+		<header class="header">
+			<app-icon-button
+				class="back"
+				name="arrow-left"
+				size="20px"
+				variant="outline"
+				shape="square"
+				aria-label="Voltar"
+				(click)="back.emit()"
+			/>
+			@if (collection(); as collection) {
+				@if (collection.covers.length > 0) {
+					<app-collection-cover class="cover" [covers]="collection.covers" />
+				}
+				<div class="texts">
+					<h1>{{ collection.title }}</h1>
+					<p class="meta">{{ meta() }}</p>
+					@if (collection.description) {
+						<p class="description">{{ collection.description }}</p>
+					}
+				</div>
+				<div class="menu"><ng-content /></div>
+			} @else {
+				<p class="visually-hidden" role="status">Carregando coleção…</p>
+				<div class="cover placeholder" aria-hidden="true"></div>
+				<div class="texts" aria-hidden="true">
+					<div class="placeholder skeleton-title"></div>
+					<div class="placeholder skeleton-meta"></div>
+					<div class="placeholder skeleton-description"></div>
+				</div>
+			}
+		</header>
+
+		@if (hasBooksError()) {
+			<div class="failure" role="alert">
+				<p class="notice">Não foi possível carregar os livros desta coleção.</p>
+				<app-button appearance="atom" (click)="retryBooks.emit()">Tentar novamente</app-button>
+			</div>
+		} @else if (!collection() || isLoadingBooks() || books().length > 0) {
+			<app-book-grid
+				[books]="books()"
+				[isLoading]="!collection() || isLoadingBooks()"
+				[skeletonCount]="skeletonCount()"
+				[showProgress]="true"
+			/>
+		} @else if (collection()?.bookIds?.length) {
+			<p class="notice">Seus filtros de conteúdo escondem os livros desta coleção.</p>
+		} @else {
+			<p class="notice">{{ emptyText() }}</p>
+		}
+	</div>
+</div>

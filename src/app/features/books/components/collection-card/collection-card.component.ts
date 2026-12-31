@@ -6,21 +6,13 @@ import {
 	output,
 } from '@angular/core';
 import { RouterLink, UrlTree } from '@angular/router';
+import { CollectionCoverComponent } from '@features/books/components/collection-cover/collection-cover.component';
 import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
-import { IconsComponent } from '@ui/atoms/icons/icons.component';
-import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
-import { collectionMeta } from './collection-meta';
-
-const MOSAIC_MAX_COVERS = 4;
+import { bookCountLabel } from './book-count-label';
 
 @Component({
 	selector: 'app-collection-card',
-	imports: [
-		RouterLink,
-		IconButtonComponent,
-		IconsComponent,
-		ImageFallbackDirective,
-	],
+	imports: [RouterLink, IconButtonComponent, CollectionCoverComponent],
 	templateUrl: './collection-card.component.html',
 	styleUrl: './collection-card.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,12 +34,10 @@ export class CollectionCardComponent {
 	hasMenu = input(false);
 	openMenu = output<MouseEvent>();
 
-	protected mosaic = computed(() =>
-		this.covers().slice(0, MOSAIC_MAX_COVERS),
-	);
-	protected meta = computed(() =>
-		collectionMeta(this.bookCount(), this.isPublic()),
-	);
+	protected meta = computed(() => {
+		const count = bookCountLabel(this.bookCount());
+		return this.isPublic() ? `${count} · Pública` : count;
+	});
 
 	protected onContextMenu(event: MouseEvent) {
 		if (this.hasMenu()) this.openMenu.emit(event);
