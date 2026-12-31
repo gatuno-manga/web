@@ -1,11 +1,9 @@
-@use 'mixins' as *;
 @use 'motion';
 // Mixin base para dropdowns e context menus. O movimento vem das classes globais:
 // animate.enter="menu-enter" animate.leave="menu-leave"
 @mixin dropdown-menu-base {
 	min-width: 180px;
-	background-color: rgb(from var(--app-background-color) r g b / 0.75);
-	@include glass-dropdown;
+	background-color: var(--app-background-color);
 	border: 1px solid rgb(from var(--app-text-color) r g b / 0.1);
 	border-radius: 12px;
 	padding: 6px;

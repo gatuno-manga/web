@@ -78,10 +78,6 @@ ul {
 
 .cdk-drop-list-dragging li:not(.cdk-drag-placeholder) {
 	transition: transform var(--motion-cover) var(--motion-ease);
-
-	@media (prefers-reduced-motion: reduce) {
-		transition: none;
-	}
 }
 
 .handle {

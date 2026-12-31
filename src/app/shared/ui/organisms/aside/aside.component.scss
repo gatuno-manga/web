@@ -1,4 +1,3 @@
-@use 'mixins' as *;
 .aside-container {
 	position: fixed;
 	top: 0;
@@ -31,10 +30,6 @@
 	padding: 1.5rem;
 	box-shadow: 0 0 2rem rgb(from var(--black) r g b / 0.5);
 
-	// Glassmorphism effect
-	background-color: rgb(from var(--app-background-color) r g b / 0.95);
-	@include glass-overlay;
-
 	transition: transform var(--motion-drawer-out) var(--motion-ease);
 
 	.open & {
@@ -62,9 +57,6 @@
 
 	.aside-content {
 		padding: 0;
-		background-color: var(--app-background-color);
-		backdrop-filter: none;
-		-webkit-backdrop-filter: none;
 		box-shadow: none;
 	}
 }

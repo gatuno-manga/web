@@ -11,17 +11,24 @@ import {
 	signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ProgressListener } from '@core/http/with-upload-progress';
 import { Cover } from '@models/book.models';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
 import { TextInputComponent } from '@ui/atoms/inputs/text-input/text-input.component';
 import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
+import { UploadPreviewComponent } from '@ui/molecules/upload-preview/upload-preview.component';
 
 export interface CoverEditSaveEvent {
 	id: string;
 	title: string;
 	file?: File;
+	onProgress?: ProgressListener;
+	/** Shows the confirmation; the dialog closes when it ends. */
+	onSaved?: () => Promise<void>;
 }
+
+const CONFIRMATION_MS = 700;
 
 @Component({
 	selector: 'app-cover-edit-modal',
@@ -31,6 +38,7 @@ export interface CoverEditSaveEvent {
 		TextInputComponent,
 		IconsComponent,
 		ImageFallbackDirective,
+		UploadPreviewComponent,
 	],
 	templateUrl: './cover-edit-modal.component.html',
 	styleUrl: './cover-edit-modal.component.scss',
@@ -47,6 +55,13 @@ export class CoverEditModalComponent implements OnInit, OnChanges {
 	previewUrl = signal<string | null>(null);
 
 	isSaving = signal(false);
+	isSaved = signal(false);
+	/** From 0 to 1, while a new image is being sent. */
+	uploadProgress = signal<number | null>(null);
+	saveLabel = computed(() => {
+		if (this.isSaved()) return 'Salvo';
+		return this.isSaving() ? 'Salvando…' : 'Salvar';
+	});
 
 	hasImage = computed(() => !!this.previewUrl());
 
@@ -87,13 +102,24 @@ export class CoverEditModalComponent implements OnInit, OnChanges {
 	async onSave(): Promise<void> {
 		if (this.isSaving()) return;
 
+		const file = this.selectedFile() || undefined;
 		this.isSaving.set(true);
+		if (file) this.uploadProgress.set(0);
 		await this.close()({
 			id: this.cover().id,
 			title: this.editedTitle(),
-			file: this.selectedFile() || undefined,
+			file,
+			onProgress: (progress) => this.uploadProgress.set(progress),
+			onSaved: () => this.confirmSaved(),
 		});
+		this.uploadProgress.set(null);
 		this.isSaving.set(false);
+	}
+
+	private confirmSaved(): Promise<void> {
+		this.uploadProgress.set(null);
+		this.isSaved.set(true);
+		return new Promise((resolve) => setTimeout(resolve, CONFIRMATION_MS));
 	}
 
 	onCancel(): void {

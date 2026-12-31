@@ -14,7 +14,7 @@ Os tokens estão definidos em `public/assets/scss/_color-definitions.scss`.
 - `--app-text-color-secondary`: Texto secundário, descrições ou textos atenuados.
 - `--primary-color`: Cor de destaque e identidade da marca (laranja no dark, lilás no light).
 - `--secondary-color`: Fundo de elementos em destaque secundário (inputs, cards, paginação).
-- `--context-menu-bg`: Fundo base para menus, dropdowns e modais flutuantes.
+- `--context-menu-bg`: Fundo translúcido de painéis dentro da página. Menus, dropdowns e modais são sólidos (seção 7).
 
 ### Tokens Utilitários
 - `--border-color`: Cor padrão para bordas e divisores (substitui `rgba(255,255,255,0.1)`).
@@ -142,3 +142,14 @@ As análises iniciais do sistema detectaram vários antipadrões que vêm sendo 
     outline-offset: 2px;
   }
   ```
+
+---
+
+## 7. Superfícies e Movimento
+
+- **Superfícies sólidas:** cabeçalho, menus e modais usam `--app-background-color` ou `--secondary-color`. O `backdrop-filter` pesa na maioria dos aparelhos e só é usado para esconder conteúdo sensível (mixin `privacy-blur`).
+- **Durações:** use os tokens de `public/assets/scss/_motion.scss` (`--motion-feedback`, `--motion-page` etc.). Todos são multiplicados por `--motion-scale`, que vale 0 quando as animações estão reduzidas.
+- **Animações reduzidas:** a escolha fica em Configurações → Aparência e pode ser diferente da do aparelho. Não use `@media (prefers-reduced-motion)` nos componentes; em TypeScript, consulte `MotionService.reduced()`.
+- **Entrada e saída:** use as classes globais de `_motion.scss` com `animate.enter` e `animate.leave`.
+
+Os componentes desenhados no Figma estão em [`docs/guidelines/figma-componentes.md`](./docs/guidelines/figma-componentes.md).

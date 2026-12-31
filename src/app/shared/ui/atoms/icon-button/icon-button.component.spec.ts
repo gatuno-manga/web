@@ -28,6 +28,29 @@ describe('IconButtonComponent', () => {
 		expect(buttonElement.classList.contains('ghost')).toBeTrue();
 	});
 
+	it('should answer the click that turns it on, but not a state that was loaded', () => {
+		const icon = fixture.nativeElement.querySelector('app-icons');
+		const animate = spyOn(icon, 'animate');
+
+		componentRef.setInput('aria-pressed', true);
+		fixture.detectChanges();
+		expect(animate).not.toHaveBeenCalled();
+
+		componentRef.setInput('aria-pressed', false);
+		fixture.detectChanges();
+		fixture.nativeElement.querySelector('button').click();
+		componentRef.setInput('aria-pressed', true);
+		fixture.detectChanges();
+		expect(animate).toHaveBeenCalledTimes(1);
+
+		fixture.nativeElement.querySelector('button').click();
+		componentRef.setInput('aria-pressed', false);
+		fixture.detectChanges();
+		componentRef.setInput('aria-pressed', true);
+		fixture.detectChanges();
+		expect(animate).toHaveBeenCalledTimes(1);
+	});
+
 	it('should apply overlay variant when specified', () => {
 		componentRef.setInput('variant', 'overlay');
 		fixture.detectChanges();

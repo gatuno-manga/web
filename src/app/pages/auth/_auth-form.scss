@@ -77,18 +77,12 @@
 }
 
 .spinner {
-	animation: spin 1s linear infinite;
+	animation: spin calc(3s - 2s * var(--motion-scale)) linear infinite;
 }
 
 @keyframes spin {
 	to {
 		transform: rotate(360deg);
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.spinner {
-		animation-duration: 3s;
 	}
 }
 

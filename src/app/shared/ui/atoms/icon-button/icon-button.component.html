@@ -1,6 +1,7 @@
 <!-- biome-ignore lint/a11y/useButtonType: dynamic type is bound via attr.type -->
 <button
 	#button
+	(click)="wasClicked = true"
 	[attr.type]="type()"
 	class="icon-button"
 	[disabled]="disabled()"
@@ -12,5 +13,5 @@
 	[attr.aria-controls]="ariaControls()"
 	[attr.aria-pressed]="ariaPressed()"
 >
-	<app-icons [name]="name()" [size]="size()" [color]="color()" />
+	<app-icons #icon [name]="name()" [size]="size()" [color]="color()" />
 </button>

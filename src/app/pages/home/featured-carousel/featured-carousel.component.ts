@@ -11,6 +11,7 @@ import {
 	signal,
 	untracked,
 } from '@angular/core';
+import { MotionService } from '@core/services/theme/motion.service';
 import { BookSummary } from '@models/book.models';
 import { HomeHeroComponent } from '../home-hero/home-hero.component';
 
@@ -45,13 +46,13 @@ export class FeaturedCarouselComponent {
 	protected hasMoved = signal(false);
 	/** Choosing a slide by hand ends the automatic rotation. */
 	private chosen = signal(false);
-	private readonly canRotate =
-		isPlatformBrowser(inject(PLATFORM_ID)) &&
-		!window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
+	private readonly motion = inject(MotionService);
 
 	rotating = computed(
 		() =>
-			this.canRotate &&
+			this.isBrowser &&
+			!this.motion.reduced() &&
 			this.books().length > 1 &&
 			!this.hovered() &&
 			!this.focused() &&

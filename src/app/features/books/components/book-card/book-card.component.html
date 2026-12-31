@@ -1,6 +1,14 @@
 <article class="card" [class.has-flag]="flag()">
 	<div class="frame">
-		<div class="cover">
+		<div class="cover" #cover>
+			@if (reveal()?.pending()) {
+				<app-halftone
+					class="cover-dots"
+					animate.leave="placeholder-leave"
+					[hash]="book().blurHash"
+					[color]="book().dominantColor"
+				/>
+			}
 			@if (offlineCover(); as cover) {
 				<img
 					class="cover-image"
@@ -9,6 +17,7 @@
 					height="248"
 					[alt]="'Capa de ' + book().title"
 					appImageFallback
+					appImageReveal
 				/>
 			} @else if (layout() === 'list' && book().cover; as cover) {
 				<img
@@ -21,6 +30,7 @@
 					[loading]="loading === 'priority' ? undefined : loading"
 					[alt]="'Capa de ' + book().title"
 					appImageFallback
+					appImageReveal
 				/>
 			} @else if (book().cover; as cover) {
 				<img
@@ -33,6 +43,7 @@
 					[loading]="loading === 'priority' ? undefined : loading"
 					[alt]="'Capa de ' + book().title"
 					appImageFallback
+					appImageReveal
 				/>
 			} @else {
 				<img
@@ -70,7 +81,7 @@
 
 	<div class="texts">
 		<h3 class="title">
-			<a class="link" [routerLink]="['/books', book().id]">{{ book().title }}</a>
+			<a class="link" [routerLink]="['/books', book().id]" (click)="travellingCover.choose(book().id, cover)">{{ book().title }}</a>
 		</h3>
 		@if (layout() === 'list' && synopsis()) {
 			<p class="summary">{{ synopsis() }}</p>

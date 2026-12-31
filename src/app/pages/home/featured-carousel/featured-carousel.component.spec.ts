@@ -29,7 +29,9 @@ describe('FeaturedCarouselComponent', () => {
 	const setup = (reducedMotion = false, list = books) => {
 		spyOn(window, 'matchMedia').and.returnValue({
 			matches: reducedMotion,
-		} as MediaQueryList);
+			addEventListener: () => undefined,
+			removeEventListener: () => undefined,
+		} as unknown as MediaQueryList);
 		TestBed.configureTestingModule({
 			imports: [FeaturedCarouselComponent, SharedTestingModule],
 		});

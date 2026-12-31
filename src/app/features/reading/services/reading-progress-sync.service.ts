@@ -8,11 +8,11 @@ import { NetworkStatusService } from '@core/services/realtime/network-status.ser
 import { ENVIRONMENT, Environment } from '@core/tokens/environment.token';
 import { WINDOW } from '@core/tokens/window.token';
 import {
-	RemoteReadingProgress,
+	BookProgressDeletedEvent,
 	SaveProgressDto,
+	ServerProgress,
 	SyncReadingProgressDto,
 	SyncReadingProgressResult,
-	SyncResponse,
 } from '@models/reading-progress-events.model';
 import { buildApiUrl } from '@shared/utils/api-url.utils';
 import {
@@ -21,10 +21,11 @@ import {
 	logWebSocketError,
 } from '@shared/utils/websocket-logger.utils';
 import { IDBPDatabase, openDB } from 'idb';
-import { firstValueFrom, from, of, Subject, Subscription } from 'rxjs';
-import { map, timeout } from 'rxjs/operators';
+import { firstValueFrom, from, merge, of, Subject, Subscription } from 'rxjs';
+import { concatMap, map, timeout } from 'rxjs/operators';
 import { BatchReadResult, ChapterService } from './chapter.service';
 import {
+	PreparedSend,
 	ReadingProgress,
 	ReadingProgressService,
 } from './reading-progress.service';
@@ -33,6 +34,24 @@ export interface SyncStatus {
 	connected: boolean;
 	syncing: boolean;
 	pendingChanges: number;
+}
+
+/**
+ * O que fazer quando o servidor tem uma versão que este envio não conhecia:
+ * quem está lendo agora vale mais; o que ficou na fila cede ao servidor, a não
+ * ser que ele tenha só um envio anterior deste navegador. `stop` é o segundo
+ * envio, que não se repete.
+ */
+type ConflictPolicy = 'resend' | 'follow-server' | 'stop';
+
+interface OpenedProgress {
+	progress: ReadingProgress | undefined;
+	isKnown: boolean;
+}
+
+interface PreparedItem {
+	item: SaveProgressDto;
+	prepared: PreparedSend;
 }
 
 @Injectable({
@@ -68,13 +87,9 @@ export class ReadingProgressSyncService implements OnDestroy {
 	public readonly syncStatus = this._syncStatus.asReadonly();
 
 	// Eventos
-	private progressSyncedSubject = new Subject<RemoteReadingProgress>();
-	private progressDeletedSubject = new Subject<{ chapterId: string }>();
 	private errorSubject = new Subject<{ message: string }>();
 
 	// Observables públicos
-	public progressSynced$ = this.progressSyncedSubject.asObservable();
-	public progressDeleted$ = this.progressDeletedSubject.asObservable();
 	public error$ = this.errorSubject.asObservable();
 
 	constructor(
@@ -105,35 +120,30 @@ export class ReadingProgressSyncService implements OnDestroy {
 	}
 
 	/**
-	 * Data do servidor até onde este navegador já recebeu o progresso da conta.
-	 * O servidor a compara com as datas dele, então nunca vem deste relógio.
+	 * Cursor devolvido pela última sincronização em lote. A lista completa não o
+	 * avança: ela não traz os apagados, que assim nunca seriam recebidos.
 	 */
-	private async readServerSyncDate(
-		userId: string,
-	): Promise<Date | undefined> {
+	private async readCursor(userId: string): Promise<Date | undefined> {
 		try {
 			const db = await this.dbPromise;
-			return await db?.get('keyval', this.serverSyncKey(userId));
+			return await db?.get('keyval', this.cursorKey(userId));
 		} catch (e) {
-			console.error('Failed to load the server sync date from IDB', e);
+			console.error('Failed to load the progress cursor from IDB', e);
 			return undefined;
 		}
 	}
 
-	private async writeServerSyncDate(
-		userId: string,
-		date: Date,
-	): Promise<void> {
+	private async writeCursor(userId: string, cursor: Date): Promise<void> {
 		try {
 			const db = await this.dbPromise;
-			await db?.put('keyval', date, this.serverSyncKey(userId));
+			await db?.put('keyval', cursor, this.cursorKey(userId));
 		} catch (e) {
-			console.error('Failed to save the server sync date to IDB', e);
+			console.error('Failed to save the progress cursor to IDB', e);
 		}
 	}
 
-	private serverSyncKey(userId: string): string {
-		return `server_sync_date_${userId}`;
+	private cursorKey(userId: string): string {
+		return `progress_cursor_${userId}`;
 	}
 
 	ngOnDestroy(): void {
@@ -160,33 +170,66 @@ export class ReadingProgressSyncService implements OnDestroy {
 			},
 		);
 
-		this.mqttSubscription = this.mqttService.progressSynced$.subscribe(
-			async (response: SyncResponse) => {
-				logConnectionEvent(
-					this.serviceName,
-					'event',
-					'Resposta de sincronização recebida via MQTT',
-					LogLevel.DEBUG,
-				);
+		this.mqttSubscription = merge(
+			this.mqttService.progressSynced$.pipe(
+				map((row) => ({ row, userId: this.liveUserId() })),
+				concatMap(({ row, userId }) => this.followLiveRow(row, userId)),
+			),
+			this.mqttService.progressDeleted$.pipe(
+				map((event) => ({ event, userId: this.liveUserId() })),
+				concatMap(({ event: { chapterId, updatedAt }, userId }) =>
+					this.followLiveRow(
+						{
+							chapterId,
+							bookId: '',
+							pageIndex: 0,
+							updatedAt,
+							deleted: true,
+						},
+						userId,
+					),
+				),
+			),
+			this.mqttService.bookProgressDeleted$.pipe(
+				map((event) => ({ event, userId: this.liveUserId() })),
+				concatMap(({ event, userId }) =>
+					this.followBookDeletion(event, userId),
+				),
+			),
+		).subscribe();
+	}
 
-				if (response.success && response.progress) {
-					const progress = response.progress;
-					await this.localProgressService.storeServerProgress(
-						progress,
-					);
-					this.progressSyncedSubject.next(progress);
-				}
+	/** Dono de uma mensagem ao vivo, lido na chegada e não na sua vez. */
+	private liveUserId(): string {
+		return this.localProgressService.getCurrentUserId();
+	}
 
-				if (response.conflict) {
-					logConnectionEvent(
-						this.serviceName,
-						'event',
-						'Conflito de sincronização detectado',
-						LogLevel.WARN,
-					);
-				}
-			},
-		);
+	private async followLiveRow(
+		row: ServerProgress,
+		userId: string,
+	): Promise<void> {
+		try {
+			await this.localProgressService.storeServerProgress(row, userId);
+		} catch (error) {
+			logWebSocketError(
+				this.serviceName,
+				error,
+				'Falha ao gravar o progresso recebido via MQTT',
+			);
+		}
+	}
+
+	private async followBookDeletion(
+		{ bookId, updatedAt }: BookProgressDeletedEvent,
+		userId: string,
+	): Promise<void> {
+		const rows = await this.localProgressService.getAllProgress(userId);
+		for (const row of rows.filter((item) => item.bookId === bookId)) {
+			await this.followLiveRow(
+				{ ...row, updatedAt, deleted: true },
+				userId,
+			);
+		}
 	}
 
 	connect(): void {
@@ -204,10 +247,14 @@ export class ReadingProgressSyncService implements OnDestroy {
 	}
 
 	/**
-	 * Envia um progresso que o chamador já gravou localmente. Nada pode ser
-	 * aguardado antes do POST: ao fechar a aba, só o trecho síncrono roda.
+	 * Envia um progresso que o chamador já gravou localmente.
+	 * @param isPageLeaving nada pode ser aguardado antes do POST: ao fechar a
+	 * aba, só o trecho síncrono roda.
 	 */
-	async saveProgress(progress: SaveProgressDto): Promise<void> {
+	async saveProgress(
+		progress: SaveProgressDto,
+		isPageLeaving = false,
+	): Promise<void> {
 		const progressData = {
 			...progress,
 			timestamp: progress.timestamp ?? Date.now(),
@@ -222,7 +269,12 @@ export class ReadingProgressSyncService implements OnDestroy {
 
 		// Tenta sincronizar via HTTP imediatamente
 		try {
-			await this.syncViaHttp(progressData, userId);
+			await this.syncViaHttp(
+				progressData,
+				userId,
+				'resend',
+				isPageLeaving,
+			);
 			this.forgetPendingChange(progressData);
 		} catch (error) {
 			if (this.isRefused(error)) {
@@ -277,55 +329,92 @@ export class ReadingProgressSyncService implements OnDestroy {
 
 	async getProgress(chapterId: string): Promise<ReadingProgress | undefined> {
 		const userId = this.localProgressService.getCurrentUserId();
-		const localProgress = await this.localProgressService.getProgress(
+		this.localProgressService.setOpening(
 			chapterId,
 			userId,
+			undefined,
+			false,
 		);
+		const { progress, isKnown } = this.canSyncAuthenticated()
+			? await this.openWithServer(chapterId, userId)
+			: await this.openWithoutServer(chapterId, userId);
+		this.localProgressService.setOpening(
+			chapterId,
+			userId,
+			progress?.pageIndex,
+			isKnown,
+		);
+		return progress;
+	}
 
-		if (!this.canSyncAuthenticated()) {
-			return localProgress;
-		}
-
+	private openWithServer(
+		chapterId: string,
+		userId: string,
+	): Promise<OpenedProgress> {
 		// Desistir de esperar não cancela o pedido: ele pode ser o que renova o
 		// token para toda a aba, e a resposta ainda serve à próxima abertura.
 		return firstValueFrom(
-			from(this.fetchProgress(chapterId, userId, localProgress)).pipe(
+			from(this.fetchProgress(chapterId, userId)).pipe(
 				timeout({
 					first: this.OPENING_WAIT_MS,
-					with: () => of(localProgress),
+					with: () => this.openWithoutServer(chapterId, userId),
+				}),
+				// A leitura local também pode não responder.
+				timeout({
+					first: this.OPENING_WAIT_MS + 1_000,
+					with: () => of({ progress: undefined, isKnown: false }),
 				}),
 			),
 		);
 	}
 
+	private async openWithoutServer(
+		chapterId: string,
+		userId: string,
+	): Promise<OpenedProgress> {
+		return {
+			progress: await this.localProgressService.getProgress(
+				chapterId,
+				userId,
+			),
+			isKnown: false,
+		};
+	}
+
 	private async fetchProgress(
 		chapterId: string,
 		userId: string,
-		localProgress: ReadingProgress | undefined,
-	): Promise<ReadingProgress | undefined> {
+	): Promise<OpenedProgress> {
 		try {
 			this.assertCurrentAccount(userId);
 			const remote = await firstValueFrom(
 				this.http
-					.get<{ data: RemoteReadingProgress | null }>(
+					.get<{ data: ServerProgress | null }>(
 						`${this.baseUrl}/chapter/${chapterId}`,
 					)
 					.pipe(map((res) => res.data)),
 			);
+			this.assertCurrentAccount(userId);
 
-			if (!remote) return localProgress;
-
-			return await this.localProgressService.storeServerProgress(
-				remote,
-				userId,
-			);
+			const progress = remote
+				? await this.localProgressService.storeServerProgress(
+						remote,
+						userId,
+						undefined,
+						'opening',
+					)
+				: await this.localProgressService.getProgress(
+						chapterId,
+						userId,
+					);
+			return { progress, isKnown: true };
 		} catch (error) {
 			logWebSocketError(
 				this.serviceName,
 				error,
 				'Falha ao obter progresso do servidor, usando cache local',
 			);
-			return localProgress;
+			return this.openWithoutServer(chapterId, userId);
 		}
 	}
 
@@ -378,7 +467,7 @@ export class ReadingProgressSyncService implements OnDestroy {
 			// Uma troca de conta no meio do envio mudaria o dono do progresso.
 			if (this.userTokenService.userIdSignal() !== userId) return;
 			try {
-				await this.syncViaHttp(progress, userId);
+				await this.syncViaHttp(progress, userId, 'follow-server');
 				this.forgetPendingChange(progress);
 			} catch (error) {
 				logWebSocketError(
@@ -537,22 +626,26 @@ export class ReadingProgressSyncService implements OnDestroy {
 		if (progress.length === 0) return;
 
 		try {
-			const lastSyncAt = await this.readServerSyncDate(userId);
-			let serverDate = lastSyncAt;
+			const lastSyncAt = await this.readCursor(userId);
+			let cursor = lastSyncAt;
 			for (let i = 0; i < progress.length; i += this.MAX_BULK_ROWS) {
-				const batch = progress.slice(i, i + this.MAX_BULK_ROWS);
+				const batch = await this.prepareBatch(
+					progress.slice(i, i + this.MAX_BULK_ROWS),
+					userId,
+				);
+				if (batch.length === 0) continue;
 				const result = await this.syncBulkViaHttp(
 					batch,
 					lastSyncAt,
 					userId,
 				);
 				await this.followBulkResult(batch, result, userId);
-				for (const item of batch) {
+				for (const { item } of batch) {
 					this.pendingChanges.delete(item.chapterId);
 				}
-				serverDate = new Date(result.lastSyncAt);
+				if (result.cursor) cursor = new Date(result.cursor);
 			}
-			if (serverDate) await this.writeServerSyncDate(userId, serverDate);
+			if (cursor) await this.writeCursor(userId, cursor);
 			this.updateSyncStatus({ pendingChanges: this.pendingChanges.size });
 		} catch (error) {
 			logWebSocketError(
@@ -564,30 +657,61 @@ export class ReadingProgressSyncService implements OnDestroy {
 		}
 	}
 
+	private async prepareBatch(
+		progress: SaveProgressDto[],
+		userId: string,
+	): Promise<PreparedItem[]> {
+		const batch = await Promise.all(
+			progress.map(async (item) => ({
+				item,
+				prepared: await this.prepareSend(item, userId),
+			})),
+		);
+		return batch.filter((row): row is PreparedItem => !!row.prepared);
+	}
+
 	/**
-	 * Um conflito não resolve o que só este navegador tem: a linha mais nova do
-	 * servidor pode ser desta mesma conta. Ela continua pendente e vai pelo
-	 * envio individual.
+	 * Num conflito também vale a linha do servidor; o que se baseava num envio
+	 * daqui sem resposta fica pendente para `syncPendingChanges`.
 	 */
 	private async followBulkResult(
-		sent: SaveProgressDto[],
-		{ synced, conflicts }: SyncReadingProgressResult,
+		sent: PreparedItem[],
+		{ synced, results }: SyncReadingProgressResult,
 		userId: string,
 	): Promise<void> {
-		for (const row of synced) {
-			if (row.deleted) continue;
-			const item = sent.find((p) => p.chapterId === row.chapterId);
-			// Na mesma página a API pode responder a linha dela, sem a conclusão.
-			const isAccepted = !item?.completed || row.completed;
-			await this.localProgressService.storeServerProgress(
-				row,
-				userId,
-				isAccepted ? item : undefined,
-			);
+		for (const { index, status, reason, progress } of results) {
+			const { item, prepared } = sent[index];
+			const isConflict = status === 'conflict';
+			if (progress && isConflict && this.isOwnSave(progress, prepared)) {
+				await this.localProgressService.storeStamp(
+					item.chapterId,
+					new Date(progress.updatedAt),
+					item.pageIndex,
+					userId,
+				);
+			} else if (progress) {
+				await this.localProgressService.storeServerProgress(
+					progress,
+					userId,
+					item,
+					isConflict ? 'conflict' : undefined,
+				);
+			} else if (reason === 'chapter_not_found') {
+				await this.localProgressService.dropProgress(
+					item.chapterId,
+					item,
+					userId,
+				);
+			} else {
+				await this.localProgressService.markRefused(
+					item.chapterId,
+					item,
+					userId,
+				);
+			}
 		}
-		for (const { remote } of conflicts) {
-			if (remote.deleted) continue;
-			await this.localProgressService.storeServerProgress(remote, userId);
+		for (const row of synced) {
+			await this.localProgressService.storeServerProgress(row, userId);
 		}
 	}
 
@@ -598,22 +722,43 @@ export class ReadingProgressSyncService implements OnDestroy {
 		}
 	}
 
+	private prepareSend(
+		progress: SaveProgressDto,
+		userId: string,
+	): Promise<PreparedSend | undefined> {
+		return this.localProgressService.prepareSend(
+			progress.chapterId,
+			progress,
+			userId,
+		);
+	}
+
+	/** Outro aparelho parado na mesma página não se distingue de um envio daqui. */
+	private isOwnSave(
+		serverRow: ServerProgress,
+		prepared: PreparedSend | undefined,
+	): boolean {
+		return (
+			!serverRow.deleted &&
+			!!prepared?.unansweredPages.includes(serverRow.pageIndex)
+		);
+	}
+
 	private async syncBulkViaHttp(
-		progress: SaveProgressDto[],
+		batch: PreparedItem[],
 		lastSyncAt: Date | undefined,
 		userId: string,
 	): Promise<SyncReadingProgressResult> {
-		this.assertCurrentAccount(userId);
-		const sanitizedProgress = progress.map((p) => {
-			const { timestamp, ...rest } = p as unknown as Record<
-				string,
-				unknown
-			>;
-			return rest;
-		});
+		const sanitizedProgress = batch.map(
+			({ item: { timestamp, ...rest }, prepared }) => ({
+				...rest,
+				baseUpdatedAt: prepared.stamp,
+			}),
+		);
 
+		this.assertCurrentAccount(userId);
 		const dto: SyncReadingProgressDto = {
-			progress: sanitizedProgress as unknown as SaveProgressDto[],
+			progress: sanitizedProgress,
 			lastSyncAt,
 		};
 
@@ -629,7 +774,7 @@ export class ReadingProgressSyncService implements OnDestroy {
 			logConnectionEvent(
 				this.serviceName,
 				'event',
-				`${progress.length} itens sincronizados em lote via HTTP`,
+				`${batch.length} itens sincronizados em lote via HTTP`,
 				LogLevel.DEBUG,
 			);
 			return response;
@@ -643,55 +788,155 @@ export class ReadingProgressSyncService implements OnDestroy {
 		}
 	}
 
+	/**
+	 * Envia um progresso baseado na última versão do servidor que este navegador
+	 * conhece. Os envios de um capítulo vão um por vez entre abas e Service
+	 * Worker, para que cada um parta da resposta do anterior.
+	 */
 	private async syncViaHttp(
 		progress: SaveProgressDto,
 		userId: string,
+		onConflict: ConflictPolicy,
+		isPageLeaving = false,
+	): Promise<void> {
+		const { chapterId } = progress;
+		if (
+			isPageLeaving &&
+			this.localProgressService.canSendOnLeaving(
+				chapterId,
+				progress,
+				userId,
+			)
+		) {
+			const prepared = this.prepareSend(progress, userId);
+			return this.postProgress(
+				progress,
+				userId,
+				this.localProgressService.getKnownStamp(chapterId, userId),
+				prepared,
+				onConflict,
+			);
+		}
+
+		const send = async () => {
+			// Uma página mais nova pode ter ido durante a espera; esta, com a
+			// versão que ela criou, seria aceita e desfaria a leitura.
+			const prepared = await this.prepareSend(progress, userId);
+			if (!prepared) return;
+			return this.postProgress(
+				progress,
+				userId,
+				prepared.stamp,
+				prepared,
+				onConflict,
+			);
+		};
+		// navigator.locks só existe em contexto seguro (HTTPS ou localhost). Sem
+		// ele, dois envios simultâneos se resolvem como um conflito qualquer.
+		await (navigator.locks
+			? navigator.locks.request(
+					`gatuno-progress-${userId}_${chapterId}`,
+					send,
+				)
+			: send());
+	}
+
+	private async postProgress(
+		progress: SaveProgressDto,
+		userId: string,
+		baseUpdatedAt: Date | undefined,
+		prepared: PreparedSend | Promise<PreparedSend | undefined>,
+		onConflict: ConflictPolicy,
 	): Promise<void> {
 		this.assertCurrentAccount(userId);
+
+		const { chapterId } = progress;
 		const payload = {
-			chapterId: progress.chapterId,
+			chapterId,
 			bookId: progress.bookId,
 			pageIndex: progress.pageIndex,
 			totalPages: progress.totalPages,
 			completed: progress.completed,
+			baseUpdatedAt,
 		};
 
+		let serverRow: ServerProgress;
+		let isConflict = false;
 		try {
-			const saved = await firstValueFrom(
+			serverRow = await firstValueFrom(
 				this.http
-					.post<{ data: RemoteReadingProgress }>(
-						this.baseUrl,
-						payload,
-						{ keepalive: true },
-					)
+					.post<{ data: ServerProgress }>(this.baseUrl, payload, {
+						keepalive: true,
+					})
 					.pipe(map((res) => res.data)),
 			);
-			await this.localProgressService.storeServerProgress(
-				saved,
-				userId,
-				progress,
-			);
-			logConnectionEvent(
-				this.serviceName,
-				'event',
-				`Progresso sincronizado via HTTP: ${progress.chapterId}`,
-				LogLevel.DEBUG,
-			);
 		} catch (error) {
-			logWebSocketError(
-				this.serviceName,
-				error,
-				'Erro ao sincronizar via HTTP',
-			);
-			if (this.isRefused(error)) {
-				await this.localProgressService.markRefused(
-					progress.chapterId,
-					progress,
+			const status =
+				error instanceof HttpErrorResponse ? error.status : undefined;
+			const conflictingRow: ServerProgress | undefined =
+				status === 409
+					? (error as HttpErrorResponse).error?.data
+					: undefined;
+			if (!conflictingRow) {
+				logWebSocketError(
+					this.serviceName,
+					error,
+					'Erro ao sincronizar via HTTP',
+				);
+				if (status === 404) {
+					await this.localProgressService.dropProgress(
+						chapterId,
+						progress,
+						userId,
+					);
+				} else if (this.isRefused(error)) {
+					await this.localProgressService.markRefused(
+						chapterId,
+						progress,
+						userId,
+					);
+				}
+				throw error;
+			}
+
+			const known = await prepared;
+			const isWorthResending =
+				this.isOwnSave(conflictingRow, known) ||
+				(onConflict === 'resend' && known?.isPositionKnown);
+			if (onConflict !== 'stop' && isWorthResending) {
+				await this.localProgressService.storeStamp(
+					chapterId,
+					new Date(conflictingRow.updatedAt),
+					progress.pageIndex,
 					userId,
 				);
+				const again = await this.prepareSend(progress, userId);
+				// Uma página mais nova já foi gravada, e tem o seu próprio envio.
+				if (!again) return;
+				return this.postProgress(
+					progress,
+					userId,
+					again.stamp,
+					again,
+					'stop',
+				);
 			}
-			throw error;
+			serverRow = conflictingRow;
+			isConflict = true;
 		}
+
+		await this.localProgressService.storeServerProgress(
+			serverRow,
+			userId,
+			progress,
+			isConflict ? 'conflict' : undefined,
+		);
+		logConnectionEvent(
+			this.serviceName,
+			'event',
+			`Progresso sincronizado via HTTP: ${chapterId}`,
+			LogLevel.DEBUG,
+		);
 	}
 
 	private async syncAllViaHttp(): Promise<void> {
@@ -700,7 +945,7 @@ export class ReadingProgressSyncService implements OnDestroy {
 			this.assertCurrentAccount(userId);
 			const remoteProgress = await firstValueFrom(
 				this.http
-					.get<{ data: RemoteReadingProgress[] }>(this.baseUrl)
+					.get<{ data: ServerProgress[] }>(this.baseUrl)
 					.pipe(map((res) => res.data)),
 			);
 
@@ -711,16 +956,6 @@ export class ReadingProgressSyncService implements OnDestroy {
 				);
 			}
 
-			if (remoteProgress.length > 0) {
-				const newest = Math.max(
-					...remoteProgress.map((progress) =>
-						new Date(
-							progress.updatedAt ?? progress.timestamp,
-						).getTime(),
-					),
-				);
-				await this.writeServerSyncDate(userId, new Date(newest));
-			}
 			logConnectionEvent(
 				this.serviceName,
 				'event',

@@ -219,6 +219,9 @@ describe('DocumentReaderComponent', () => {
 			await wait(300);
 		};
 
+		// Other specs may leave the page scrolled.
+		beforeEach(() => window.scrollTo(0, 0));
+
 		afterEach(() => {
 			document.documentElement.style.overflowAnchor = '';
 			document.body.style.paddingBottom = '';

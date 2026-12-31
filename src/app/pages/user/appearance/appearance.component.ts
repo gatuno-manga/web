@@ -11,6 +11,10 @@ import {
 import { FormsModule } from '@angular/forms';
 import { LocalStorageService } from '@core/services/storage/local-storage.service';
 import { LanguageService } from '@core/services/theme/language.service';
+import {
+	MotionPreference,
+	MotionService,
+} from '@core/services/theme/motion.service';
 import { SettingsPageComponent } from '@features/user/components/settings-page/settings-page.component';
 import { SettingsRowComponent } from '@features/user/components/settings-row/settings-row.component';
 import { SettingsSectionComponent } from '@features/user/components/settings-section/settings-section.component';
@@ -44,6 +48,7 @@ export class AppearanceComponent implements OnInit, OnDestroy {
 	private readonly localStorage = inject(LocalStorageService);
 	private readonly settingsService = inject(SettingsService);
 	public readonly languageService = inject(LanguageService);
+	protected readonly motion = inject(MotionService);
 
 	isListView = input<boolean>(false);
 
@@ -66,6 +71,11 @@ export class AppearanceComponent implements OnInit, OnDestroy {
 		})),
 	);
 
+	readonly motionOptions = [
+		{ value: 'auto', label: 'Seguir o aparelho' },
+		{ value: 'reduced', label: 'Reduzidas' },
+		{ value: 'full', label: 'Completas' },
+	];
 	readonly listModeOptions = [
 		{ value: 'pagination', label: 'Páginas' },
 		{ value: 'infinite-scroll', label: 'Rolagem contínua' },
@@ -120,6 +130,10 @@ export class AppearanceComponent implements OnInit, OnDestroy {
 			this.settingsService.setDecimalSeparator(value);
 			this.readerSettings.set(this.settingsService.getSettings());
 		}
+	}
+
+	onMotionChange(value: string) {
+		this.motion.setPreference(value as MotionPreference);
 	}
 
 	onModeChange(value: string) {

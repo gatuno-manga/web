@@ -7,6 +7,9 @@ $aside: 300px;
 
 	display: block;
 	width: 100%;
+	// The page slides past the right edge when the side bar closes. `hidden`
+	// would stop the header from sticking.
+	overflow-x: clip;
 
 	@include mobile {
 		--header-height: 60px;
@@ -85,16 +88,10 @@ app-header {
 		width: 0;
 		height: 100dvh;
 		flex-shrink: 0;
-		overflow: hidden;
 	}
 
 	.sidebar-content {
-		position: static;
-		width: $aside;
-		height: 100%;
-		transform: none;
-		transition: none;
-		box-shadow: none;
+		max-width: none;
 	}
 
 	&.sidebar-open {

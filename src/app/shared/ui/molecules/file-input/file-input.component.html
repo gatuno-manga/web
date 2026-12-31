@@ -21,20 +21,46 @@
 		style="display: none"
 	/>
 
-	@if (isLoading()) {
+	@if (isLoading() && !previewUrl()) {
 		<div class="loader-overlay">
-			<div class="shimmer"></div>
 			<app-icons name="loader" class="spin-icon" />
-			<span>Carregando...</span>
+			<span>Enviando…</span>
 		</div>
 	}
 
-	@if (previewUrl() && !isLoading()) {
+	@if (previewUrl(); as preview) {
 		<div class="preview-wrapper">
-			<img [src]="previewUrl()" alt="Preview" class="preview-image" />
-			<div class="remove-btn" (click)="removeFile($event)" title="Remover arquivo">
-				<app-icons name="trash" size="18px" />
-			</div>
+			<img [src]="preview" alt="Preview" class="preview-image" />
+			@if (isLoading()) {
+				@if (localPreviewUrl(); as sent) {
+					<app-upload-preview
+						animate.leave="upload-leave"
+						[src]="sent"
+						[progress]="progress()"
+					/>
+				}
+				<span class="upload-label" aria-hidden="true">{{ uploadLabel() }}</span>
+				<div
+					class="upload-track"
+					role="progressbar"
+					aria-label="Enviando imagem"
+					aria-valuemin="0"
+					aria-valuemax="100"
+					[attr.aria-valuenow]="percent()"
+				>
+					<span [style.scale]="progress() + ' 1'"></span>
+				</div>
+			} @else {
+				@if (failed()) {
+					<div class="upload-failed">
+						<span class="failed-text">Não foi possível enviar</span>
+						<button type="button" class="retry" (click)="onRetry($event)">Tentar de novo</button>
+					</div>
+				}
+				<div class="remove-btn" (click)="removeFile($event)" title="Remover arquivo">
+					<app-icons name="trash" size="18px" />
+				</div>
+			}
 		</div>
 	} @else if (!isLoading()) {
 		<div class="drop-zone">

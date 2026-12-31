@@ -26,7 +26,8 @@ import { FlagPipe } from '@shared/utils/pipes/flag.pipe';
 import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { ImageFallbackDirective } from '@ui/directives/image-fallback.directive';
-import { BlurhashComponent } from '@ui/molecules/blurhash/blurhash.component';
+import { ImageRevealDirective } from '@ui/directives/image-reveal.directive';
+import { HalftoneComponent } from '@ui/molecules/halftone/halftone.component';
 import { firstValueFrom } from 'rxjs';
 import { dayLabel } from './day-label';
 
@@ -55,7 +56,8 @@ interface BookReads {
 @Component({
 	selector: 'app-latest-reads',
 	imports: [
-		BlurhashComponent,
+		HalftoneComponent,
+		ImageRevealDirective,
 		DatePipe,
 		IconButtonComponent,
 		IconsComponent,

@@ -140,10 +140,13 @@
 		</app-switch>
 		<app-switch
 			class="setting-item"
-			[value]="!!s.reduceMotion"
-			(valueChange)="update({ reduceMotion: $event })"
+			[value]="motion.reduced()"
+			(valueChange)="motion.setReduced($event)"
 		>
-			<span class="label">Reduzir animações</span>
+			<span class="label">
+				Reduzir animações
+				<small>Vale para o site inteiro</small>
+			</span>
 		</app-switch>
 	</section>
 }

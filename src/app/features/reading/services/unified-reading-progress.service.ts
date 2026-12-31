@@ -50,7 +50,6 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		private userTokenService: UserTokenService,
 	) {
 		this.isBrowser = isPlatformBrowser(platformId);
-		this.setupSyncListener();
 		this.flushPendingSyncOnPageExit();
 		this.initializeUser();
 
@@ -106,10 +105,6 @@ export class UnifiedReadingProgressService implements OnDestroy {
 	// Mantém compatibilidade com observable se necessário
 	public get syncStatus$() {
 		return signalToObservable(this.syncService.syncStatus);
-	}
-
-	public get progressSynced$() {
-		return this.syncService.progressSynced$;
 	}
 
 	ngOnDestroy(): void {
@@ -238,10 +233,12 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		);
 	}
 
-	private flushPendingSync(): void {
+	private flushPendingSync(isPageLeaving = false): void {
 		const pending = this.pendingSyncData;
 		this.cancelPendingSync();
-		if (pending) void this.syncService.saveProgress(pending);
+		if (pending) {
+			void this.syncService.saveProgress(pending, isPageLeaving);
+		}
 	}
 
 	private flushPendingSyncOfOtherChapter(chapterId: string): void {
@@ -273,7 +270,15 @@ export class UnifiedReadingProgressService implements OnDestroy {
 		}
 
 		// Fallback para local
-		return this.localService.getProgress(chapterId);
+		const userId = this.localService.getCurrentUserId();
+		const progress = await this.localService.getProgress(chapterId, userId);
+		this.localService.setOpening(
+			chapterId,
+			userId,
+			progress?.pageIndex,
+			false,
+		);
+		return progress;
 	}
 
 	/**
@@ -401,16 +406,6 @@ export class UnifiedReadingProgressService implements OnDestroy {
 			),
 		)
 			.pipe(takeUntil(this.destroy$))
-			.subscribe(() => this.flushPendingSync());
-	}
-
-	private setupSyncListener(): void {
-		if (!this.isBrowser) return;
-
-		this.syncService.progressDeleted$
-			.pipe(takeUntil(this.destroy$))
-			.subscribe(async (data: { chapterId: string }) => {
-				await this.localService.deleteProgress(data.chapterId);
-			});
+			.subscribe(() => this.flushPendingSync(true));
 	}
 }

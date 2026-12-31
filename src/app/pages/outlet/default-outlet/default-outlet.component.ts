@@ -41,6 +41,7 @@ export class DefaultOutletComponent {
 	private header = viewChild.required(HeaderComponent);
 	private sidebarContent =
 		viewChild.required<ElementRef<HTMLElement>>('sidebarContent');
+	private content = viewChild.required<ElementRef<HTMLElement>>('content');
 	private scrollSentinel =
 		viewChild.required<ElementRef<HTMLElement>>('scrollSentinel');
 
@@ -57,7 +58,9 @@ export class DefaultOutletComponent {
 
 	openSideNav() {
 		this.sidebarOpen.set(true);
-		this.focusAfterRender(() =>
+		this.slideContent('left');
+		// O botão de menu some quando a sidebar abre, então o foco vai junto.
+		this.afterRender(() =>
 			this.sidebarContent().nativeElement.focus({ preventScroll: true }),
 		);
 	}
@@ -65,12 +68,37 @@ export class DefaultOutletComponent {
 	closeSideNav() {
 		if (!this.sidebarOpen()) return;
 		this.sidebarOpen.set(false);
-		this.focusAfterRender(() => this.header().focusMenuButton());
+		this.slideContent('right');
+		this.afterRender(() => this.header().focusMenuButton());
 	}
 
-	/** O botão de menu some quando a sidebar abre, então o foco vai junto. */
-	private focusAfterRender(focus: () => void) {
-		afterNextRender(focus, { injector: this.injector });
+	private afterRender(callback: () => void) {
+		afterNextRender(callback, { injector: this.injector });
+	}
+
+	/**
+	 * On large screens the sidebar takes room from the page. The page gets its
+	 * new width at once and only moves along with the sidebar, as laying it out
+	 * again on every frame would be slow.
+	 */
+	private slideContent(from: 'left' | 'right') {
+		if (!this.isLargeScreen()) return;
+		this.afterRender(() => {
+			const sidebar = this.sidebarContent().nativeElement;
+			const { transitionDuration, transitionTimingFunction } =
+				getComputedStyle(sidebar);
+			const distance = sidebar.offsetWidth * (from === 'left' ? -1 : 1);
+			this.content().nativeElement.animate(
+				[
+					{ transform: `translateX(${distance}px)` },
+					{ transform: 'none' },
+				],
+				{
+					duration: Number.parseFloat(transitionDuration) * 1000,
+					easing: transitionTimingFunction,
+				},
+			);
+		});
 	}
 
 	private trackScroll() {

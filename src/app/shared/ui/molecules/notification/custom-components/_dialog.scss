@@ -126,11 +126,7 @@
 }
 
 @mixin spinner {
-	animation: dialog-spin 1s linear infinite;
-
-	@media (prefers-reduced-motion: reduce) {
-		animation: none;
-	}
+	animation: dialog-spin calc(1s * var(--motion-scale)) linear infinite;
 
 	@keyframes dialog-spin {
 		to {
