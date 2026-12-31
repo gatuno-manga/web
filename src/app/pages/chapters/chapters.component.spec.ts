@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, input, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { HeaderStateService } from '@core/services/browser/header-state.service';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
@@ -286,32 +286,123 @@ describe('ChaptersComponent', () => {
 		expect(newComponent.bookBlurHash()).toBe('test-hash');
 	});
 
-	it('should not store the first pages in view while the saved position is still loading', async () => {
-		const progressService = TestBed.inject(UnifiedReadingProgressService);
-		let answer!: (progress: { pageIndex: number }) => void;
-		spyOn(progressService, 'getProgress').and.returnValue(
-			new Promise((resolve) => {
-				answer = resolve as typeof answer;
-			}),
-		);
-		const saveSpy = spyOn(progressService, 'saveProgress').and.resolveTo();
-		spyOn<any>(component, 'resolveChapterData').and.resolveTo({
-			id: 'ch-1',
-			bookId: 'book-1',
-			index: 1,
-			contentType: 'image',
-			pages: Array.from({ length: 10 }, () => ({})),
+	describe('storing the page in view', () => {
+		let saveSpy: jasmine.Spy;
+		let answer: (progress: { pageIndex: number }) => void;
+		let loaded: Promise<void>;
+		const show = (pageIndex: number) =>
+			component.onImageProgress({ pageIndex, totalPages: 10 });
+		const savedPages = () =>
+			saveSpy.calls.allArgs().map(([, , pageIndex]) => pageIndex);
+
+		beforeEach(async () => {
+			const progressService = TestBed.inject(
+				UnifiedReadingProgressService,
+			);
+			spyOn(progressService, 'getProgress').and.returnValue(
+				new Promise((resolve) => {
+					answer = resolve as typeof answer;
+				}),
+			);
+			saveSpy = spyOn(progressService, 'saveProgress').and.resolveTo();
+			spyOn<any>(component, 'resolveChapterData').and.resolveTo({
+				id: 'ch-1',
+				bookId: 'book-1',
+				index: 1,
+				contentType: 'image',
+				pages: Array.from({ length: 10 }, () => ({})),
+			});
+			loaded = component.loadChapter('ch-1');
+			while (!component.chapter()) {
+				await new Promise((resolve) => setTimeout(resolve));
+			}
 		});
 
-		const loaded = component.loadChapter('ch-1');
-		await new Promise((resolve) => setTimeout(resolve));
-		component.onImageProgress({ pageIndex: 1, totalPages: 10 });
-		expect(saveSpy).not.toHaveBeenCalled();
+		it('should wait for the saved position, because the first pages in view would win over it', async () => {
+			show(1);
+			expect(saveSpy).not.toHaveBeenCalled();
 
-		answer({ pageIndex: 4 });
-		await loaded;
-		component.onImageProgress({ pageIndex: 5, totalPages: 10 });
-		expect(saveSpy).toHaveBeenCalledOnceWith('ch-1', 'book-1', 5);
+			answer({ pageIndex: 4 });
+			await loaded;
+			show(5);
+			expect(saveSpy).toHaveBeenCalledOnceWith('ch-1', 'book-1', 5);
+		});
+
+		it('should follow the reader back as well as forward', async () => {
+			answer({ pageIndex: 4 });
+			await loaded;
+			for (const page of [4, 5, 3, 3, 2]) show(page);
+
+			expect(savedPages()).toEqual([5, 3, 2]);
+		});
+
+		it('should not take the way down to the saved page for going back', async () => {
+			answer({ pageIndex: 4 });
+			await loaded;
+			for (const page of [0, 1, 4, 3]) show(page);
+
+			expect(savedPages()).toEqual([3]);
+		});
+
+		it('should save going back in a text, which opens up to one page before the saved one', async () => {
+			answer({ pageIndex: 4 });
+			await loaded;
+			show(3);
+			expect(savedPages()).toEqual([]);
+
+			show(2);
+			expect(savedPages()).toEqual([2]);
+		});
+
+		for (const contentType of ['text', 'document'] as const) {
+			describe(`in a ${contentType} chapter that waits for the reader to move`, () => {
+				const report = (pageIndex: number, scrollPercentage: number) =>
+					component.onTextProgress({
+						pageIndex,
+						totalPages: 10,
+						scrollPercentage,
+					});
+				let markSpy: jasmine.Spy;
+
+				beforeEach(() => {
+					markSpy = spyOn(
+						TestBed.inject(UnifiedReadingProgressService),
+						'markChapterRead',
+					).and.resolveTo();
+					component.chapter.update(
+						(chapter) => chapter && { ...chapter, contentType },
+					);
+					component['isWaitingForReader'] = true;
+				});
+
+				it('should not take the move for reaching the saved page', async () => {
+					answer({ pageIndex: 6 });
+					await loaded;
+					report(0, 90);
+					expect(markSpy).not.toHaveBeenCalled();
+
+					component.onReaderMove();
+					report(2, 20);
+
+					expect(markSpy).toHaveBeenCalledOnceWith('ch-1');
+					expect(savedPages()).toEqual([]);
+					report(6, 60);
+					report(7, 70);
+					expect(savedPages()).toEqual([7]);
+				});
+
+				it('should still wait for the saved position after a move', async () => {
+					component.onReaderMove();
+					report(1, 10);
+					expect(savedPages()).toEqual([]);
+
+					answer({ pageIndex: 6 });
+					await loaded;
+					report(2, 20);
+					expect(savedPages()).toEqual([]);
+				});
+			});
+		}
 	});
 
 	describe('restoring the saved position', () => {
@@ -1325,6 +1416,86 @@ describe('ChaptersComponent', () => {
 				expect(read).toBeLessThan(0.8);
 				expect(progress.markChapterRead).not.toHaveBeenCalled();
 			});
+
+			it('should stay finished when the reader scrolls while the next chapter is on its way', async () => {
+				let finishSave = () => {};
+				(progress.saveProgressImmediate as jasmine.Spy).and.returnValue(
+					new Promise<void>((resolve) => {
+						finishSave = resolve;
+					}),
+				);
+				const navigate = spyOn(
+					TestBed.inject(Router),
+					'navigate',
+				).and.resolveTo(true);
+				await open();
+				await pause();
+				component.onImageProgress({ pageIndex: 4, totalPages: 5 });
+				const saves = progress.saveProgress as jasmine.Spy;
+				saves.calls.reset();
+
+				component.chapter.update(
+					(chapter) => chapter && { ...chapter, next: 'c2' },
+				);
+				const leaving = component.nextPage();
+				await settle();
+				expect(progress.saveProgressImmediate).toHaveBeenCalled();
+				component.onImageProgress({ pageIndex: 3, totalPages: 5 });
+				expect(saves).not.toHaveBeenCalled();
+
+				// The reader may open a chapter from the list before that.
+				await open();
+				component.onImageProgress({ pageIndex: 2, totalPages: 5 });
+				expect(saves).toHaveBeenCalledOnceWith('c1', 'b1', 2);
+
+				finishSave();
+				await leaving;
+				expect(navigate).toHaveBeenCalled();
+			});
+
+			// It starts over at the top, but nobody has read the first page again.
+			for (const { name, reload } of [
+				{ name: 'a download replaced it', reload: resume },
+				{
+					name: 'the server changed it',
+					reload: async () => {
+						component.refreshChapter();
+						// So fast that the same reader stays on the screen.
+						while (!component.chapter()) {
+							await new Promise((resolve) => setTimeout(resolve));
+						}
+					},
+				},
+			]) {
+				it(`should keep the last page saved when ${name}`, async () => {
+					(progress.getProgress as jasmine.Spy).and.resolveTo({
+						pageIndex: 4,
+					} as any);
+					save.and.callFake(async () => {
+						saved = {
+							...whole,
+							pageKeys: ['a', 'b', 'c', 'd', 'e'],
+						};
+						return true;
+					});
+					await openFromCopy();
+					await pause();
+					component.imageReader?.scrollToPage(4);
+					await pause();
+					const saves = progress.saveProgress as jasmine.Spy;
+					expect(saves.calls.mostRecent().args[2]).toBe(4);
+					await reload();
+					await settle();
+					await pause();
+					await pause();
+					expect(window.scrollY).toBe(0);
+					expect(saves.calls.mostRecent().args[2]).toBe(4);
+
+					component.imageReader?.scrollToPage(1);
+					await pause();
+					expect(saves.calls.mostRecent().args[2]).toBe(1);
+				});
+			}
 
 			it('should count it as read once the reader scrolls', async () => {
 				await resumeAtTheEnd();

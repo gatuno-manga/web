@@ -9,8 +9,7 @@ import { MqttService } from '@core/services/realtime/mqtt.service';
 import { NetworkStatusService } from '@core/services/realtime/network-status.service';
 import { ENVIRONMENT } from '@core/tokens/environment.token';
 import { WINDOW } from '@core/tokens/window.token';
-import { SyncResponse } from '@models/reading-progress-events.model';
-import { BehaviorSubject, Subject } from 'rxjs';
+import { BehaviorSubject, EMPTY, Subject } from 'rxjs';
 import {
 	ReadingProgress,
 	ReadingProgressService,
@@ -53,6 +52,11 @@ describe('ReadingProgressSyncService', () => {
 				'storeServerProgress',
 				'markRefused',
 				'isGuestUser',
+				'getKnownStamp',
+				'prepareSend',
+				'setOpening',
+				'canSendOnLeaving',
+				'dropProgress',
 				'enqueueSync',
 				'getUnsentProgress',
 				'getCurrentUserId',
@@ -61,6 +65,11 @@ describe('ReadingProgressSyncService', () => {
 				'removePendingReadMarks',
 			],
 		);
+		localProgressSpy.canSendOnLeaving.and.returnValue(true);
+		localProgressSpy.prepareSend.and.resolveTo({
+			unansweredPages: [],
+			isPositionKnown: true,
+		});
 		localProgressSpy.getUnsentProgress.and.resolveTo([]);
 		localProgressSpy.enqueuePendingReadMark.and.returnValue(
 			Promise.resolve(),
@@ -91,7 +100,9 @@ describe('ReadingProgressSyncService', () => {
 			'MqttService',
 			['connect', 'disconnect', 'isConnected'],
 			{
-				progressSynced$: new Subject<SyncResponse>(),
+				progressSynced$: EMPTY,
+				progressDeleted$: EMPTY,
+				bookProgressDeleted$: EMPTY,
 				connected$: connectedSubject.asObservable(),
 			},
 		);
@@ -149,7 +160,9 @@ describe('ReadingProgressSyncService', () => {
 		expect(service.syncStatus().connected).toBe(true);
 	});
 
-	it('should send progress in the same task, with a request that outlives the page', () => {
+	it('should send in the same task when the page is leaving, with a request that outlives it', () => {
+		const lastVersion = new Date('2026-01-01');
+		localProgressServiceSpy.getKnownStamp.and.returnValue(lastVersion);
 		const progressData = {
 			chapterId: 'c1',
 			bookId: 'b1',
@@ -157,11 +170,12 @@ describe('ReadingProgressSyncService', () => {
 			timestamp: Date.now(),
 		};
 
-		service.saveProgress(progressData);
+		service.saveProgress(progressData, true);
 
 		const req = httpMock.expectOne('users/me/reading-progress');
 		expect(req.request.method).toBe('POST');
 		expect(req.request.keepalive).toBeTrue();
+		expect(req.request.body.baseUpdatedAt).toBe(lastVersion);
 		req.flush({ data: progressData });
 	});
 
@@ -173,7 +187,7 @@ describe('ReadingProgressSyncService', () => {
 			timestamp: Date.now(),
 		};
 
-		service.saveProgress(progressData);
+		service.saveProgress(progressData, true);
 
 		const req = httpMock.expectOne('users/me/reading-progress');
 		req.error(new ProgressEvent('Network error'));
@@ -192,7 +206,10 @@ describe('ReadingProgressSyncService', () => {
 	}));
 
 	it('should not queue the token of another account with a page of the one that read it', fakeAsync(() => {
-		service.saveProgress({ chapterId: 'c1', bookId: 'b1', pageIndex: 1 });
+		service.saveProgress(
+			{ chapterId: 'c1', bookId: 'b1', pageIndex: 1 },
+			true,
+		);
 		const spyOnProperty = (name: 'accessToken' | 'userIdSignal') =>
 			Object.getOwnPropertyDescriptor(_userTokenServiceSpy, name)
 				?.get as jasmine.Spy;
@@ -212,7 +229,10 @@ describe('ReadingProgressSyncService', () => {
 	}));
 
 	it('should not queue a page the server refuses', fakeAsync(() => {
-		service.saveProgress({ chapterId: 'c1', bookId: 'b1', pageIndex: 1 });
+		service.saveProgress(
+			{ chapterId: 'c1', bookId: 'b1', pageIndex: 1 },
+			true,
+		);
 		httpMock
 			.expectOne('users/me/reading-progress')
 			.flush(null, { status: 400, statusText: 'Bad Request' });
@@ -227,7 +247,10 @@ describe('ReadingProgressSyncService', () => {
 		backgroundSyncServiceSpy.register.and.rejectWith(
 			new Error('Permission denied'),
 		);
-		service.saveProgress({ chapterId: 'c1', bookId: 'b1', pageIndex: 1 });
+		service.saveProgress(
+			{ chapterId: 'c1', bookId: 'b1', pageIndex: 1 },
+			true,
+		);
 		httpMock
 			.expectOne('users/me/reading-progress')
 			.error(new ProgressEvent('Network error'));
@@ -240,12 +263,15 @@ describe('ReadingProgressSyncService', () => {
 
 	it('should not queue a page that failed after a newer one was sent', fakeAsync(() => {
 		const save = (pageIndex: number) =>
-			service.saveProgress({
-				chapterId: 'c1',
-				bookId: 'b1',
-				pageIndex,
-				timestamp: pageIndex,
-			});
+			service.saveProgress(
+				{
+					chapterId: 'c1',
+					bookId: 'b1',
+					pageIndex,
+					timestamp: pageIndex,
+				},
+				true,
+			);
 		save(1);
 		save(2);
 		const [older, newer] = httpMock.match('users/me/reading-progress');

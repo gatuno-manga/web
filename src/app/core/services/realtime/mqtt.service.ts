@@ -24,7 +24,11 @@ import {
 	UpdateFailedEvent,
 	UpdateStartedEvent,
 } from '@models/book-events.model';
-import { SyncResponse } from '@models/reading-progress-events.model';
+import {
+	BookProgressDeletedEvent,
+	ProgressDeletedEvent,
+	ServerProgress,
+} from '@models/reading-progress-events.model';
 import {
 	isValidTransition,
 	WebSocketConnectionState,
@@ -50,7 +54,7 @@ export type MqttPayloadData =
 	| UpdateCompletedEvent
 	| UpdateFailedEvent
 	| UpdateStartedEvent
-	| SyncResponse
+	| ServerProgress
 	| object
 	| string
 	| number
@@ -116,8 +120,10 @@ export class MqttService implements OnDestroy {
 	private chapterScrapingStartedSubject = new Subject<ScrapingEvent>();
 	private chapterScrapingCompletedSubject = new Subject<ScrapingEvent>();
 	private chapterScrapingFailedSubject = new Subject<ScrapingEvent>();
-	private progressSyncedSubject = new Subject<SyncResponse>();
-	private progressDeletedSubject = new Subject<unknown>();
+	private progressSyncedSubject = new Subject<ServerProgress>();
+	private progressDeletedSubject = new Subject<ProgressDeletedEvent>();
+	private bookProgressDeletedSubject =
+		new Subject<BookProgressDeletedEvent>();
 	private bookLikedSubject = new Subject<unknown>();
 	private bookUnlikedSubject = new Subject<unknown>();
 	private bookDeletedSubject = new Subject<unknown>();
@@ -150,6 +156,8 @@ export class MqttService implements OnDestroy {
 		this.chapterScrapingFailedSubject.asObservable();
 	public progressSynced$ = this.progressSyncedSubject.asObservable();
 	public progressDeleted$ = this.progressDeletedSubject.asObservable();
+	public bookProgressDeleted$ =
+		this.bookProgressDeletedSubject.asObservable();
 	public bookLiked$ = this.bookLikedSubject.asObservable();
 	public bookUnliked$ = this.bookUnlikedSubject.asObservable();
 	public bookDeleted$ = this.bookDeletedSubject.asObservable();
@@ -687,11 +695,18 @@ export class MqttService implements OnDestroy {
 				// Progresso pessoal
 				case 'progress:synced':
 					this.progressSyncedSubject.next(
-						data.payload as SyncResponse,
+						data.payload as ServerProgress,
 					);
 					break;
 				case 'progress:deleted':
-					this.progressDeletedSubject.next(data.payload);
+					this.progressDeletedSubject.next(
+						data.payload as ProgressDeletedEvent,
+					);
+					break;
+				case 'progress:book:deleted':
+					this.bookProgressDeletedSubject.next(
+						data.payload as BookProgressDeletedEvent,
+					);
 					break;
 			}
 		} catch (e) {
