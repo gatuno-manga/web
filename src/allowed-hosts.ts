@@ -57,3 +57,22 @@ export function validateRequestHost(
 		return null;
 	}
 }
+
+/** Whether a host accepted by `validateRequestHost` matches an `ALLOWED_HOSTS` entry. */
+export function isHostAllowed(host: string, allowedHosts: string[]): boolean {
+	const { hostname } = new URL(`http://${host}`);
+	return allowedHosts.some((allowed) =>
+		allowed.startsWith('*.')
+			? hostname.endsWith(allowed.slice(1))
+			: hostname === allowed,
+	);
+}
+
+/**
+ * Whether the target of a request is a plain path. The server joins it to the
+ * host to build the URL of the page, so `http://other/` or `//other/` would
+ * carry a second host.
+ */
+export function isPathTarget(target: string): boolean {
+	return /^\/(?![/\\])/.test(target);
+}

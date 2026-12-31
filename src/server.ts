@@ -8,7 +8,12 @@ import {
 import compression from 'compression';
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import { parseAllowedHosts, validateRequestHost } from './allowed-hosts';
+import {
+	isHostAllowed,
+	isPathTarget,
+	parseAllowedHosts,
+	validateRequestHost,
+} from './allowed-hosts';
 import type { SsrRequestContext } from './app/app.config.server';
 import { compressedHashedFiles } from './compressed-files';
 import { cacheControlFor, looksLikeFile } from './static-files';
@@ -67,12 +72,19 @@ app.get('/api/{*splat}', (_req, res) => {
 });
 
 app.get('/{*splat}', (req, res, next) => {
+	if (!isPathTarget(req.originalUrl)) {
+		res.status(400).send('Invalid request target');
+		return;
+	}
+
 	if (looksLikeFile(req.path)) {
 		res.status(404).set('Cache-Control', 'no-cache').send('Not found');
 		return;
 	}
 
-	if (!validateRequestHost(req.headers.host)) {
+	const host = validateRequestHost(req.headers.host);
+	// The engine also rejects a host that is not allowed, but logs an error for each request.
+	if (!host || (allowedHosts && !isHostAllowed(host, allowedHosts))) {
 		res.status(400).send('Invalid Host header');
 		return;
 	}
