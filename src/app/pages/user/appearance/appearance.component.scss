@@ -1,4 +1,5 @@
 @use 'color-definitions';
+@use 'motion';
 @use '../../../features/user/styles/settings';
 
 .themes {
@@ -126,6 +127,7 @@ input:focus-visible ~ .name {
 		color: var(--app-text-color);
 		cursor: pointer;
 		touch-action: manipulation;
+		@include motion.feedback;
 
 		@include settings.focus-ring;
 

@@ -1,4 +1,5 @@
 @use 'mixins';
+@use 'motion';
 
 :host {
 	display: flex;
@@ -22,7 +23,7 @@
 }
 
 .fade-in {
-	animation: fade-in 0.2s ease-out;
+	animation: fade-in var(--motion-cover) var(--motion-ease);
 }
 
 @keyframes fade-in {
@@ -136,7 +137,7 @@
 	font-size: 14px;
 	font-weight: 600;
 	line-height: 1.2;
-	transition: filter 0.2s ease-out, background-color 0.2s ease-out;
+	@include motion.feedback;
 
 	&:focus-visible {
 		outline: 2px solid var(--app-text-color);
@@ -240,11 +241,5 @@
 		&--secondary {
 			display: none;
 		}
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.fade-in {
-		animation: none;
 	}
 }

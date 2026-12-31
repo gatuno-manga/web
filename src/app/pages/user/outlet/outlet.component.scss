@@ -1,3 +1,4 @@
+@use 'motion';
 @use '../../../features/user/styles/settings';
 
 :host {
@@ -73,7 +74,7 @@ nav {
 		line-height: 1.2;
 		text-align: left;
 		cursor: pointer;
-		transition: background-color 0.2s ease;
+		@include motion.feedback;
 
 		&:hover {
 			background-color: var(--hover-color);

@@ -25,7 +25,6 @@
 	border: none;
 	background: none;
 	cursor: pointer;
-	transition: width 0.2s ease-out;
 
 	&::before {
 		content: '';
@@ -33,12 +32,18 @@
 		height: 8px;
 		border-radius: 4px;
 		background-color: var(--app-text-color-secondary);
+		transition: background-color var(--motion-feedback) var(--motion-ease);
+	}
+
+	&:hover::before {
+		background-color: var(--app-text-color);
 	}
 
 	&--active {
 		width: 32px;
 
-		&::before {
+		&::before,
+		&:hover::before {
 			background-color: var(--primary-color);
 		}
 	}
@@ -50,11 +55,5 @@
 			outline: 2px solid var(--app-text-color);
 			outline-offset: 2px;
 		}
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.dot {
-		transition: none;
 	}
 }
