@@ -1,96 +1,32 @@
 <div
-	class="source-add-modal-content"
+	class="dialog"
 	role="dialog"
-	aria-labelledby="source-add-title"
+	aria-modal="true"
+	aria-labelledby="sources-title"
+	(keydown.escape)="onCancel()"
 >
-	<div class="settings-header">
-		<h2 id="source-add-title">Gerenciar Fontes</h2>
+	<header>
+		<h2 id="sources-title">Fontes</h2>
+		<p>A primeira da lista é a principal. Arraste para mudar a ordem.</p>
+	</header>
+
+	<div class="body">
+		<h3>Endereços</h3>
+		<app-source-list [(urls)]="urls" />
 	</div>
 
-	<div class="settings-body">
-		<div class="priority-notice">
-			<app-icons name="alert-circle" size="18" />
-			<span>Arraste os itens para definir a ordem de prioridade. A primeira fonte será a principal.</span>
-		</div>
-
-		<div class="scrollable-list">
-			<div class="sources-list" cdkDropList (cdkDropListDropped)="onDrop($event)">
-				@for (url of urls(); track url; let i = $index) {
-					<div class="source-item" cdkDrag cdkDragHandle>
-						<div class="drag-handle">
-							<app-icons name="list" size="20" />
-						</div>
-						<div class="source-info">
-							<span class="host">{{ url | urlTransform }}</span>
-							<span class="full-url">{{ url }}</span>
-						</div>
-						<button type="button" class="remove-btn" (click)="removeSource(i); $event.stopPropagation()" title="Remover fonte">
-							<app-icons name="trash" size="18" />
-						</button>
-					</div>
-				} @empty {
-					<div class="empty-state">
-						<p>Nenhuma fonte adicionada.</p>
-					</div>
-				}
-			</div>
-		</div>
-
-		<div class="add-section">
-			<div class="setting-item column">
-				<div class="input-row">
-					<app-input
-						type="text"
-						id="sourceUrl"
-						[ngModel]="newUrl()"
-						(ngModelChange)="newUrl.set($event)"
-						placeholder="URL da nova Fonte"
-						(blur)="validateUrl()"
-						(keyup.enter)="addSource()"
-						[disabled]="isLoading()"
-						leftIcon="globe"
-						aria-describedby="url-error url-help"
-					/>
-					<app-button
-						variant="primary"
-						(click)="addSource()"
-						[disabled]="isLoading() || !newUrl().trim()"
-					>
-						<app-icons name="plus" size="20" />
-					</app-button>
-				</div>
-				@if (urlError()) {
-					<span id="url-error" class="error" role="alert">
-						<app-icons name="alert-circle" size="16" />
-						{{ urlError() }}
-					</span>
-				}
-				<span id="url-help" class="help-text">
-					Insira a URL completa da fonte original (ex:
-					https://example.com/manga).
-				</span>
-			</div>
-		</div>
-	</div>
-
-	<div class="settings-footer">
+	<div class="actions">
 		<app-button
 			variant="outline"
+			tone="neutral"
+			appearance="atom"
+			[disabled]="isSaving()"
 			(click)="onCancel()"
-			[disabled]="isLoading()"
-		>
-			Cancelar
-		</app-button>
+		>Cancelar</app-button>
 		<app-button
-			variant="primary"
+			appearance="atom"
+			[disabled]="isSaving()"
 			(click)="onSave()"
-			[disabled]="isLoading()"
-		>
-			@if (isLoading()) {
-				<span>Salvando...</span>
-			} @else {
-				<span>Salvar Alterações</span>
-			}
-		</app-button>
+		>{{ isSaving() ? 'Salvando…' : 'Salvar' }}</app-button>
 	</div>
 </div>

@@ -1,54 +1,43 @@
-import { CommonModule } from '@angular/common';
+import { A11yModule } from '@angular/cdk/a11y';
 import {
+	AfterViewInit,
 	ChangeDetectionStrategy,
 	Component,
-	HostListener,
+	ElementRef,
+	inject,
 	input,
 	output,
 	signal,
 } from '@angular/core';
-import { ImageMetadata } from '@models/book.models';
 import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
-import { BlurhashComponent } from '@ui/molecules/blurhash/blurhash.component';
 
 @Component({
 	selector: 'app-image-viewer',
-	standalone: true,
-	imports: [CommonModule, IconButtonComponent, BlurhashComponent],
+	imports: [A11yModule, IconButtonComponent],
 	templateUrl: './image-viewer.component.html',
 	styleUrl: './image-viewer.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
+	host: {
+		popover: 'manual',
+		'(document:keydown.escape)': 'close.emit()',
+	},
 })
-export class ImageViewerComponent {
+export class ImageViewerComponent implements AfterViewInit {
+	private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
 	imageUrl = input('');
 	imageTitle = input('');
 	imageDescription = input('');
-	blurHash = input<string>();
-	metadata = input<ImageMetadata>();
 	close = output<void>();
-
-	@HostListener('document:keydown.escape')
-	onEscapeKey() {
-		this.closeViewer();
-	}
 
 	isImageLoaded = signal(false);
 
-	onImageLoad() {
-		this.isImageLoaded.set(true);
-	}
-
-	closeViewer() {
-		this.close.emit();
+	/** A popover, because the page it opens from is stacked under the header. */
+	ngAfterViewInit() {
+		this.host.nativeElement.showPopover?.();
 	}
 
 	onBackdropClick(event: MouseEvent) {
-		if (
-			(event.target as HTMLElement).classList.contains(
-				'image-viewer-backdrop',
-			)
-		) {
-			this.closeViewer();
-		}
+		if (event.target === event.currentTarget) this.close.emit();
 	}
 }

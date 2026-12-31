@@ -72,7 +72,7 @@
 	cursor: pointer;
 	border-radius: var(--select-radius);
 	border: 1.5px solid var(--border-color);
-	background-color: var(--secondary-color);
+	background-color: var(--select-background, var(--secondary-color));
 	transition: background-color var(--motion-feedback) var(--motion-ease);
 	position: relative;
 
@@ -147,6 +147,7 @@
 
 .selected-value {
 	flex: 1;
+	font-family: var(--select-font-family, var(--font-display));
 	font-size: var(--select-font);
 	color: var(--app-text-color);
 	overflow: hidden;
@@ -156,6 +157,12 @@
 
 	&.placeholder {
 		color: var(--app-text-color-muted);
+		// The global .placeholder paints a loading skeleton.
+		background: none;
+
+		&::after {
+			content: none;
+		}
 	}
 }
 

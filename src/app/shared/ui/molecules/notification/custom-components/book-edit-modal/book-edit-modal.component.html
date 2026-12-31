@@ -1,245 +1,220 @@
-<div class="book-edit-modal-content" role="dialog" aria-labelledby="book-edit-title">
-	<div class="modal-header">
-		<h2 id="book-edit-title">Editar Livro: {{ book().title }}</h2>
-	</div>
+<div
+	class="dialog"
+	role="dialog"
+	aria-modal="true"
+	aria-labelledby="book-edit-title"
+	(keydown.escape)="onCancel()"
+>
+	<header>
+		<h2 id="book-edit-title">Editar livro</h2>
+		<p>{{ book().title }}</p>
+	</header>
 
-	<div class="modal-body">
-		@if (isLoading()) {
-			<div class="loading-state">
-				<app-icons name="loader" size="48" class="spin" />
-				<p>Carregando dados mestre...</p>
-			</div>
-		} @else {
-			<div class="tabs-header">
-				<button type="button" class="tab-btn" [class.active]="activeTab() === 'Básico'" (click)="activeTab.set('Básico')">Básico</button>
-				<button type="button" class="tab-btn" [class.active]="activeTab() === 'Sinopses'" (click)="activeTab.set('Sinopses')">Sinopses</button>
-				<button type="button" class="tab-btn" [class.active]="activeTab() === 'Categorias'" (click)="activeTab.set('Categorias')">Categorias</button>
-				<button type="button" class="tab-btn" [class.active]="activeTab() === 'Links'" (click)="activeTab.set('Links')">Links</button>
-			</div>
-
-			<form [formGroup]="editForm" class="edit-form">
-				<!-- Basic Info Section -->
-				@if (activeTab() === 'Básico') {
-					<section class="form-section fade-in">
-						<h3>Informações Básicas</h3>
-						<div class="input-grid">
-							<div class="grid-span-2">
-								<app-input
-									type="text"
-									id="title"
-									formControlName="title"
-									placeholder="Título do Livro"
-									label="Título"
-									[errors]="$safeNavigationMigration(editForm.get('title')?.errors)"
-									[touched]="editForm.get('title')?.touched || false"
-								/>
-							</div>
-							<app-input
-								type="number"
-								id="publication"
-								formControlName="publication"
-								placeholder="Ex: 2024"
-								label="Ano de Publicação"
-								[errors]="$safeNavigationMigration(editForm.get('publication')?.errors)"
-								[touched]="editForm.get('publication')?.touched || false"
-							/>
-							<app-select
-								id="type"
-								formControlName="type"
-								[options]="bookTypes"
-								placeholder="Tipo de Livro"
-							/>
-							<app-select
-								id="originalLanguageCode"
-								formControlName="originalLanguageCode"
-								[options]="languageCodes"
-								placeholder="Idioma Original"
-							/>
-						</div>
-					</section>
-				}
-
-				<!-- Multilingual Synopses Section -->
-				@if (activeTab() === 'Sinopses') {
-					<section class="form-section fade-in">
-						<h3>Sinopses (Multilíngues)</h3>
-						<div class="list-manager">
-							<div class="scrollable-list" cdkDropList (cdkDropListDropped)="onLocalizedDescriptionDrop($event)">
-								@for (desc of localizedDescriptions(); track $index; let i = $index) {
-									<div class="list-item synopsis-item" cdkDrag>
-										<div class="drag-handle" cdkDragHandle>
-											<app-icons name="list" size="20" />
-										</div>
-										<div class="synopsis-content">
-											<app-select
-												[ngModel]="desc.languageCode"
-												(ngModelChange)="updateLocalizedDescriptionLang(i, $event)"
-												[ngModelOptions]="{standalone: true}"
-												[options]="languageCodes"
-												placeholder="Idioma"
-											/>
-											<app-text-area
-												[ngModel]="desc.description"
-												(ngModelChange)="updateLocalizedDescriptionText(i, $event)"
-												[ngModelOptions]="{standalone: true}"
-												placeholder="Sinopse neste idioma..."
-												[rows]="4"
-											/>
-										</div>
-										<button type="button" class="remove-btn" (click)="removeLocalizedDescription(i)">
-											<app-icons name="trash" size="18" />
-										</button>
-									</div>
-								}
-							</div>
-							<div class="add-row">
-								<app-button variant="outline" (click)="addLocalizedDescription()">
-									<app-icons name="plus" size="20" />
-									Adicionar Sinopse
-								</app-button>
-							</div>
-						</div>
-					</section>
-				}
-
-				<!-- Search Terms & Original URLs (Links Tab) -->
-				@if (activeTab() === 'Links') {
-					<div class="fade-in">
-						<section class="form-section">
-							<h3>Termos de Busca / Sinônimos</h3>
-							<div class="list-manager">
-								<div class="scrollable-list" cdkDropList (cdkDropListDropped)="onSearchTermDrop($event)">
-									@for (term of searchTerms(); track term; let i = $index) {
-										<div class="list-item" cdkDrag>
-											<div class="drag-handle" cdkDragHandle>
-												<app-icons name="list" size="20" />
-											</div>
-											<span class="item-text">{{ term }}</span>
-											<button type="button" class="remove-btn" (click)="removeSearchTerm(i)">
-												<app-icons name="trash" size="18" />
-											</button>
-										</div>
-									}
-								</div>
-								<div class="add-row">
-									<app-input
-										type="text"
-										[ngModel]="newSearchTerm()"
-										(ngModelChange)="newSearchTerm.set($event)"
-										[ngModelOptions]="{standalone: true}"
-										placeholder="Novo termo de busca"
-										[showLabel]="false"
-										(keyup.enter)="addSearchTerm()"
-									/>
-									<app-button variant="primary" (click)="addSearchTerm()" [disabled]="!newSearchTerm().trim()">
-										<app-icons name="plus" size="20" />
-									</app-button>
-								</div>
-							</div>
-						</section>
-
-						<section class="form-section">
-							<h3>Fontes Originais</h3>
-							<div class="list-manager">
-								<div class="scrollable-list" cdkDropList (cdkDropListDropped)="onUrlDrop($event)">
-									@for (url of originalUrls(); track url; let i = $index) {
-										<div class="list-item" cdkDrag>
-											<div class="drag-handle" cdkDragHandle>
-												<app-icons name="list" size="20" />
-											</div>
-											<div class="item-info">
-												<span class="host">{{ url | urlTransform }}</span>
-												<span class="full-url">{{ url }}</span>
-											</div>
-											<button type="button" class="remove-btn" (click)="removeUrl(i)">
-												<app-icons name="trash" size="18" />
-											</button>
-										</div>
-									}
-								</div>
-								<div class="add-row">
-									<app-input
-										type="text"
-										[ngModel]="newUrl()"
-										(ngModelChange)="newUrl.set($event)"
-										[ngModelOptions]="{standalone: true}"
-										placeholder="https://..."
-										[showLabel]="false"
-										(keyup.enter)="addUrl()"
-									/>
-									<app-button variant="primary" (click)="addUrl()" [disabled]="!newUrl().trim()">
-										<app-icons name="plus" size="20" />
-									</app-button>
-								</div>
-							</div>
-						</section>
-					</div>
-				}
-
-				<!-- Categorization Section -->
-				@if (activeTab() === 'Categorias') {
-					<section class="form-section fade-in">
-						<h3>Categorização</h3>
-
-						<div class="category-group">
-							<h4>Tags</h4>
-							<app-multi-select-tags
-								[options]="availableTags()"
-								[(selectedIds)]="selectedTagIds"
-								placeholderSearch="Filtrar tags..."
-								[groupSelectedAtTop]="true"
-								[allowCreate]="true"
-								(createOption)="onCreateTag($event)"
-							/>
-						</div>
-
-						<div class="category-group">
-							<h4>Autores</h4>
-							<app-multi-select-tags
-								[options]="availableAuthors()"
-								[(selectedIds)]="selectedAuthorIds"
-								placeholderSearch="Filtrar autores..."
-								[groupSelectedAtTop]="true"
-								[allowCreate]="true"
-								(createOption)="onCreateAuthor($event)"
-							/>
-						</div>
-
-						<div class="category-group">
-							<h4>Conteúdo Sensível</h4>
-							<app-multi-select-tags
-								[options]="availableSensitive()"
-								[(selectedIds)]="selectedSensitiveIds"
-								placeholderSearch="Filtrar conteúdos..."
-								[groupSelectedAtTop]="true"
-								[allowCreate]="true"
-								(createOption)="onCreateSensitive($event)"
-							/>
-						</div>
-					</section>
-				}
-			</form>
+	<div
+		class="tabs"
+		role="tablist"
+		aria-labelledby="book-edit-title"
+		(keydown.arrowright)="selectTabWithKeyboard($event, 1)"
+		(keydown.arrowleft)="selectTabWithKeyboard($event, -1)"
+	>
+		@for (tab of tabs; track tab) {
+			<button
+				#tabButton
+				type="button"
+				role="tab"
+				aria-controls="book-edit-panel"
+				[id]="'book-edit-tab-' + $index"
+				[attr.aria-selected]="activeTab() === tab"
+				[tabindex]="activeTab() === tab ? 0 : -1"
+				(click)="activeTab.set(tab)"
+			>{{ tab }}</button>
+		}
+		@if (underline(); as line) {
+			<span
+				class="underline"
+				[style.width.px]="line.width"
+				[style.translate]="line.left + 'px'"
+			></span>
 		}
 	</div>
 
-	<div class="modal-footer">
+	<form
+		id="book-edit-panel"
+		class="body"
+		role="tabpanel"
+		[attr.aria-labelledby]="'book-edit-tab-' + tabs.indexOf(activeTab())"
+		[formGroup]="editForm"
+	>
+		@switch (activeTab()) {
+			@case ('Básico') {
+				<div class="panel" animate.enter="panel-enter">
+					<app-input
+						type="text"
+						id="title"
+						appearance="outlined"
+						label="Título"
+						formControlName="title"
+						[errors]="editForm.controls['title'].errors"
+						[touched]="editForm.controls['title'].touched"
+					/>
+					<div class="columns">
+						<app-input
+							type="number"
+							id="publication"
+							appearance="outlined"
+							label="Ano de publicação"
+							formControlName="publication"
+							[errors]="editForm.controls['publication'].invalid ? { range: 'Use um ano entre 1900 e 2100' } : null"
+							[touched]="editForm.controls['publication'].touched"
+						/>
+						<div class="field">
+							<span class="label" aria-hidden="true">Tipo</span>
+							<app-select
+								formControlName="type"
+								aria-label="Tipo"
+								[options]="bookTypes"
+							/>
+						</div>
+						<div class="field">
+							<span class="label" aria-hidden="true">Idioma original</span>
+							<app-select
+								formControlName="originalLanguageCode"
+								aria-label="Idioma original"
+								[options]="languageOptions"
+							/>
+						</div>
+					</div>
+				</div>
+			}
+			@case ('Sinopses') {
+				<div class="panel" animate.enter="panel-enter">
+					<app-sortable-list
+						[lined]="false"
+						[(items)]="localizedDescriptions"
+						[itemName]="synopsisName"
+					>
+						<ng-template let-synopsis let-i="index">
+							<div class="synopsis">
+								<app-select
+									[ngModel]="synopsis.languageCode"
+									(ngModelChange)="updateLocalizedDescriptionLang(i, $event)"
+									[ngModelOptions]="{ standalone: true }"
+									[options]="languageOptions"
+									[aria-label]="'Idioma da sinopse ' + (i + 1)"
+								/>
+								<app-text-area
+									[ngModel]="synopsis.description"
+									(ngModelChange)="updateLocalizedDescriptionText(i, $event)"
+									[ngModelOptions]="{ standalone: true }"
+									[ariaLabel]="'Texto da sinopse ' + (i + 1)"
+								/>
+							</div>
+						</ng-template>
+					</app-sortable-list>
+					<app-button
+						class="add-synopsis"
+						variant="outline"
+						tone="neutral"
+						appearance="atom"
+						(click)="addLocalizedDescription()"
+					>Adicionar sinopse</app-button>
+				</div>
+			}
+			@case ('Categorias') {
+				<div
+					class="panel"
+					animate.enter="panel-enter"
+					[attr.aria-busy]="isLoading()"
+				>
+					<section>
+						<h3 class="label">Tags</h3>
+						<app-multi-select-tags
+							appearance="atom"
+							[options]="availableTags()"
+							[(selectedIds)]="selectedTagIds"
+							placeholderSearch="Filtrar tags"
+							[groupSelectedAtTop]="true"
+							[allowCreate]="!isLoading()"
+							(createOption)="onCreateTag($event)"
+						/>
+					</section>
+					<section>
+						<h3 class="label">Autores</h3>
+						<app-multi-select-tags
+							appearance="atom"
+							[options]="availableAuthors()"
+							[(selectedIds)]="selectedAuthorIds"
+							placeholderSearch="Filtrar autores"
+							[groupSelectedAtTop]="true"
+							[allowCreate]="!isLoading()"
+							(createOption)="onCreateAuthor($event)"
+						/>
+					</section>
+					<section>
+						<h3 class="label">Conteúdo sensível</h3>
+						<app-multi-select-tags
+							appearance="atom"
+							tone="danger"
+							[options]="availableSensitive()"
+							[(selectedIds)]="selectedSensitiveIds"
+							placeholderSearch="Filtrar conteúdos"
+							[groupSelectedAtTop]="true"
+							[allowCreate]="!isLoading()"
+							(createOption)="onCreateSensitive($event)"
+						/>
+					</section>
+				</div>
+			}
+			@case ('Links') {
+				<div class="panel" animate.enter="panel-enter">
+					<section class="links">
+						<h3 class="label">Termos de busca</h3>
+						<app-sortable-list [(items)]="searchTerms" [itemName]="termName">
+							<ng-template let-term>
+								<span class="term">{{ term }}</span>
+							</ng-template>
+						</app-sortable-list>
+						<div class="add">
+							<app-input
+								type="text"
+								appearance="outlined"
+								placeholder="Novo termo"
+								[showLabel]="false"
+								[ngModel]="newSearchTerm()"
+								(ngModelChange)="newSearchTerm.set($event)"
+								[ngModelOptions]="{ standalone: true }"
+								(keydown.enter)="$event.preventDefault(); addSearchTerm()"
+							/>
+							<app-button
+								variant="outline"
+								tone="neutral"
+								appearance="atom"
+								[disabled]="!newSearchTerm().trim()"
+								(click)="addSearchTerm()"
+							>Adicionar</app-button>
+						</div>
+					</section>
+					<section class="links">
+						<h3 class="label">Fontes</h3>
+						<app-source-list [(urls)]="originalUrls" />
+					</section>
+				</div>
+			}
+		}
+	</form>
+
+	<div class="actions">
 		<app-button
 			variant="outline"
-			(click)="onCancel()"
+			tone="neutral"
+			appearance="atom"
 			[disabled]="isSaving()"
-		>
-			Cancelar
-		</app-button>
+			(click)="onCancel()"
+		>Cancelar</app-button>
 		<app-button
-			variant="primary"
+			appearance="atom"
+			[disabled]="isSaving()"
 			(click)="onSave()"
-			[disabled]="isLoading() || isSaving() || editForm.invalid"
-		>
-			@if (isSaving()) {
-				<span>Salvando...</span>
-			} @else {
-				<span>Salvar Alterações</span>
-			}
-		</app-button>
+		>{{ isSaving() ? 'Salvando…' : 'Salvar' }}</app-button>
 	</div>
 </div>

@@ -1,0 +1,35 @@
+<app-sortable-list [(items)]="urls" [itemName]="sourceName">
+	<ng-template let-url let-i="index">
+		<div class="source">
+			<div class="address">
+				<span class="host">{{ url | urlTransform }}</span>
+				<span class="full-url">{{ url }}</span>
+			</div>
+			@if (i === 0) {
+				<span class="main">Principal</span>
+			}
+		</div>
+	</ng-template>
+</app-sortable-list>
+<div class="add">
+	<app-input
+		type="text"
+		appearance="outlined"
+		placeholder="https://"
+		ariaLabel="Endereço da nova fonte"
+		[showLabel]="false"
+		[ngModel]="newUrl()"
+		(ngModelChange)="setNewUrl($event)"
+		[ngModelOptions]="{ standalone: true }"
+		[errors]="errors()"
+		[touched]="true"
+		(keydown.enter)="$event.preventDefault(); addSource()"
+	/>
+	<app-button
+		variant="outline"
+		tone="neutral"
+		appearance="atom"
+		[disabled]="!newUrl().trim()"
+		(click)="addSource()"
+	>Adicionar</app-button>
+</div>

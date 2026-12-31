@@ -1,17 +1,15 @@
 import {
-	CdkDragDrop,
-	DragDropModule,
-	moveItemInArray,
-} from '@angular/cdk/drag-drop';
-import { CommonModule } from '@angular/common';
-import {
+	afterRenderEffect,
 	ChangeDetectionStrategy,
 	Component,
+	computed,
+	ElementRef,
 	inject,
 	input,
 	model,
 	OnInit,
 	signal,
+	viewChildren,
 } from '@angular/core';
 import {
 	FormBuilder,
@@ -34,8 +32,6 @@ import {
 	tag,
 	UpdateBookDto,
 } from '@models/book.models';
-import { UrlTransformPipe } from '@shared/utils/pipes/url-transform-pipe';
-import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
 import { SelectComponent } from '@ui/atoms/inputs/select/select.component';
 import { TextAreaComponent } from '@ui/atoms/inputs/text-area/text-area.component';
@@ -43,6 +39,20 @@ import { TextInputComponent } from '@ui/atoms/inputs/text-input/text-input.compo
 import { MultiSelectTagsComponent } from '@ui/organisms/multi-select-tags/multi-select-tags.component';
 import { forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
+import { LANGUAGE_OPTIONS } from '../language-options';
+import { SortableListComponent } from '../sortable-list/sortable-list.component';
+import { SourceListComponent } from '../source-list/source-list.component';
+
+const TABS = ['Básico', 'Sinopses', 'Categorias', 'Links'] as const;
+
+const TYPE_LABELS: Record<TypeBook, string> = {
+	[TypeBook.MANGA]: 'Mangá',
+	[TypeBook.MANHWA]: 'Manhwa',
+	[TypeBook.MANHUA]: 'Manhua',
+	[TypeBook.COMIC]: 'Quadrinho',
+	[TypeBook.NOVEL]: 'Novel',
+	[TypeBook.OTHER]: 'Outro',
+};
 
 export interface BookEditSaveEvent {
 	id: string;
@@ -51,31 +61,35 @@ export interface BookEditSaveEvent {
 
 @Component({
 	selector: 'app-book-edit-modal',
-	standalone: true,
 	imports: [
-		CommonModule,
 		FormsModule,
 		ReactiveFormsModule,
 		ButtonComponent,
 		TextInputComponent,
 		TextAreaComponent,
 		SelectComponent,
-		IconsComponent,
-		DragDropModule,
 		MultiSelectTagsComponent,
-		UrlTransformPipe,
+		SortableListComponent,
+		SourceListComponent,
 	],
 	templateUrl: './book-edit-modal.component.html',
-	styleUrls: ['./book-edit-modal.component.scss'],
+	styleUrl: './book-edit-modal.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BookEditModalComponent implements OnInit {
 	book = input.required<BookBasic>();
-	close = input.required<(result: BookEditSaveEvent | null) => void>();
+	/** The dialog waits for the returned promise, and stays open if nobody closes it. */
+	close =
+		input.required<(result: BookEditSaveEvent | null) => Promise<void>>();
 
-	activeTab = signal<'Básico' | 'Sinopses' | 'Categorias' | 'Links'>(
-		'Básico',
+	protected readonly tabs = TABS;
+	activeTab = signal<(typeof TABS)[number]>('Básico');
+	private tabButtons =
+		viewChildren<ElementRef<HTMLButtonElement>>('tabButton');
+	private activeTabButton = computed(
+		() => this.tabButtons()[TABS.indexOf(this.activeTab())]?.nativeElement,
 	);
+	protected underline = signal<{ left: number; width: number } | null>(null);
 
 	private fb = inject(FormBuilder);
 	private tagsService = inject(TagsService);
@@ -92,7 +106,6 @@ export class BookEditModalComponent implements OnInit {
 	searchTerms = signal<string[]>([]);
 	originalUrls = signal<string[]>([]);
 	newSearchTerm = signal('');
-	newUrl = signal('');
 
 	// Master lists for selection
 	availableTags = signal<tag[]>([]);
@@ -106,77 +119,24 @@ export class BookEditModalComponent implements OnInit {
 
 	bookTypes = Object.values(TypeBook).map((type) => ({
 		value: type,
-		label: type.charAt(0).toUpperCase() + type.slice(1),
+		label: TYPE_LABELS[type],
 	}));
+	languageOptions = LANGUAGE_OPTIONS;
 
-	languageCodes = [
-		{
-			value: '',
-			label: 'Desconhecido',
-			imageUrl: '/assets/flags/unknown.svg',
-		},
-		{ value: 'ja-JP', label: 'Japonês', imageUrl: '/assets/flags/jp.svg' },
-		{ value: 'ko-KR', label: 'Coreano', imageUrl: '/assets/flags/kr.svg' },
-		{
-			value: 'zh-CN',
-			label: 'Chinês (Simplificado)',
-			imageUrl: '/assets/flags/cn.svg',
-		},
-		{
-			value: 'zh-TW',
-			label: 'Chinês (Tradicional)',
-			imageUrl: '/assets/flags/tw.svg',
-		},
-		{
-			value: 'en-US',
-			label: 'Inglês (EUA)',
-			imageUrl: '/assets/flags/us.svg',
-		},
-		{
-			value: 'en-GB',
-			label: 'Inglês (Reino Unido)',
-			imageUrl: '/assets/flags/gb.svg',
-		},
-		{
-			value: 'pt-BR',
-			label: 'Português (Brasil)',
-			imageUrl: '/assets/flags/br.svg',
-		},
-		{
-			value: 'pt-PT',
-			label: 'Português (Portugal)',
-			imageUrl: '/assets/flags/pt.svg',
-		},
-		{
-			value: 'es-ES',
-			label: 'Espanhol (Espanha)',
-			imageUrl: '/assets/flags/es.svg',
-		},
-		{
-			value: 'es-419',
-			label: 'Espanhol (América Latina)',
-			imageUrl: '/assets/flags/es.svg',
-		},
-		{ value: 'fr-FR', label: 'Francês', imageUrl: '/assets/flags/fr.svg' },
-		{ value: 'it-IT', label: 'Italiano', imageUrl: '/assets/flags/it.svg' },
-		{ value: 'de-DE', label: 'Alemão', imageUrl: '/assets/flags/de.svg' },
-		{ value: 'ru-RU', label: 'Russo', imageUrl: '/assets/flags/ru.svg' },
-		{
-			value: 'id-ID',
-			label: 'Indonésio',
-			imageUrl: '/assets/flags/id.svg',
-		},
-		{
-			value: 'th-TH',
-			label: 'Tailandês',
-			imageUrl: '/assets/flags/th.svg',
-		},
-		{
-			value: 'vi-VN',
-			label: 'Vietnamita',
-			imageUrl: '/assets/flags/vn.svg',
-		},
-	];
+	protected synopsisName = (_: LocalizedDescription, index: number) =>
+		`sinopse ${index + 1}`;
+	protected termName = (term: string) => term;
+
+	constructor() {
+		afterRenderEffect(() => {
+			const button = this.activeTabButton();
+			if (!button) return;
+			this.underline.set({
+				left: button.offsetLeft,
+				width: button.offsetWidth,
+			});
+		});
+	}
 
 	ngOnInit(): void {
 		this.initForm();
@@ -197,9 +157,13 @@ export class BookEditModalComponent implements OnInit {
 			originalLanguageCode: [b.originalLanguageCode || ''],
 		});
 
-		this.localizedDescriptions.set([
-			...(bookDetail.localizedDescriptions || []),
-		]);
+		// Copies: the rows are edited in place, and the book must stay as it was
+		// for `onSave` to see what changed.
+		this.localizedDescriptions.set(
+			(bookDetail.localizedDescriptions || []).map((description) => ({
+				...description,
+			})),
+		);
 		if (this.localizedDescriptions().length === 0 && b.description) {
 			this.localizedDescriptions.set([
 				{
@@ -263,18 +227,19 @@ export class BookEditModalComponent implements OnInit {
 		return res as T;
 	}
 
+	selectTabWithKeyboard(event: Event, step: 1 | -1): void {
+		event.preventDefault();
+		const index = TABS.indexOf(this.activeTab()) + step;
+		this.activeTab.set(TABS[(index + TABS.length) % TABS.length]);
+		this.activeTabButton()?.focus();
+	}
+
 	// --- Multilingual Synopses Management ---
 	addLocalizedDescription(): void {
 		this.localizedDescriptions.update((prev) => [
 			...prev,
 			{ description: '', languageCode: '', rank: prev.length },
 		]);
-	}
-
-	removeLocalizedDescription(index: number): void {
-		this.localizedDescriptions.update((prev) =>
-			prev.filter((_, i) => i !== index),
-		);
 	}
 
 	updateLocalizedDescriptionText(index: number, text: string): void {
@@ -293,16 +258,6 @@ export class BookEditModalComponent implements OnInit {
 		});
 	}
 
-	onLocalizedDescriptionDrop(
-		event: CdkDragDrop<LocalizedDescription[]>,
-	): void {
-		this.localizedDescriptions.update((prev) => {
-			const next = [...prev];
-			moveItemInArray(next, event.previousIndex, event.currentIndex);
-			return next;
-		});
-	}
-
 	// --- Search Terms Management ---
 	addSearchTerm(): void {
 		const val = this.newSearchTerm().trim();
@@ -310,44 +265,6 @@ export class BookEditModalComponent implements OnInit {
 			this.searchTerms.update((prev) => [...prev, val]);
 			this.newSearchTerm.set('');
 		}
-	}
-
-	removeSearchTerm(index: number): void {
-		this.searchTerms.update((prev) => prev.filter((_, i) => i !== index));
-	}
-
-	onSearchTermDrop(event: CdkDragDrop<string[]>): void {
-		this.searchTerms.update((prev) => {
-			const next = [...prev];
-			moveItemInArray(next, event.previousIndex, event.currentIndex);
-			return next;
-		});
-	}
-
-	// --- Original URLs Management ---
-	addUrl(): void {
-		const val = this.newUrl().trim();
-		if (val && !this.originalUrls().includes(val)) {
-			try {
-				new URL(val); // Simple validation
-				this.originalUrls.update((prev) => [...prev, val]);
-				this.newUrl.set('');
-			} catch {
-				// Handle invalid URL if needed
-			}
-		}
-	}
-
-	removeUrl(index: number): void {
-		this.originalUrls.update((prev) => prev.filter((_, i) => i !== index));
-	}
-
-	onUrlDrop(event: CdkDragDrop<string[]>): void {
-		this.originalUrls.update((prev) => {
-			const next = [...prev];
-			moveItemInArray(next, event.previousIndex, event.currentIndex);
-			return next;
-		});
 	}
 
 	// --- Dynamic Creation ---
@@ -373,13 +290,12 @@ export class BookEditModalComponent implements OnInit {
 	}
 
 	// --- Action Handlers ---
-	onSave(): void {
+	async onSave(): Promise<void> {
 		if (this.editForm.invalid) {
 			this.editForm.markAllAsTouched();
+			this.activeTab.set('Básico');
 			return;
 		}
-
-		this.isSaving.set(true);
 
 		const formValues = this.editForm.value;
 		const updatedData: UpdateBookDto = {};
@@ -388,8 +304,10 @@ export class BookEditModalComponent implements OnInit {
 
 		// Basic fields delta
 		if (formValues.title !== b.title) updatedData.title = formValues.title;
-		if (formValues.publication !== b.publication)
-			updatedData.publication = formValues.publication;
+		// The field gives text back, and the API only takes a number.
+		const publication = Number(formValues.publication) || undefined;
+		if (publication && publication !== b.publication)
+			updatedData.publication = publication;
 		if (formValues.type !== b.type) updatedData.type = formValues.type;
 		if (formValues.originalLanguageCode !== (b.originalLanguageCode || ''))
 			updatedData.originalLanguageCode =
@@ -495,19 +413,16 @@ export class BookEditModalComponent implements OnInit {
 
 		if (Object.keys(updatedData).length === 0) {
 			this.notificationService.info('Nenhuma alteração detectada.');
-			this.isSaving.set(false);
 			this.onCancel();
 			return;
 		}
 
-		if (this.close()) {
-			this.close()({ id: b.id, data: updatedData });
-		}
+		this.isSaving.set(true);
+		await this.close()({ id: b.id, data: updatedData });
+		this.isSaving.set(false);
 	}
 
 	onCancel(): void {
-		if (this.close()) {
-			this.close()(null);
-		}
+		if (!this.isSaving()) this.close()(null);
 	}
 }

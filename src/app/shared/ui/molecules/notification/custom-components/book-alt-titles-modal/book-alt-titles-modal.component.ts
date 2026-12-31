@@ -1,10 +1,4 @@
 import {
-	CdkDragDrop,
-	DragDropModule,
-	moveItemInArray,
-} from '@angular/cdk/drag-drop';
-import { CommonModule } from '@angular/common';
-import {
 	ChangeDetectionStrategy,
 	Component,
 	input,
@@ -19,10 +13,11 @@ import {
 	UpdateBookDto,
 } from '@models/book.models';
 import { FlagPipe } from '@shared/utils/pipes/flag.pipe';
-import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
 import { SelectComponent } from '@ui/atoms/inputs/select/select.component';
 import { TextInputComponent } from '@ui/atoms/inputs/text-input/text-input.component';
+import { LANGUAGE_OPTIONS } from '../language-options';
+import { SortableListComponent } from '../sortable-list/sortable-list.component';
 
 export interface BookAltTitlesSaveEvent {
 	id: string;
@@ -31,24 +26,25 @@ export interface BookAltTitlesSaveEvent {
 
 @Component({
 	selector: 'app-book-alt-titles-modal',
-	standalone: true,
 	imports: [
-		CommonModule,
 		FormsModule,
 		ButtonComponent,
 		TextInputComponent,
 		SelectComponent,
-		IconsComponent,
-		DragDropModule,
+		SortableListComponent,
 		FlagPipe,
 	],
 	templateUrl: './book-alt-titles-modal.component.html',
-	styleUrls: ['./book-alt-titles-modal.component.scss'],
+	styleUrl: './book-alt-titles-modal.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BookAltTitlesModalComponent implements OnInit {
 	book = input.required<BookBasic>();
-	close = input.required<(result: BookAltTitlesSaveEvent | null) => void>();
+	/** The dialog waits for the returned promise, and stays open if nobody closes it. */
+	close =
+		input.required<
+			(result: BookAltTitlesSaveEvent | null) => Promise<void>
+		>();
 
 	isSaving = signal(false);
 	alternativeTitles = signal<AlternativeTitle[]>([]);
@@ -56,78 +52,18 @@ export class BookAltTitlesModalComponent implements OnInit {
 	newAltTitle = signal('');
 	newLanguageCode = signal<string>('');
 
-	languageCodes = [
-		{
-			value: '',
-			label: 'Desconhecido',
-			imageUrl: '/assets/flags/unknown.svg',
-		},
-		{ value: 'ja-JP', label: 'Japonês', imageUrl: '/assets/flags/jp.svg' },
-		{ value: 'ko-KR', label: 'Coreano', imageUrl: '/assets/flags/kr.svg' },
-		{
-			value: 'zh-CN',
-			label: 'Chinês (Simplificado)',
-			imageUrl: '/assets/flags/cn.svg',
-		},
-		{
-			value: 'zh-TW',
-			label: 'Chinês (Tradicional)',
-			imageUrl: '/assets/flags/tw.svg',
-		},
-		{
-			value: 'en-US',
-			label: 'Inglês (EUA)',
-			imageUrl: '/assets/flags/us.svg',
-		},
-		{
-			value: 'en-GB',
-			label: 'Inglês (Reino Unido)',
-			imageUrl: '/assets/flags/gb.svg',
-		},
-		{
-			value: 'pt-BR',
-			label: 'Português (Brasil)',
-			imageUrl: '/assets/flags/br.svg',
-		},
-		{
-			value: 'pt-PT',
-			label: 'Português (Portugal)',
-			imageUrl: '/assets/flags/pt.svg',
-		},
-		{
-			value: 'es-ES',
-			label: 'Espanhol (Espanha)',
-			imageUrl: '/assets/flags/es.svg',
-		},
-		{
-			value: 'es-419',
-			label: 'Espanhol (América Latina)',
-			imageUrl: '/assets/flags/es.svg',
-		},
-		{ value: 'fr-FR', label: 'Francês', imageUrl: '/assets/flags/fr.svg' },
-		{ value: 'it-IT', label: 'Italiano', imageUrl: '/assets/flags/it.svg' },
-		{ value: 'de-DE', label: 'Alemão', imageUrl: '/assets/flags/de.svg' },
-		{ value: 'ru-RU', label: 'Russo', imageUrl: '/assets/flags/ru.svg' },
-		{
-			value: 'id-ID',
-			label: 'Indonésio',
-			imageUrl: '/assets/flags/id.svg',
-		},
-		{
-			value: 'th-TH',
-			label: 'Tailandês',
-			imageUrl: '/assets/flags/th.svg',
-		},
-		{
-			value: 'vi-VN',
-			label: 'Vietnamita',
-			imageUrl: '/assets/flags/vn.svg',
-		},
-	];
+	languageOptions = LANGUAGE_OPTIONS;
+	/** Without "Desconhecido", which is what a new title has until one is chosen. */
+	newLanguageOptions = LANGUAGE_OPTIONS.filter(({ value }) => value);
+
+	protected titleName = ({ title }: AlternativeTitle) => title;
 
 	ngOnInit(): void {
 		const bookDetail = this.book() as BookBasic & BookDetail;
-		this.alternativeTitles.set([...(bookDetail.alternativeTitles || [])]);
+		// Copies: the rows are edited in place, and the book must stay as it was.
+		this.alternativeTitles.set(
+			(bookDetail.alternativeTitles || []).map((title) => ({ ...title })),
+		);
 
 		if (
 			this.alternativeTitles().length === 0 &&
@@ -156,13 +92,8 @@ export class BookAltTitlesModalComponent implements OnInit {
 				},
 			]);
 			this.newAltTitle.set('');
+			this.newLanguageCode.set('');
 		}
-	}
-
-	removeAltTitle(index: number): void {
-		this.alternativeTitles.update((prev) =>
-			prev.filter((_, i) => i !== index),
-		);
 	}
 
 	updateAltTitleLang(index: number, lang: string): void {
@@ -173,50 +104,35 @@ export class BookAltTitlesModalComponent implements OnInit {
 		});
 	}
 
-	onAltTitleDrop(event: CdkDragDrop<AlternativeTitle[]>): void {
-		this.alternativeTitles.update((prev) => {
-			const next = [...prev];
-			moveItemInArray(next, event.previousIndex, event.currentIndex);
-			return next;
-		});
-	}
-
-	onSave(): void {
-		this.isSaving.set(true);
-
+	async onSave(): Promise<void> {
 		const bookDetail = this.book() as BookBasic & BookDetail;
 		const currentAltTitles = this.alternativeTitles();
-		const originalAltTitles = bookDetail.alternativeTitles || [];
-
-		const currentAltTitlesMapped = currentAltTitles
-			.map((t) => `${t.languageCode || ''}:${t.title}`)
-			.join('|');
-		const originalAltTitlesMapped = originalAltTitles
-			.map((t) => `${t.languageCode || ''}:${t.title}`)
-			.join('|');
+		const describe = (titles: AlternativeTitle[]) =>
+			titles.map((t) => `${t.languageCode || ''}:${t.title}`).join('|');
 
 		if (
-			currentAltTitlesMapped !== originalAltTitlesMapped ||
-			currentAltTitles.length !== originalAltTitles.length
+			describe(currentAltTitles) ===
+			describe(bookDetail.alternativeTitles || [])
 		) {
-			const updatedData: UpdateBookDto = {
+			this.onCancel();
+			return;
+		}
+
+		this.isSaving.set(true);
+		await this.close()({
+			id: this.book().id,
+			data: {
 				alternativeTitles: currentAltTitles.map((t, index) => ({
 					...t,
 					languageCode: t.languageCode === '' ? null : t.languageCode,
 					rank: index,
 				})),
-			};
-			if (this.close()) {
-				this.close()({ id: this.book().id, data: updatedData });
-			}
-		} else {
-			this.onCancel();
-		}
+			},
+		});
+		this.isSaving.set(false);
 	}
 
 	onCancel(): void {
-		if (this.close()) {
-			this.close()(null);
-		}
+		if (!this.isSaving()) this.close()(null);
 	}
 }

@@ -216,7 +216,7 @@ app-icons.clickable {
 		&:-webkit-autofill {
 			-webkit-text-fill-color: var(--app-text-color);
 			caret-color: var(--app-text-color);
-			box-shadow: 0 0 0 48px var(--secondary-color) inset;
+			box-shadow: 0 0 0 48px var(--text-input-background, var(--secondary-color)) inset;
 		}
 	}
 
