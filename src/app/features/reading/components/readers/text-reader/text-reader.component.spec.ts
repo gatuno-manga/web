@@ -178,6 +178,48 @@ describe('TextReaderComponent', () => {
 		settingsService.resetSettings();
 	});
 
+	describe('position measured in pages', () => {
+		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+		beforeEach(async () => {
+			settingsService.resetSettings();
+			fixture.nativeElement.style.width = '800px';
+			document.body.style.paddingBottom = '100vh';
+			fixture.componentRef.setInput('format', 'html');
+			fixture.componentRef.setInput(
+				'content',
+				`<p>${'palavra '.repeat(67)}</p>`.repeat(100),
+			);
+			fixture.autoDetectChanges();
+			await wait(600);
+		});
+
+		afterEach(() => {
+			settingsService.resetSettings();
+			document.body.style.paddingBottom = '';
+			window.scrollTo(0, 0);
+		});
+
+		it('should report the page it was sent to, from the first to the last', async () => {
+			const total = component.getVirtualPages();
+			expect(total).toBe(23);
+			let reported = -1;
+			component.progressChange.subscribe((event) => {
+				reported = event.pageIndex;
+			});
+
+			const pages = Array.from({ length: total }, (_, page) => page);
+			const landed: number[] = [];
+			// From the end, so that the first page needs a scroll too.
+			for (const page of [...pages].reverse()) {
+				component.scrollToPage(page);
+				await wait(60);
+				landed.unshift(reported);
+			}
+			expect(landed).toEqual(pages);
+		});
+	});
+
 	describe('paragraph being read', () => {
 		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 		const paragraph = (): HTMLElement =>

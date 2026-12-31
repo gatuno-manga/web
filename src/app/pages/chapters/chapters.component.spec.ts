@@ -323,6 +323,31 @@ describe('ChaptersComponent', () => {
 			});
 		}
 
+		it('should open a text on the page it was left at, not on the one before', async () => {
+			const save = spyOn(
+				TestBed.inject(UnifiedReadingProgressService),
+				'saveProgress',
+			).and.resolveTo();
+			const reported: number[] = [];
+			spyOn(component, 'onTextProgress').and.callFake((event) => {
+				reported.push(event.pageIndex);
+			});
+			const text = {
+				contentType: 'text',
+				contentFormat: 'html',
+				content: `<p>${'palavra '.repeat(67)}</p>`.repeat(100),
+				pages: [],
+			};
+			fixture.autoDetectChanges();
+			await openChapterSavedAt(5, text);
+			await settle(1000);
+
+			expect(component.textReader?.getVirtualPages()).toBe(23);
+			expect(reported.at(-1)).toBe(5);
+			expect(save).not.toHaveBeenCalled();
+			window.scrollTo(0, 0);
+		});
+
 		it('should wait for a reader that takes longer to load', async () => {
 			await openChapterSavedAt(4, { contentType: 'text', pages: [] });
 			await settle(250);

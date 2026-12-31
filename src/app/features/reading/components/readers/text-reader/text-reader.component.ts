@@ -374,7 +374,9 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 	}
 
 	scrollToPage(pageIndex: number) {
-		const percentage = (pageIndex / this.virtualPages()) * 100;
+		// The browser rounds the scroll, so the exact start of a page would often
+		// count as the one before it. The middle would skip text not yet read.
+		const percentage = ((pageIndex + 0.1) / this.virtualPages()) * 100;
 		this.scrollToPercentage(percentage);
 	}
 
