@@ -1,0 +1,23 @@
+@switch (state()) {
+	@case ('not-found') {
+		<div class="message">
+			<h1>Coleção não encontrada</h1>
+			<p>Ela pode ser privada ou ter sido apagada.</p>
+		</div>
+	}
+	@case ('failed') {
+		<div class="message" role="alert">
+			<h1>Não foi possível carregar a coleção</h1>
+			<p>Verifique sua conexão e tente novamente.</p>
+			<app-button appearance="atom" (click)="retry()">Tentar novamente</app-button>
+		</div>
+	}
+	@default {
+		<app-collection-view
+			[collection]="loaded()?.summary ?? null"
+			[detail]="loaded()?.ownerName ? 'coleção de ' + loaded()?.ownerName : null"
+			[books]="loaded()?.books ?? []"
+			(back)="goBack()"
+		/>
+	}
+}

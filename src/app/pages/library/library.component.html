@@ -1,112 +1,79 @@
-<section class="library-page">
-	<header class="library-page__header">
-		<h1>Minha Biblioteca</h1>
-		<p>Gerencie suas coleções e livros favoritos.</p>
-	</header>
-
-	@if (isLoading()) {
-		<div class="library-page__state placeholder skeleton-text">Carregando sua biblioteca...</div>
-	} @else if (error()) {
-		<div class="library-page__state library-page__state--error">
-			{{ error() }}
+@if (hasError()) {
+	<div class="library">
+		<h1>Minha biblioteca</h1>
+		<div class="failure" role="alert">
+			<p class="notice">Não foi possível carregar a biblioteca.</p>
+			<app-button appearance="atom" (click)="retry()">Tentar novamente</app-button>
 		</div>
-	} @else {
-		@if (selectedCollection(); as selected) {
-			<div class="library-page__selected-collection">
-				<app-icon-button name="arrow-left" class="btn-back" (click)="clearSelection()" aria-label="Voltar para as coleções"></app-icon-button>
-				
-				<header class="collection-header">
-					<h2>
-						@if (selected.isSpecial) {
-							<app-icons name="heart" size="24" class="special-icon" />
-						}
-						{{ selected.title }}
-					</h2>
-					@if (selected.description) {
-						<p>{{ selected.description }}</p>
-					}
-					<span class="collection-count">{{ selected.bookCount }} livro(s)</span>
-				</header>
-
-				@if (isLoadingBooks() || selectedBooks().length > 0) {
-					<app-book-grid
-						[books]="selectedBooks()"
-						[isLoading]="isLoadingBooks()"
-						type="grid"
-					/>
-				} @else {
-					<p class="library-page__empty">Nenhum livro nesta coleção.</p>
+	</div>
+} @else if (isOpen()) {
+	<app-collection-view
+		[collection]="openCollection()"
+		[detail]="openCollection()?.isPublic ? 'Pública' : null"
+		[books]="books()"
+		[isLoadingBooks]="isLoadingBooks()"
+		[hasBooksError]="hasBooksError()"
+		[emptyText]="
+			openCollection()?.isFavorites
+				? 'Nenhum livro aqui ainda. Abra um livro e escolha “Adicionar aos favoritos”.'
+				: 'Nenhum livro aqui ainda. Abra um livro e escolha “Adicionar à coleção”.'
+		"
+		(back)="goBack()"
+		(retryBooks)="retryBooks()"
+	>
+		@if (openCollection(); as collection) {
+			@if (!collection.isFavorites) {
+				<app-icon-button
+					name="more"
+					size="20px"
+					variant="outline"
+					shape="square"
+					[aria-label]="'Opções de ' + collection.title"
+					[disabled]="deletingId() === collection.id"
+					(click)="openHeaderMenu($event, collection)"
+				/>
+			}
+		}
+	</app-collection-view>
+} @else {
+	<div class="library">
+		<h1>Minha biblioteca</h1>
+		@if (collections()) {
+			<ul class="collections">
+				@for (collection of cards(); track collection.id) {
+					<li
+						[class.deleting]="deletingId() === collection.id"
+						[attr.aria-busy]="deletingId() === collection.id || null"
+						animate.leave="card-leave"
+					>
+						<app-collection-card
+							[name]="collection.title"
+							[bookCount]="collection.bookIds.length"
+							[isPublic]="collection.isPublic"
+							[covers]="collection.covers"
+							[link]="collection.link"
+							[hasMenu]="!collection.isFavorites"
+							(openMenu)="openCardMenu($event, collection)"
+						/>
+					</li>
 				}
-			</div>
+			</ul>
+			@if (hasOnlyFavorites()) {
+				<p class="notice">
+					Para criar uma coleção, abra um livro e escolha “Adicionar à coleção”.
+				</p>
+			}
 		} @else {
-			<div class="library-page__grid">
-				@if (collections().length === 0) {
-					<p class="library-page__empty">Nenhuma coleção ou favorito encontrado.</p>
-				} @else {
-					@for (collection of collections(); track collection.id) {
-						<article class="item-collection" (click)="selectCollection(collection)" (contextmenu)="openContextMenu($event, collection)" tabindex="0" role="button" aria-label="Ver coleção {{ collection.title }}">
-							
-							<div class="item-collection__cover-wrapper">
-								@if (collection.coverUrl) {
-									<div class="item-collection__collage" data-count="1">
-										<div class="collage-item">
-											<img [src]="collection.coverUrl" alt="{{ collection.title }}" loading="lazy" class="real-image" />
-										</div>
-									</div>
-								} @else if (getCovers(collection.bookCovers || []); as covers) {
-									@if (covers.length > 0) {
-										<div class="item-collection__collage" [attr.data-count]="covers.length">
-											@for (cover of covers; track cover.thumbnailUrl) {
-												<div class="collage-item">
-													@if (cover.metadata?.blurHash) {
-														<div class="blur-placeholder">
-															<app-blurhash 
-																[hash]="$safeNavigationMigration(cover.metadata?.blurHash)"
-																[width]="cover.metadata?.width || 32"
-																[height]="cover.metadata?.height || 32">
-															</app-blurhash>
-														</div>
-													}
-													<img [src]="cover.thumbnailUrl" alt="{{ collection.title }}" loading="lazy" class="real-image" />
-												</div>
-											}
-										</div>
-									} @else {
-										<!-- Placeholder se não tiver capas -->
-										<div class="item-collection__collage item-collection__collage--empty placeholder">
-											@if (collection.isSpecial) {
-												<app-icons name="heart" size="48" />
-											} @else {
-												<app-icons name="bookmark" size="48" />
-											}
-										</div>
-									}
-								}
-								
-								<div class="item-collection__badges">
-									@if (collection.isSpecial) {
-										<span class="badge badge--special">Especial</span>
-									} @else {
-										<span class="badge">{{ collection.visibility === 'PUBLIC' ? 'Pública' : 'Privada' }}</span>
-									}
-								</div>
-								
-								<div class="item-collection__count-overlay">
-									<app-icons name="book" size="14" />
-									<span>{{ collection.bookCount }}</span>
-								</div>
-							</div>
-
-							<div class="item-collection__info">
-								<h2 class="item-collection__title" [title]="collection.title">{{ collection.title }}</h2>
-								@if (collection.description) {
-									<p class="item-collection__description">{{ collection.description }}</p>
-								}
-							</div>
-						</article>
-					}
+			<p class="visually-hidden" role="status">Carregando biblioteca…</p>
+			<div class="collections" aria-hidden="true">
+				@for (placeholder of placeholders; track placeholder) {
+					<div class="skeleton">
+						<div class="placeholder skeleton-cover"></div>
+						<div class="placeholder skeleton-title"></div>
+						<div class="placeholder skeleton-meta"></div>
+					</div>
 				}
 			</div>
 		}
-	}
-</section>
+	</div>
+}

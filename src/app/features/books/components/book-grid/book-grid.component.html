@@ -15,11 +15,13 @@
 	</div>
 } @else if (books().length > 0) {
 	<ul class="books" [class]="type()">
-		@for (book of books(); track book.id) {
+		@for (card of cards(); track card.book.id) {
 			<li>
 				<app-book-card
-					[book]="book"
+					[book]="card.book"
 					[layout]="type()"
+					[meta]="card.position?.label"
+					[progress]="card.position?.ratio"
 					[downloadStatus]="true"
 					[coverLoading]="$first ? 'priority' : $index < eagerCount ? 'eager' : 'lazy'"
 				/>
