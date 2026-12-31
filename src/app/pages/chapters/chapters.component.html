@@ -129,6 +129,7 @@
 								"
 								[languageCode]="currentChapter.languageCode"
 								(progressChange)="onTextProgress($event)"
+								(readerMove)="onReaderMove()"
 								(dyslexiaModeOff)="toggleDyslexiaMode()"
 							/>
 						}
@@ -141,6 +142,7 @@
 									[src]="currentChapter.documentPath || ''"
 									[languageCode]="currentChapter.languageCode"
 									(progressChange)="onTextProgress($event)"
+									(readerMove)="onReaderMove()"
 									(dyslexiaModeOff)="toggleDyslexiaMode()"
 								/>
 							}
@@ -153,6 +155,7 @@
 									[showPageNumbers]="settings().showPageNumbers"
 									[zoom]="pdfZoom()"
 									(pageChange)="onDocumentProgress($event)"
+									(readerMove)="onReaderMove()"
 								/>
 							}
 						}

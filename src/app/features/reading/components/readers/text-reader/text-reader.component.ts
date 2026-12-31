@@ -64,6 +64,8 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 	 */
 	part = input<string | null>(null);
 	progressChange = output<TextProgressEvent>();
+	/** The reader scrolled, as opposed to a change of layout or a jump. */
+	readerMove = output<void>();
 	dyslexiaModeOff = output<void>();
 
 	contentRef = viewChild<ElementRef>('contentRef');
@@ -198,8 +200,12 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 
 	private setupScrollListener() {
 		this.ngZone.runOutsideAngular(() => {
-			this.position = new ReadingPosition(this.elRef.nativeElement, () =>
-				this.textBlocks(),
+			this.position = new ReadingPosition(
+				this.elRef.nativeElement,
+				() => this.textBlocks(),
+				undefined,
+				undefined,
+				() => this.readerMove.emit(),
 			);
 			fromEvent(window, 'scroll', { capture: true })
 				.pipe(

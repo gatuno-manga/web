@@ -58,6 +58,8 @@ export class DocumentReaderComponent
 	/** Percentage of the column width. */
 	zoom = input(100);
 	pageChange = output<DocumentProgressEvent>();
+	/** The reader scrolled, as opposed to a change of layout or a jump. */
+	readerMove = output<void>();
 
 	@ViewChildren('pageRef') pageRefs!: QueryList<ElementRef>;
 
@@ -184,6 +186,7 @@ export class DocumentReaderComponent
 						this.pageRefs?.map((page) => page.nativeElement) ?? [],
 					(pageIndex) => this.scrollToPage(pageIndex),
 					() => this.updateVisiblePages(),
+					() => this.readerMove.emit(),
 				);
 				fromEvent(window, 'scroll', { capture: true })
 					.pipe(

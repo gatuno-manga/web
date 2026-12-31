@@ -8,6 +8,7 @@
 		[part]="currentEntry()?.part ?? ''"
 		[languageCode]="language()"
 		(progressChange)="onSectionProgress($event)"
+		(readerMove)="readerMove.emit()"
 		(dyslexiaModeOff)="dyslexiaModeOff.emit()"
 	>
 		@if (!isLastSection()) {

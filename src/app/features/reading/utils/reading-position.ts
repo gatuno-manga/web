@@ -76,8 +76,9 @@ export class ReadingPosition {
 				this.restore(this.anchor);
 			}
 			this.onLayoutChange?.();
-		} else if (window.scrollY !== this.scrollY) {
-			// The scrolls made here and the jumps are already recorded.
+		} else if (window.scrollY !== this.scrollY && window.scrollY > 0) {
+			// The scrolls made here and the jumps are already recorded. The code
+			// also goes to the top, to open a chapter, and nothing is read there.
 			this.onReaderMove?.();
 		}
 		this.record();

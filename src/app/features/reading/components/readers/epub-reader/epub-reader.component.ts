@@ -43,6 +43,8 @@ export class EpubReaderComponent {
 	languageCode = input<string>();
 	/** Counts the pages of the whole book, not only of the open section. */
 	progressChange = output<TextProgressEvent>();
+	/** The reader scrolled or chose a section, as opposed to a change of layout or a jump. */
+	readerMove = output<void>();
 	dyslexiaModeOff = output<void>();
 
 	private sanitizer = inject(DomSanitizer);
@@ -193,6 +195,7 @@ export class EpubReaderComponent {
 	}
 
 	private openSection(index: number, anchor = ''): void {
+		this.readerMove.emit();
 		if (index !== this.sectionIndex()) this.showSection(index);
 		this.afterRender(() => {
 			// So that a screen reader goes on from the start of the section.

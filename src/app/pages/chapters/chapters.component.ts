@@ -1056,7 +1056,6 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	}
 
 	private seekToPage(pageIndex: number) {
-		this.isWaitingForReader = false;
 		this.currentPage.set(pageIndex);
 		(this.imageReader ?? this.documentReader)?.scrollToPage(pageIndex);
 	}
@@ -1079,6 +1078,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 
 		// Also tells onKeydown() not to change the chapter.
 		event.preventDefault();
+		this.onReaderMove();
 		const value = Math.min(max, Math.max(min, target));
 		if (this.isTextReader()) {
 			this.readingProgress.set(value);
@@ -1093,6 +1093,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		if (!progressBar) return;
 
 		this.isDragging = true;
+		this.onReaderMove();
 
 		const calculateProgress = (clientX: number) => {
 			const rect = progressBar.getBoundingClientRect();

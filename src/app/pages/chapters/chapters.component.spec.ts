@@ -22,6 +22,15 @@ import { of, ReplaySubject, throwError } from 'rxjs';
 
 import { ChaptersComponent } from './chapters.component';
 
+@Component({ template: '' })
+class EmptyPage {
+	src = input<unknown>();
+	page = input<unknown>();
+	zoom = input<unknown>();
+	onLoadComplete = input<unknown>();
+	onError = input<unknown>();
+}
+
 describe('ChaptersComponent', () => {
 	let component: ChaptersComponent;
 	let fixture: ComponentFixture<ChaptersComponent>;
@@ -402,14 +411,6 @@ describe('ChaptersComponent', () => {
 	});
 
 	describe('saved position of a PDF', () => {
-		@Component({ template: '' })
-		class EmptyPage {
-			src = input<unknown>();
-			page = input<unknown>();
-			zoom = input<unknown>();
-			onLoadComplete = input<unknown>();
-			onError = input<unknown>();
-		}
 		const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 		const loadPdf = async () => {
 			component.documentReader?.pdfPageComponent.set(EmptyPage);
@@ -1251,6 +1252,126 @@ describe('ChaptersComponent', () => {
 					);
 				await pause();
 				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+			});
+		});
+
+		describe('replaced by a chapter of another kind', () => {
+			const pause = () => new Promise((r) => setTimeout(r, 300));
+			/** Resumes with the reader at a saved page near the end of the new chapter. */
+			const resumeInto = async (
+				chapter: object,
+				pageIndex: number,
+				onReload?: () => Promise<void>,
+			) => {
+				save.and.callFake(async () => {
+					saved = {
+						...whole,
+						pages: [],
+						pageKeys: undefined,
+						...chapter,
+					};
+					return true;
+				});
+				await openFromCopy();
+				await pause();
+				(progress.getProgress as jasmine.Spy).and.resolveTo({
+					pageIndex,
+				} as any);
+				fixture.autoDetectChanges();
+				await resume();
+				await onReload?.();
+				await pause();
+				await pause();
+			};
+			const text = (words: number) => ({
+				contentType: 'text',
+				contentFormat: 'html',
+				content: `<p>${'palavra '.repeat(words)}</p>`,
+			});
+			const epub = {
+				contentType: 'document',
+				documentFormat: 'epub',
+				document: new Blob([createEpub()]),
+			};
+			const pdf = {
+				contentType: 'document',
+				documentFormat: 'pdf',
+				document: new Blob(['pdf']),
+			};
+			const loadPdf = (numPages: number) => async () => {
+				component['cdr'].markForCheck();
+				await pause();
+				component.documentReader?.pdfPageComponent.set(EmptyPage);
+				component.documentReader?.onPdfLoaded({
+					numPages,
+					getPage: async () => ({
+						getViewport: () => ({ width: 600, height: 800 }),
+					}),
+				} as any);
+				await pause();
+			};
+
+			beforeEach(() => {
+				document.body.append(host());
+				spyOn<any>(
+					DocumentReaderComponent.prototype,
+					'loadPdfComponent',
+				).and.resolveTo();
+			});
+			afterEach(() => window.scrollTo(0, 0));
+
+			for (const { name, chapter, pageIndex, onReload } of [
+				{ name: 'a text', chapter: text(6000), pageIndex: 18 },
+				{
+					name: 'a PDF',
+					chapter: pdf,
+					pageIndex: 8,
+					onReload: loadPdf(10),
+				},
+			]) {
+				it(`should count ${name} as read only once the reader scrolls`, async () => {
+					await resumeInto(chapter, pageIndex, onReload);
+					expect(component.progress()).toBeGreaterThan(80);
+					expect(progress.markChapterRead).not.toHaveBeenCalled();
+
+					window.scrollBy(0, 20);
+					await pause();
+					expect(progress.markChapterRead).toHaveBeenCalledOnceWith(
+						'c1',
+					);
+				});
+			}
+
+			it('should count a text as read once the reader uses the slider', async () => {
+				await resumeInto(text(6000), 0);
+				component['cdr'].markForCheck();
+				await pause();
+				host()
+					.querySelector('[role="slider"]')
+					?.dispatchEvent(
+						new KeyboardEvent('keydown', { key: 'End' }),
+					);
+				await pause();
+				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+			});
+
+			it('should count an EPUB as read only once the reader goes to its end', async () => {
+				await resumeInto(epub, 5);
+				expect(component.epubReader()?.isLastSection()).toBeTrue();
+				expect(component.progress()).toBeGreaterThan(80);
+				expect(progress.markChapterRead).not.toHaveBeenCalled();
+
+				await component.previousPage();
+				await pause();
+				await component.nextPage();
+				await pause();
+				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+			});
+
+			it('should not count as read a PDF of one page that only loaded', async () => {
+				await resumeInto(pdf, 0, loadPdf(1));
+				expect(component.progress()).toBe(100);
+				expect(progress.markChapterRead).not.toHaveBeenCalled();
 			});
 		});
 
