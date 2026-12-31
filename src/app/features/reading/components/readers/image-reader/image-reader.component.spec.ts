@@ -48,7 +48,7 @@ describe('ImageReaderComponent', () => {
 	});
 
 	it('should clear loadedPages when pages input changes', () => {
-		component.onImageLoad(0);
+		component.onImageLoad(0, new Image());
 		expect(component.loadedPages.has(0)).toBeTrue();
 
 		fixture.componentRef.setInput('pages', [
@@ -159,5 +159,67 @@ describe('ImageReaderComponent', () => {
 		rect.and.returnValue(new DOMRect(0, -500, 100, 100));
 		notify();
 		expect(pages).toEqual([2]);
+	}));
+
+	it('should keep the height of a page without metadata after its image is released', async () => {
+		const image = document.createElement('canvas');
+		image.width = 100;
+		image.height = 300;
+		fixture.nativeElement.style.width = '200px';
+		fixture.componentRef.setInput(
+			'pages',
+			[0, 1, 2].map((index) => ({
+				index: `${index}`,
+				path: image.toDataURL(),
+			})),
+		);
+		fixture.detectChanges();
+		component.shouldLoadPages.add(2);
+		(component as any).cdr.markForCheck();
+		fixture.detectChanges();
+		const page: HTMLElement =
+			fixture.nativeElement.querySelector('#page-2');
+		const img = page.querySelector('img') as HTMLImageElement;
+		await new Promise((resolve) => {
+			img.addEventListener('load', resolve);
+		});
+		fixture.detectChanges();
+		expect(page.offsetHeight).toBe(600);
+
+		component.shouldLoadPages.delete(2);
+		(component as any).cdr.markForCheck();
+		fixture.detectChanges();
+		expect(page.querySelector('img')).toBeNull();
+		expect(page.offsetHeight).toBe(600);
+	});
+
+	it('should leave no observer behind, even when closed before they start', fakeAsync(() => {
+		const active = new Set<unknown>();
+		class FakeObserver {
+			observe = () => active.add(this);
+			disconnect = () => active.delete(this);
+		}
+		const original = window.IntersectionObserver;
+		window.IntersectionObserver = FakeObserver as never;
+		const open = () => {
+			const reader = TestBed.createComponent(ImageReaderComponent);
+			reader.componentRef.setInput('pages', [
+				{ index: '0', path: 'http://localhost/a.webp' },
+			]);
+			reader.detectChanges();
+			return reader;
+		};
+
+		const early = open();
+		early.destroy();
+		tick(1000);
+		expect(active.size).toBe(0);
+
+		const late = open();
+		tick(1000);
+		expect(active.size).toBe(2);
+		late.destroy();
+		expect(active.size).toBe(0);
+		window.IntersectionObserver = original;
 	}));
 });

@@ -1,6 +1,11 @@
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { Component, input } from '@angular/core';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import {
+	ComponentFixture,
+	fakeAsync,
+	TestBed,
+	tick,
+} from '@angular/core/testing';
 import { DocumentReaderComponent } from './document-reader.component';
 
 @Component({ template: '' })
@@ -72,6 +77,49 @@ describe('DocumentReaderComponent', () => {
 
 		expect(component.getCurrentPage()).toBe(5);
 	});
+
+	it('should leave no observer behind, even when closed before they start', fakeAsync(() => {
+		const active = new Set<unknown>();
+		class FakeObserver {
+			observe = () => active.add(this);
+			disconnect = () => active.delete(this);
+		}
+		const original = window.IntersectionObserver;
+		window.IntersectionObserver = FakeObserver as never;
+		const open = () => {
+			const reader = TestBed.createComponent(DocumentReaderComponent);
+			spyOn<any>(
+				reader.componentInstance,
+				'loadPdfComponent',
+			).and.resolveTo();
+			reader.detectChanges();
+			reader.componentInstance.pdfPageComponent.set(EmptyPage);
+			reader.componentInstance.onPdfLoaded({ numPages: 2 } as any);
+			reader.detectChanges();
+			return reader;
+		};
+
+		const early = open();
+		early.destroy();
+		tick(1000);
+		expect(active.size).toBe(0);
+
+		const late = open();
+		tick(1000);
+		expect(active.size).toBe(1);
+		late.destroy();
+		expect(active.size).toBe(0);
+		window.IntersectionObserver = original;
+	}));
+
+	it('should not look for the pages to draw after it closes', fakeAsync(() => {
+		fixture.detectChanges();
+		const update = spyOn<any>(component, 'updateVisiblePages');
+		component.onScroll();
+		fixture.destroy();
+		tick(1000);
+		expect(update).not.toHaveBeenCalled();
+	}));
 
 	describe('pages of different sizes', () => {
 		// Two portrait pages, wide ones, and a last one taller than the first.

@@ -32,12 +32,13 @@
 		</div>
 		@if (shouldLoadPages.has($index) || $index < 2) {
 			<img
+				#image
 				[src]="page.path"
 				alt="Página {{ $index + 1 }}"
 				[attr.width]="page.metadata?.width"
 				[attr.height]="page.metadata?.height"
 				decoding="async"
-				(load)="onImageLoad($index)"
+				(load)="onImageLoad($index, image)"
 				appImageFallback
 				[class.loaded]="loadedPages.has($index) && !isBlurred()"
 				[class.hidden]="isBlurred()"

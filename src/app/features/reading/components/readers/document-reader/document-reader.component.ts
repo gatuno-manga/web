@@ -289,12 +289,15 @@ export class DocumentReaderComponent
 	}
 
 	ngOnDestroy() {
+		if (this.scrollTimeout) clearTimeout(this.scrollTimeout);
 		if (this.intersectionObserver) {
 			this.intersectionObserver.disconnect();
 		}
 	}
 
 	private setupIntersectionObserver() {
+		if (this.destroyRef.destroyed) return;
+
 		if (this.intersectionObserver) {
 			this.intersectionObserver.disconnect();
 		}

@@ -10,7 +10,6 @@ import {
 	input,
 	NgZone,
 	OnChanges,
-	OnDestroy,
 	OnInit,
 	output,
 	PLATFORM_ID,
@@ -50,7 +49,7 @@ const MAX_FONT_WAIT = 400;
 	templateUrl: './text-reader.component.html',
 	styleUrl: './text-reader.component.scss',
 })
-export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
+export class TextReaderComponent implements OnInit, OnChanges {
 	content = input('');
 	format = input<ContentFormat>('markdown');
 	title = input('');
@@ -69,7 +68,6 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 	private highlightService = inject(HighlightService);
 	private sanitizer = inject(DomSanitizer);
 	private ngZone = inject(NgZone);
-	private intersectionObserver: IntersectionObserver | null = null;
 
 	settings = toSignal(this.settingsService.settings$, {
 		initialValue: this.settingsService.getSettings(),
@@ -142,7 +140,6 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 			this.setupScrollListener();
 			this.setupSelectionListener();
 			this.setupRulerListeners();
-			setTimeout(() => this.setupIntersectionObserver(), 500);
 		}
 	}
 
@@ -175,12 +172,6 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 			);
 		} else {
 			this.safeContent.set('');
-		}
-	}
-
-	ngOnDestroy() {
-		if (this.intersectionObserver) {
-			this.intersectionObserver.disconnect();
 		}
 	}
 
@@ -286,47 +277,6 @@ export class TextReaderComponent implements OnInit, OnChanges, OnDestroy {
 		letter.setStart(node, Math.max(0, Math.min(offset, node.length - 1)));
 		letter.setEnd(node, Math.min(node.length, letter.startOffset + 1));
 		return letter.getClientRects()[0];
-	}
-
-	private setupIntersectionObserver() {
-		if (!isPlatformBrowser(this.platformId)) return;
-
-		const container = this.contentRef()?.nativeElement;
-		if (!container) return;
-
-		const elements = container.querySelectorAll(
-			'p, h1, h2, h3, h4, h5, h6, li, pre',
-		);
-		if (elements.length === 0) return;
-
-		const options = {
-			root: null,
-			rootMargin: '-10% 0px -10% 0px',
-			threshold: 0.1,
-		};
-
-		this.intersectionObserver = new IntersectionObserver((entries) => {
-			let bestEntry: IntersectionObserverEntry | null = null;
-
-			for (const entry of entries) {
-				if (entry.isIntersecting) {
-					if (
-						!bestEntry ||
-						entry.intersectionRatio > bestEntry.intersectionRatio
-					) {
-						bestEntry = entry;
-					}
-				}
-			}
-
-			if (bestEntry) {
-				// No logic needed here yet, just identifying best entry
-			}
-		}, options);
-
-		for (const el of Array.from(elements) as Element[]) {
-			this.intersectionObserver?.observe(el);
-		}
 	}
 
 	private onScroll() {

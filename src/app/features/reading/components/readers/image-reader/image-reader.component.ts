@@ -59,6 +59,7 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 		effect(() => {
 			this.pages();
 			this.loadedPages.clear();
+			this.loadedRatios.clear();
 			this.shouldLoadPages.clear();
 			this.cdr.markForCheck();
 		});
@@ -81,9 +82,15 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	});
 
 	loadedPages = new Set<number>();
+	/** Kept after an image is released, when nothing else holds the height. */
+	private loadedRatios = new Map<number, string>();
 	shouldLoadPages = new Set<number>();
 
-	onImageLoad(index: number) {
+	onImageLoad(index: number, image: HTMLImageElement) {
+		this.loadedRatios.set(
+			index,
+			`${image.naturalWidth} / ${image.naturalHeight}`,
+		);
 		this.loadedPages.add(index);
 		this.cdr.markForCheck();
 	}
@@ -151,12 +158,13 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 	}
 
 	ngOnDestroy() {
-		if (this.intersectionObserver) {
-			this.intersectionObserver.disconnect();
-		}
+		this.intersectionObserver?.disconnect();
+		this.lazyLoadObserver?.disconnect();
 	}
 
 	private setupIntersectionObserver() {
+		if (this.destroyRef.destroyed) return;
+
 		if (this.intersectionObserver) {
 			this.intersectionObserver.disconnect();
 		}
@@ -275,9 +283,8 @@ export class ImageReaderComponent implements OnInit, AfterViewInit, OnDestroy {
 		if (page.metadata?.width && page.metadata?.height) {
 			return `${page.metadata.width} / ${page.metadata.height}`;
 		}
-		if (this.loadedPages.has(index)) {
-			return 'auto';
-		}
+		const loadedRatio = this.loadedRatios.get(index);
+		if (loadedRatio) return loadedRatio;
 		if (this.bookMetadata()?.width && this.bookMetadata()?.height) {
 			return `${this.bookMetadata()?.width} / ${this.bookMetadata()?.height}`;
 		}
