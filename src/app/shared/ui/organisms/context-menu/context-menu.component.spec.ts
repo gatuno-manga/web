@@ -69,6 +69,19 @@ describe('ContextMenuComponent', () => {
 		expect(service.state().visible).toBeFalse();
 	});
 
+	it('does not run a disabled item, and stays open', () => {
+		const spy = jasmine.createSpy('action');
+		service.open(new MouseEvent('contextmenu'), [
+			{ label: 'Action', action: spy, disabled: true },
+		]);
+		fixture.detectChanges();
+
+		fixture.debugElement.query(By.css('.menu-item')).nativeElement.click();
+
+		expect(spy).not.toHaveBeenCalled();
+		expect(service.state().visible).toBeTrue();
+	});
+
 	it('should close on outside click', () => {
 		service.open(new MouseEvent('contextmenu'), [{ label: 'Test' }]);
 		fixture.detectChanges();

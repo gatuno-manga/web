@@ -13,6 +13,23 @@
 	--motion-toast-in: 200ms;
 	--motion-toast-out: 150ms;
 	--motion-reader-bars: 200ms;
+	--motion-login-cat: 180ms;
+
+	// Whatever uses the tokens gets the direct change, with no rule of its own.
+	@media (prefers-reduced-motion: reduce) {
+		--motion-feedback: 0ms;
+		--motion-cover: 0ms;
+		--motion-menu-in: 0ms;
+		--motion-menu-out: 0ms;
+		--motion-dialog-in: 0ms;
+		--motion-dialog-out: 0ms;
+		--motion-drawer-in: 0ms;
+		--motion-drawer-out: 0ms;
+		--motion-toast-in: 0ms;
+		--motion-toast-out: 0ms;
+		--motion-reader-bars: 0ms;
+		--motion-login-cat: 0ms;
+	}
 }
 
 // Classes for `animate.enter` and `animate.leave`. They are global because
@@ -89,6 +106,14 @@
 
 	.drawer-leave {
 		animation: motion-slide-out var(--motion-drawer-out) var(--motion-ease) both;
+	}
+
+	// Kept while it leaves, it must not take a second click.
+	.backdrop-leave,
+	.menu-leave,
+	.dialog-leave,
+	.drawer-leave {
+		pointer-events: none;
 	}
 
 	.toast-enter,
