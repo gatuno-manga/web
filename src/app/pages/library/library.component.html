@@ -56,7 +56,7 @@
 								} @else if (getCovers(collection.bookCovers || []); as covers) {
 									@if (covers.length > 0) {
 										<div class="item-collection__collage" [attr.data-count]="covers.length">
-											@for (cover of covers; track cover.url) {
+											@for (cover of covers; track cover.thumbnailUrl) {
 												<div class="collage-item">
 													@if (cover.metadata?.blurHash) {
 														<div class="blur-placeholder">
@@ -67,7 +67,7 @@
 															</app-blurhash>
 														</div>
 													}
-													<img [src]="cover.url" alt="{{ collection.title }}" loading="lazy" class="real-image" />
+													<img [src]="cover.thumbnailUrl" alt="{{ collection.title }}" loading="lazy" class="real-image" />
 												</div>
 											}
 										</div>

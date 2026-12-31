@@ -255,12 +255,12 @@ describe('BookService', () => {
 			expect(http.request.transferCache).toBeFalse();
 		});
 
-		it('uses the main cover of each book', () => {
+		it('uses the thumbnail of the main cover of each book', () => {
 			const { http, result } = request({});
 			const covers = [
-				{ url: 'other.jpg', isMain: false },
+				{ thumbnailUrl: 'other_w300.webp', isMain: false },
 				{
-					url: 'main.jpg',
+					thumbnailUrl: 'main_w300.webp',
 					isMain: true,
 					metadata: { blurHash: 'hash', dominantColor: '#123456' },
 				},
@@ -274,7 +274,7 @@ describe('BookService', () => {
 
 			expect(result()?.shelves?.latestUpdated[0]).toEqual(
 				jasmine.objectContaining({
-					cover: 'main.jpg',
+					cover: 'main_w300.webp',
 					blurHash: 'hash',
 					dominantColor: '#123456',
 				}),
@@ -439,6 +439,39 @@ describe('BookService', () => {
 				done();
 			});
 		});
+	});
+
+	it('getBooksGraphQL lists the thumbnail of the main cover', () => {
+		let cover: string | undefined;
+		service
+			.getBooksGraphQL({ page: 1 }, ['id', 'cover'])
+			.subscribe(({ data }) => (cover = data[0].cover));
+
+		const http = TestBed.inject(HttpTestingController).expectOne('graphql');
+		http.flush({
+			data: {
+				books: {
+					data: [
+						{
+							id: 'a',
+							covers: [
+								{
+									thumbnailUrl: 'other_w300.webp',
+									isMain: false,
+								},
+								{
+									thumbnailUrl: 'main_w300.webp',
+									isMain: true,
+								},
+							],
+						},
+					],
+				},
+			},
+		});
+
+		expect(http.request.body.query).toContain('covers { thumbnailUrl ');
+		expect(cover).toBe('main_w300.webp');
 	});
 
 	it('getBooksGraphQL reports the failure instead of an empty or offline list', () => {
