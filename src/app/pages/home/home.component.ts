@@ -103,6 +103,8 @@ export class HomeComponent {
 	 * to the end, once, instead of pushing down the ones already on screen.
 	 */
 	private readonly ongoingLast = signal(false);
+	/** Off when the hero takes the place of its own cover, already painted. */
+	protected readonly heroFadesIn = signal(true);
 	private readonly failed = signal(false);
 	private lastLoad = 0;
 
@@ -181,11 +183,6 @@ export class HomeComponent {
 	private async loadHome() {
 		const load = ++this.lastLoad;
 		const isStale = () => load !== this.lastLoad;
-		if (this.isBrowser && this.historyPending()) {
-			this.ongoingLast.set(
-				!!this.loaded() && !this.historyHint.reservesShelf(),
-			);
-		}
 		const filters = this.filters();
 		this.failed.set(false);
 
@@ -193,40 +190,64 @@ export class HomeComponent {
 		if (isStale()) return;
 		if (this.isBrowser && progress.length === 0) this.setHistory(null);
 
-		const includeShelves = !this.hasFreshShelves(filters);
-		if (!includeShelves && progress.length === 0) return;
+		const history = this.loadHistory(progress, isStale);
+		// Shelves already on screen can wait, so the cover being read loads first.
+		if (this.loaded()) await history;
+		if (isStale()) return;
+		await Promise.all([history, this.loadShelves(filters, isStale)]);
+	}
+
+	private async loadShelves(filters: string, isStale: () => boolean) {
+		if (this.hasFreshShelves(filters)) return;
 
 		try {
-			const [data, chapters] = await Promise.all([
-				firstValueFrom(
-					this.bookService.getHomeBooksData({
-						includeShelves,
-						continueReadingIds: progress.map((p) => p.bookId),
-						readStatesOf: this.userTokenService.hasValidAccessToken
-							? progress[0]?.bookId
-							: undefined,
-					}),
-				),
-				this.loadChapters(progress.map((p) => p.chapterId)),
-			]);
-			if (isStale()) return;
-
-			if (data.shelves) {
-				this.setShelves({
-					books: data.shelves,
-					filters,
-					loadedAt: Date.now(),
-				});
-			}
-			if (progress.length > 0) {
-				this.setHistory(this.buildHistory(data, progress, chapters));
-			}
+			const { shelves } = await firstValueFrom(
+				this.bookService.getHomeBooksData({
+					includeShelves: true,
+					continueReadingIds: [],
+				}),
+			);
+			if (isStale() || !shelves) return;
+			this.setShelves({ books: shelves, filters, loadedAt: Date.now() });
 		} catch (error) {
 			if (isStale()) return;
 			console.error('Erro ao carregar a home', error);
 			// The browser tries again, so the server leaves the page loading.
-			if (!this.isBrowser) return;
-			this.failed.set(true);
+			if (this.isBrowser) this.failed.set(true);
+		}
+	}
+
+	private async loadHistory(
+		progress: ReadingProgress[],
+		isStale: () => boolean,
+	) {
+		if (progress.length === 0) return;
+
+		try {
+			const data = await firstValueFrom(
+				this.bookService.getHomeBooksData({
+					includeShelves: false,
+					continueReadingIds: progress.map((p) => p.bookId),
+					readStatesOf: this.userTokenService.hasValidAccessToken
+						? progress[0].bookId
+						: undefined,
+				}),
+			);
+			if (isStale()) return;
+			// The chapters bring all of their pages, too much for the covers to wait for.
+			if (this.historyPending()) {
+				this.setHistory(this.buildHistory(data, progress, []));
+				await this.nextRender();
+			}
+
+			const chapters = await this.loadChapters(
+				progress.map((p) => p.chapterId),
+			);
+			if (isStale()) return;
+			this.setHistory(this.buildHistory(data, progress, chapters));
+		} catch (error) {
+			if (isStale()) return;
+			console.error('Erro ao carregar o histórico de leitura', error);
 			if (this.historyPending()) this.history.set(null);
 		}
 	}
@@ -287,6 +308,12 @@ export class HomeComponent {
 		};
 	}
 
+	private nextRender(): Promise<void> {
+		return new Promise((resolve) =>
+			afterNextRender(() => resolve(), { injector: this.injector }),
+		);
+	}
+
 	private hasFreshShelves(filters: string): boolean {
 		const loaded = this.loaded();
 		return (
@@ -302,6 +329,16 @@ export class HomeComponent {
 	}
 
 	private setHistory(history: ReadingHistory | null) {
+		if (this.historyPending()) {
+			this.ongoingLast.set(
+				!!this.loaded() && !this.historyHint.reservesShelf(),
+			);
+			this.heroFadesIn.set(
+				!this.historyHint.showsHeroCover(
+					history?.hero.book.cover ?? null,
+				),
+			);
+		}
 		this.history.set(history);
 		// Only after the render, or the carousel would flash before the hero.
 		afterNextRender(
@@ -311,6 +348,11 @@ export class HomeComponent {
 						(history.ongoing.length > 0
 							? 'hero-and-shelf'
 							: 'hero'),
+					history
+						? [history.hero, ...history.ongoing].map(
+								({ book }) => book.cover,
+							)
+						: [],
 				),
 			{ injector: this.injector },
 		);
