@@ -45,7 +45,7 @@ import { NetworkStatusService } from './network-status.service';
 
 type MqttConnect = typeof connect;
 
-export type MqttPayloadData =
+type MqttPayloadData =
 	| BookEvent
 	| ChapterEvent
 	| CoverEvent
@@ -61,7 +61,7 @@ export type MqttPayloadData =
 	| boolean
 	| null;
 
-export interface MqttPayload {
+interface MqttPayload {
 	event: string;
 	payload: MqttPayloadData;
 }

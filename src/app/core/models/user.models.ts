@@ -47,7 +47,7 @@ export enum Role {
 	ADMIN = 'admin',
 }
 
-export interface UserProfileRole {
+interface UserProfileRole {
 	id: string;
 	name: string;
 }

@@ -77,6 +77,7 @@ Vivemos em uma era onde o acesso à informação digital é fundamental, porém 
 
    ```sh
    npm ci
+   npx lefthook install # verifica segredos, estilo e mensagem a cada commit
    npm start
    ```
 
