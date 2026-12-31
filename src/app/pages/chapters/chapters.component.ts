@@ -999,7 +999,10 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	}
 
 	onReaderMove() {
+		if (!this.isWaitingForReader) return;
 		this.isWaitingForReader = false;
+		// At the end, the readers may have nothing new to report.
+		this.updateProgressState(this.maxReadPageIndex, this.readingProgress());
 	}
 
 	onImageProgress(event: ReadingProgressEvent) {
@@ -1078,7 +1081,6 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 
 		// Also tells onKeydown() not to change the chapter.
 		event.preventDefault();
-		this.onReaderMove();
 		const value = Math.min(max, Math.max(min, target));
 		if (this.isTextReader()) {
 			this.readingProgress.set(value);
@@ -1086,6 +1088,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		} else {
 			this.seekToPage(value - 1);
 		}
+		this.onReaderMove();
 	}
 
 	startDrag(event: MouseEvent | TouchEvent) {
@@ -1093,7 +1096,6 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		if (!progressBar) return;
 
 		this.isDragging = true;
-		this.onReaderMove();
 
 		const calculateProgress = (clientX: number) => {
 			const rect = progressBar.getBoundingClientRect();
@@ -1143,6 +1145,7 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		this.dragUpListener = () => {
 			this.isDragging = false;
 			this.cleanupDragListeners();
+			this.onReaderMove();
 		};
 
 		document.addEventListener('mousemove', this.dragMoveListener, {

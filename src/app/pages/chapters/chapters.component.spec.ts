@@ -1060,6 +1060,20 @@ describe('ChaptersComponent', () => {
 			expect(scrollY).toBe(1000);
 		});
 
+		it('should not scroll a chapter opened right after another to the top', async () => {
+			await open();
+			(progress.getProgress as jasmine.Spy).and.returnValue(
+				new Promise(() => undefined),
+			);
+			void component.loadChapter('c1');
+			document.body.style.height = '5000px';
+			window.scrollTo(0, 1000);
+			await new Promise((resolve) => setTimeout(resolve, 300));
+			const { scrollY } = window;
+			document.body.style.height = '';
+			expect(scrollY).toBe(1000);
+		});
+
 		it('should open offline with each missing page in its place', async () => {
 			goOffline();
 			await open();
@@ -1274,6 +1288,8 @@ describe('ChaptersComponent', () => {
 				});
 				await openFromCopy();
 				await pause();
+				component.imageReader?.scrollToPage(4);
+				await pause();
 				(progress.getProgress as jasmine.Spy).and.resolveTo({
 					pageIndex,
 				} as any);
@@ -1366,6 +1382,59 @@ describe('ChaptersComponent', () => {
 				await component.nextPage();
 				await pause();
 				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+			});
+
+			it('should count as read an EPUB that ends in a short section, once the reader scrolls', async () => {
+				document.body.style.paddingBottom = '200vh';
+				await resumeInto(epub, 5);
+				window.scrollBy(0, 40);
+				await pause();
+				window.scrollBy(0, 40);
+				await pause();
+				document.body.style.paddingBottom = '';
+				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+			});
+
+			it('should count a text of one screen as read once the slider goes to its end', async () => {
+				await resumeInto(text(5), 0);
+				component['cdr'].markForCheck();
+				await pause();
+				expect(progress.markChapterRead).not.toHaveBeenCalled();
+				host()
+					.querySelector('[role="slider"]')
+					?.dispatchEvent(
+						new KeyboardEvent('keydown', { key: 'End' }),
+					);
+				await pause();
+				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+			});
+
+			it('should count a text of one screen as read once the bar is dragged to its end, not on the way', async () => {
+				await resumeInto(text(5), 0);
+				component['cdr'].markForCheck();
+				await pause();
+				const bar = component.progressBarRef()?.nativeElement;
+				const { left, right } = bar.getBoundingClientRect();
+				component.startDrag(
+					new MouseEvent('mousedown', { clientX: right }),
+				);
+				await pause();
+				expect(progress.markChapterRead).not.toHaveBeenCalled();
+				document.dispatchEvent(
+					new MouseEvent('mousemove', { clientX: left }),
+				);
+				document.dispatchEvent(
+					new MouseEvent('mousemove', { clientX: right }),
+				);
+				document.dispatchEvent(new MouseEvent('mouseup'));
+				expect(progress.markChapterRead).toHaveBeenCalledOnceWith('c1');
+			});
+
+			it('should not count as read a PDF of one page opened from the bottom of the old chapter', async () => {
+				document.body.style.paddingBottom = '200vh';
+				await resumeInto(pdf, 0, loadPdf(1));
+				document.body.style.paddingBottom = '';
+				expect(progress.markChapterRead).not.toHaveBeenCalled();
 			});
 
 			it('should not count as read a PDF of one page that only loaded', async () => {

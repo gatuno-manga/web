@@ -20,6 +20,7 @@ export class ReadingPosition {
 	/** Page the reader was sent to, until a scroll by hand. */
 	private jump: { pageIndex: number; scrollY: number } | null = null;
 	private scrollY = 0;
+	private scrollHeight = 0;
 	private layout = '';
 	private viewportWidth = 0;
 	private observer = new ResizeObserver(() => this.sync());
@@ -76,13 +77,28 @@ export class ReadingPosition {
 				this.restore(this.anchor);
 			}
 			this.onLayoutChange?.();
-		} else if (window.scrollY !== this.scrollY && window.scrollY > 0) {
+		} else if (
+			window.scrollY !== this.scrollY &&
+			window.scrollY > 0 &&
+			!this.isMovedByBrowser()
+		) {
 			// The scrolls made here and the jumps are already recorded. The code
 			// also goes to the top, to open a chapter, and nothing is read there.
 			this.onReaderMove?.();
 		}
 		this.record();
 	};
+
+	/**
+	 * Whether the scroll may come from what changed around the reader: the rest
+	 * of the page, or a taller window, which has less to scroll.
+	 */
+	private isMovedByBrowser(): boolean {
+		const { scrollHeight } = document.documentElement;
+		// The real limit has a fraction that these sizes do not.
+		const isPastEnd = this.scrollY >= scrollHeight - window.innerHeight + 1;
+		return isPastEnd || scrollHeight !== this.scrollHeight;
+	}
 
 	private restore(anchor: Anchor) {
 		const maxScroll =
@@ -112,6 +128,7 @@ export class ReadingPosition {
 
 	private record() {
 		this.scrollY = window.scrollY;
+		this.scrollHeight = document.documentElement.scrollHeight;
 		this.layout = this.currentLayout();
 		this.viewportWidth = window.innerWidth;
 		if (this.jump?.scrollY !== this.scrollY) this.jump = null;

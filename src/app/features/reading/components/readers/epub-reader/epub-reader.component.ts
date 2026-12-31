@@ -195,8 +195,8 @@ export class EpubReaderComponent {
 	}
 
 	private openSection(index: number, anchor = ''): void {
-		this.readerMove.emit();
 		if (index !== this.sectionIndex()) this.showSection(index);
+		this.readerMove.emit();
 		this.afterRender(() => {
 			// So that a screen reader goes on from the start of the section.
 			this.textHost()?.nativeElement.focus({ preventScroll: true });
