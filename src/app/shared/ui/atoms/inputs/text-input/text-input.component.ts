@@ -53,6 +53,8 @@ export class TextInputComponent implements ControlValueAccessor {
 	placeholder = input<string>('');
 	autocomplete = input<string>('');
 	showLabel = input<boolean>(true);
+	/** Name of a field that shows no label. */
+	ariaLabel = input<string | null>(null);
 	appearance = input<TextInputAppearance>('floating');
 	/** Id of an outside message, such as the alert of the whole form. */
 	describedBy = input<string | null>(null);

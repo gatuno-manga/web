@@ -1,46 +1,17 @@
+@use '../dialog' as dialog;
+
 .prompt {
-	--text-area-background: var(--app-background-color);
 	--text-area-height: 94px;
 
-	display: flex;
-	flex-direction: column;
-	gap: 20px;
-	max-height: min(90vh, var(--visible-height, 90vh) - 16px);
-	padding: 24px;
-	overflow-y: auto;
-	border-radius: 15px;
-	background-color: var(--secondary-color);
-	color: var(--app-text-color);
+	@include dialog.dialog;
 }
 
 .prompt-header {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-
-	h2 {
-		font-family: var(--font-display);
-		font-size: 20px;
-		font-weight: 500;
-		line-height: 1.4;
-	}
-
-	p {
-		font-family: var(--font-ui);
-		font-size: 13px;
-		font-weight: 500;
-		line-height: 1.3;
-		color: color-mix(in srgb, currentColor 70%, transparent);
-	}
+	@include dialog.header;
 }
 
 .prompt-error {
-	padding-left: 10px;
-	border-left: 2px solid var(--danger-color);
-	font-family: var(--font-ui);
-	font-size: 13px;
-	font-weight: 500;
-	line-height: 1.4;
+	@include dialog.error;
 }
 
 .prompt-switch {
@@ -70,11 +41,5 @@
 }
 
 .prompt-actions {
-	display: flex;
-	justify-content: flex-end;
-	gap: 12px;
-
-	app-button {
-		height: 48px;
-	}
+	@include dialog.actions;
 }

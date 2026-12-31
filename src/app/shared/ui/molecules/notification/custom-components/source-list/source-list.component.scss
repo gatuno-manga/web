@@ -1,0 +1,38 @@
+@use '../dialog' as dialog;
+
+:host {
+	display: block;
+}
+
+.source {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.address {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.host {
+	@include dialog.label;
+}
+
+.full-url {
+	@include dialog.note;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.main {
+	@include dialog.note;
+}
+
+.add {
+	@include dialog.add-row;
+}

@@ -7,9 +7,10 @@ import {
 	signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ChapterLabelPipe } from '@shared/utils/pipes/chapter-label-pipe';
+import { ChapterIndexPipe } from '@shared/utils/pipes/chapter-index.pipe';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
+import { CheckboxComponent } from '@ui/atoms/inputs/checkbox/checkbox.component';
 
 export interface BookDownloadChapter {
 	id: string;
@@ -22,8 +23,6 @@ export interface BookDownloadResult {
 	chapterIds: string[];
 }
 
-import { CheckboxComponent } from '@ui/atoms/inputs/checkbox/checkbox.component';
-
 @Component({
 	selector: 'app-book-download-modal',
 	standalone: true,
@@ -32,7 +31,7 @@ import { CheckboxComponent } from '@ui/atoms/inputs/checkbox/checkbox.component'
 		ButtonComponent,
 		IconsComponent,
 		CheckboxComponent,
-		ChapterLabelPipe,
+		ChapterIndexPipe,
 	],
 	templateUrl: './book-download-modal.component.html',
 	styleUrls: ['./book-download-modal.component.scss'],
@@ -45,6 +44,10 @@ export class BookDownloadModalComponent implements OnInit {
 
 	selectedFormat = signal<'images' | 'pdfs'>('images');
 	selectedChapters = signal<Set<string>>(new Set());
+
+	newestFirst = computed(() =>
+		[...this.chapters()].sort((a, b) => b.index - a.index),
+	);
 
 	// Computed para controlar estado do "selecionar todos"
 	allSelected = computed(() => {
@@ -107,9 +110,5 @@ export class BookDownloadModalComponent implements OnInit {
 		if (closeFunc) {
 			closeFunc(null);
 		}
-	}
-
-	getChapterLabel(chapter: BookDownloadChapter): string {
-		return chapter.title || `Capítulo ${chapter.index}`;
 	}
 }
