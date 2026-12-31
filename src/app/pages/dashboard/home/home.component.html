@@ -46,6 +46,15 @@
 			<span class="value">{{ overview().counts.tags }}</span>
 		</div>
 	</a>
+	
+	@if (userService.hasPermission('internal:websites:manage')) {
+		<a routerLink="/dashboard/websites" class="db-card-shell interactive-card">
+			<div class="db-card-core info-item-core">
+				<app-icons name="globe" />
+				<span class="label">Sites de scraping</span>
+			</div>
+		</a>
+	}
 </div>
 
 <div class="charts-wrapper animate-fade-up delay-2">

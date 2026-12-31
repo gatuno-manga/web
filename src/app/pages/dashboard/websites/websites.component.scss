@@ -1,0 +1,159 @@
+.websites {
+	max-width: 800px;
+	margin: 0 auto;
+	padding: 40px 20px 100px;
+	display: flex;
+	flex-direction: column;
+	gap: 2rem;
+}
+
+.page-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+
+	h1 {
+		margin: 0;
+	}
+}
+
+.back-link {
+	flex-basis: 100%;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--primary-color);
+	text-decoration: none;
+}
+
+.card {
+	background: var(--secondary-color);
+	border: 1px solid var(--border-color);
+	border-radius: 1rem;
+	padding: 1.25rem;
+}
+
+.website-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.website-item {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+
+	.info {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+
+	.url {
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+}
+
+.icon-btn {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	border: none;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--app-text-color);
+	cursor: pointer;
+
+	&:hover {
+		background: var(--hover-color);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--primary-color);
+	}
+}
+
+.website-form {
+	--text-area-background: var(--app-background-color);
+
+	display: flex;
+	flex-direction: column;
+	gap: 1.25rem;
+
+	h2,
+	h3 {
+		margin: 0;
+	}
+
+	section,
+	.script,
+	details[open] {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+	}
+
+	.script app-button {
+		align-self: flex-start;
+	}
+
+	summary {
+		display: list-item;
+		list-style: disclosure-closed inside;
+		cursor: pointer;
+	}
+
+	details[open] summary {
+		list-style-type: disclosure-open;
+	}
+}
+
+.hint {
+	margin: 0;
+	font-size: 0.85rem;
+	color: var(--app-text-color-secondary);
+}
+
+.test-result {
+	padding: 0.75rem;
+	border: 1px solid var(--success-color);
+	border-radius: 8px;
+
+	&.invalid {
+		border-color: var(--danger-color);
+	}
+
+	p {
+		margin: 0.25rem 0 0;
+		overflow-wrap: anywhere;
+	}
+
+	pre {
+		max-height: 300px;
+		margin: 0.5rem 0 0;
+		overflow: auto;
+		font-family: monospace;
+		font-size: 0.8rem;
+	}
+}
+
+.form-error {
+	margin: 0;
+	color: var(--danger-color);
+}
+
+.form-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 0.75rem;
+}

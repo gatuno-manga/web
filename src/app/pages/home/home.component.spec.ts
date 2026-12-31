@@ -38,6 +38,13 @@ const read = (bookId: string, minutesAgo: number): ReadingProgress => ({
 	updatedAt: new Date(Date.now() - minutesAgo * 60_000),
 });
 
+const forgetHistory = () => {
+	localStorage.removeItem('@gatuno/home-history');
+	localStorage.removeItem('@gatuno/home-history-covers');
+	document.documentElement.removeAttribute('data-home-history');
+	document.documentElement.removeAttribute('style');
+};
+
 describe('HomeComponent', () => {
 	let fixture: ComponentFixture<HomeComponent>;
 	let element: HTMLElement;
@@ -86,8 +93,7 @@ describe('HomeComponent', () => {
 			.map(([request]) => request);
 
 	beforeEach(() => {
-		localStorage.removeItem('@gatuno/home-history');
-		document.documentElement.removeAttribute('data-home-history');
+		forgetHistory();
 		allowContentSignal.set([]);
 		userIdSignal.set(null);
 
@@ -149,8 +155,7 @@ describe('HomeComponent', () => {
 
 	afterEach(() => {
 		fixture.destroy();
-		localStorage.removeItem('@gatuno/home-history');
-		document.documentElement.removeAttribute('data-home-history');
+		forgetHistory();
 	});
 
 	describe('without a reading history', () => {
@@ -245,6 +250,84 @@ describe('HomeComponent', () => {
 			expect(text('app-home-hero h2')).toBe('Livro last');
 		});
 
+		it('shows the covers without waiting for the chapters', async () => {
+			const chapters = new Subject<Chapter[]>();
+			chapterService.getChaptersBatch.and.returnValue(chapters);
+			await render();
+
+			expect(text('app-home-hero h2')).toBe('Livro last');
+			expect(text('.shelf .title a')).toBe('Livro old');
+			chapters.complete();
+		});
+
+		it('shows the covers without waiting for the other shelves', async () => {
+			const pending = new Subject<HomeBooksData>();
+			bookService.getHomeBooksData.and.callFake((request) =>
+				request.includeShelves ? pending : of(respond(request)),
+			);
+			await render();
+
+			expect(text('app-home-hero h2')).toBe('Livro last');
+			pending.complete();
+		});
+
+		it('paints the remembered covers before the history is read', async () => {
+			const cover = (id: string) => `https://cdn.test/${id}.webp`;
+			bookService.getHomeBooksData.and.callFake((request) =>
+				of({
+					...respond(request),
+					continueReading: request.continueReadingIds.map((id) =>
+						book(id, { cover: cover(id) }),
+					),
+				}),
+			);
+			await render();
+			expect(
+				element.querySelector('app-home-hero .fade-in'),
+			).not.toBeNull();
+			fixture.destroy();
+			document.documentElement.removeAttribute('style');
+
+			progressService.getAllProgress.and.returnValue(
+				new Promise(() => undefined),
+			);
+			fixture = TestBed.createComponent(HomeComponent);
+			element = fixture.nativeElement;
+			fixture.detectChanges();
+
+			const painted = (selector: string) =>
+				getComputedStyle(
+					element.querySelector(
+						`${selector} .placeholder`,
+					) as Element,
+				).backgroundImage;
+			expect(painted('.hero-placeholder--reader')).toContain(
+				cover('last'),
+			);
+			expect(painted('.shelf-placeholder--reader')).toContain(
+				cover('old'),
+			);
+		});
+
+		it('does not fade in a hero whose cover was already painted', async () => {
+			const cover = 'https://cdn.test/last.webp';
+			localStorage.setItem('@gatuno/home-history', 'hero-and-shelf');
+			localStorage.setItem(
+				'@gatuno/home-history-covers',
+				JSON.stringify([cover]),
+			);
+			bookService.getHomeBooksData.and.callFake((request) =>
+				of({
+					...respond(request),
+					continueReading: [book('last', { cover })],
+				}),
+			);
+			await render();
+
+			expect(element.querySelector('app-home-hero img')).not.toBeNull();
+			expect(element.querySelector('app-home-hero .fade-in')).toBeNull();
+		});
+
 		it('remembers the layout, to reserve its space on the next visit', async () => {
 			await render();
 
@@ -254,11 +337,13 @@ describe('HomeComponent', () => {
 		});
 	});
 
-	it('forgets the layout when there is no history anymore', async () => {
+	it('forgets the layout and the covers when there is no history anymore', async () => {
 		localStorage.setItem('@gatuno/home-history', 'hero');
+		localStorage.setItem('@gatuno/home-history-covers', '["a.webp"]');
 		await render();
 
 		expect(localStorage.getItem('@gatuno/home-history')).toBeNull();
+		expect(localStorage.getItem('@gatuno/home-history-covers')).toBeNull();
 	});
 
 	describe('requests', () => {

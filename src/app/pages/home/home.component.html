@@ -21,7 +21,7 @@
 				[progress]="hero.progress"
 				[primaryAction]="{ label: 'Continuar lendo', link: hero.continueLink }"
 				[secondaryAction]="{ label: 'Ver livro', link: ['/books', hero.book.id] }"
-				[animated]="true"
+				[animated]="heroFadesIn()"
 			/>
 		} @else {
 			@if (historyPending()) {
@@ -43,7 +43,9 @@
 				<app-section-header title="Também em andamento" />
 				<div class="cards">
 					@for (item of placeholders; track item) {
-						<div class="card-placeholder"><div class="placeholder"></div></div>
+						<div class="card-placeholder">
+							<div class="placeholder" [style.background-image]="'var(--home-history-cover-' + item + ', none)'"></div>
+						</div>
 					}
 				</div>
 			</section>

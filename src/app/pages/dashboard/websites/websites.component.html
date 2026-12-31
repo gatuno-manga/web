@@ -1,0 +1,106 @@
+<div class="websites">
+	<header class="page-header">
+		<a routerLink="/dashboard/home" class="back-link">
+			<app-icons name="arrow-left" /> Voltar
+		</a>
+		<h1>Sites</h1>
+		@if (!editing()) {
+			<app-button leftIcon="plus" (click)="startCreate()">Novo site</app-button>
+		}
+	</header>
+
+	@if (editing(); as website) {
+		<form class="card website-form" [formGroup]="form" (ngSubmit)="save()">
+			<h2>{{ website === 'new' ? 'Novo site' : 'Editar site' }}</h2>
+
+			<app-input type="text" id="website-url" appearance="outlined" label="URL do site" placeholder="https://exemplo.com" formControlName="url" />
+			<app-switch formControlName="isActive">Ativo</app-switch>
+
+			<section>
+				<h3>Capítulos</h3>
+				<app-input type="text" id="website-selector" appearance="outlined" label="Seletor CSS das imagens" placeholder=".reader img" formControlName="selector" />
+				<p class="hint">Usado só quando não há script de API para os capítulos.</p>
+			</section>
+
+			<section>
+				<h3>Scripts</h3>
+				<app-input type="text" id="website-test-url" appearance="outlined" label="URL de teste" placeholder="URL de uma obra ou de um capítulo do site" [formControl]="testUrl" />
+				@for (script of scripts; track script.field) {
+					<div class="script">
+						<app-text-area [id]="'website-' + script.field" [label]="script.label" [placeholder]="script.placeholder" [rows]="6" [describedBy]="'website-' + script.field + '-hint'" [formControlName]="script.field" />
+						<p class="hint" [id]="'website-' + script.field + '-hint'">{{ script.hint }}</p>
+						<app-button variant="outline" [disabled]="testing() !== null" (click)="testScript(script)">
+							{{ testing() === script.field ? 'Testando…' : 'Testar' }}
+						</app-button>
+						@if (testResult(); as test) {
+							@if (test.field === script.field) {
+								<div class="test-result" role="status" [class.invalid]="!test.isValid">
+									<strong>{{ test.isValid ? 'Resultado válido' : 'O teste falhou' }}</strong>
+									@for (error of test.errors; track $index) {
+										<p>{{ error }}</p>
+									}
+									@if (test.output) {
+										<pre tabindex="0">{{ test.output }}</pre>
+									}
+								</div>
+							}
+						}
+					</div>
+				}
+			</section>
+
+			<section>
+				<h3>Acesso</h3>
+				<app-text-area [id]="'website-headers'" label="Cabeçalhos HTTP" placeholder="Referer: https://exemplo.com/" describedBy="website-headers-hint" formControlName="headers" />
+				<p class="hint" id="website-headers-hint">Um por linha, como "Nome: valor". Vão em todas as requisições, inclusive nos downloads em outros domínios.</p>
+				<app-input type="text" id="website-proxy" appearance="outlined" label="Proxy" placeholder="http://usuario:senha@host:porta" formControlName="proxyUrl" />
+				<app-switch formControlName="useFlareSolverr">Usar FlareSolverr (Cloudflare)</app-switch>
+			</section>
+
+			<details>
+				<summary>Scripts da página</summary>
+				<app-text-area [id]="'website-pre-script'" label="Antes da extração" formControlName="preScript" />
+				<app-text-area [id]="'website-pos-script'" label="Antes de ler o resultado" formControlName="posScript" />
+			</details>
+
+			@if (formError(); as error) {
+				<p class="form-error" role="alert">{{ error }}</p>
+			}
+			<div class="form-actions">
+				<app-button variant="outline" (click)="closeForm()">Cancelar</app-button>
+				<app-button type="submit" [disabled]="isSaving()">{{ isSaving() ? 'Salvando…' : 'Salvar' }}</app-button>
+			</div>
+		</form>
+	} @else if (isLoading()) {
+		<p role="status">Carregando…</p>
+	} @else if (loadFailed()) {
+		<div role="alert">
+			<p>Não foi possível carregar os sites.</p>
+			<app-button variant="outline" (click)="loadWebsites()">Tentar de novo</app-button>
+		</div>
+	} @else {
+		<ul class="website-list">
+			@for (website of websites(); track website.id) {
+				<li class="card website-item">
+					<div class="info">
+						<span class="url">{{ website.url }}</span>
+						<span class="hint">
+							{{ website.chapterExtractScript ? 'Capítulos pela API' : 'Capítulos pelo seletor' }}
+							@if (!website.isActive) {
+								· Inativo
+							}
+						</span>
+					</div>
+					<button type="button" class="icon-btn" [attr.aria-label]="'Editar ' + website.url" (click)="startEdit(website)">
+						<app-icons name="edit" />
+					</button>
+					<button type="button" class="icon-btn" [attr.aria-label]="'Excluir ' + website.url" (click)="deleteWebsite(website)">
+						<app-icons name="trash" />
+					</button>
+				</li>
+			} @empty {
+				<li>Nenhum site cadastrado.</li>
+			}
+		</ul>
+	}
+</div>
