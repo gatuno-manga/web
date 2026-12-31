@@ -8,6 +8,7 @@ import { UserTokenService } from '@core/services/auth/user-token.service';
 import { MqttService } from '@core/services/realtime/mqtt.service';
 import {
 	BookBasic,
+	BookPageOptions,
 	HomeBooksData,
 	HomeBooksRequest,
 } from '@models/book.models';
@@ -16,6 +17,7 @@ import { firstValueFrom } from 'rxjs';
 import { BookService } from './book.service';
 import { DownloadService } from './download.service';
 import { SensitiveContentService } from './sensitive-content.service';
+import { TagsService } from './tags.service';
 
 describe('BookService', () => {
 	let service: BookService;
@@ -141,6 +143,26 @@ describe('BookService', () => {
 		sensitiveContentServiceSpy.getContentAllow.and.returnValue([]); // Default: allow nothing
 
 		spyOn(URL, 'createObjectURL').and.returnValue('blob:url');
+	});
+
+	describe('randomBook', () => {
+		const excludedTagsOf = (options?: BookPageOptions) => {
+			TestBed.inject(TagsService).excludedTagsSignal.set(['horror']);
+			service.randomBook(options).subscribe();
+			return TestBed.inject(HttpTestingController)
+				.expectOne((request) => request.url === 'books/random')
+				.request.params.getAll('excludeTags');
+		};
+
+		it('never draws a tag that the reader chose not to see', () => {
+			expect(excludedTagsOf()).toEqual(['horror']);
+		});
+
+		it('keeps the exclusions of the filters in use', () => {
+			expect(excludedTagsOf({ excludeTags: ['horror', 'gore'] })).toEqual(
+				['horror', 'gore'],
+			);
+		});
 	});
 
 	describe('getBooksByIds', () => {
