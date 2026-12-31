@@ -1,5 +1,5 @@
 <form [formGroup]="reviewForm" (ngSubmit)="submitReview()" class="review-form">
-	<h3>O que você achou deste livro?</h3>
+	<h2>O que você achou deste livro?</h2>
 
 	<div class="rating-container">
 		<div class="stars">
@@ -11,9 +11,9 @@
 					(mouseenter)="setHoverRating(star)"
 					(mouseleave)="setHoverRating(0)"
 					(click)="setRating(star)"
-					aria-label="Avaliar com {{ star }} estrelas"
+					attr.aria-label="Avaliar com {{ star }} de 5"
 				>
-					<app-icons [name]="star <= (hoverRating() || reviewForm.get('rating')?.value || 0) ? 'bookmark' : 'bookmark'" />
+					<app-icons name="bookmark" size="28" />
 				</button>
 			}
 		</div>
@@ -26,25 +26,24 @@
 		<textarea
 			formControlName="content"
 			placeholder="Escreva sua opinião sobre o livro..."
-			rows="4"
+			aria-label="Sua avaliação"
 		></textarea>
 		@if (reviewForm.get('content')?.touched && reviewForm.get('content')?.errors?.['minlength']) {
 			<span class="error-text">A avaliação deve ter pelo menos 10 caracteres.</span>
 		}
 	</div>
 
-	<div class="actions">
-		<app-button
-			type="submit"
-			variant="primary"
-			[disabled]="reviewForm.invalid || isSubmitting()"
-		>
-			@if (isSubmitting()) {
-				<app-icons name="loader" class="spin" />
-				Enviando...
-			} @else {
-				Enviar Avaliação
-			}
-		</app-button>
-	</div>
+	<app-button
+		class="submit"
+		type="submit"
+		appearance="atom"
+		[disabled]="reviewForm.invalid || isSubmitting()"
+	>
+		@if (isSubmitting()) {
+			<app-icons name="loader" size="18" class="spin" />
+			Enviando...
+		} @else {
+			Enviar avaliação
+		}
+	</app-button>
 </form>

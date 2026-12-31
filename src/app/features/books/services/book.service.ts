@@ -266,7 +266,7 @@ export class BookService {
 	 * Apart from the books, because an API without `read` refuses the whole
 	 * operation. The home does without the read chapters, not without the books.
 	 */
-	private getReadStates(bookId: string): Observable<ChapterReadState[]> {
+	getReadStates(bookId: string): Observable<ChapterReadState[]> {
 		const query = `
 			query GetReadStates($id: ID!, $limit: Int) {
 				book(id: $id) {

@@ -15,6 +15,7 @@ import { MetaDataService } from '@core/services/browser/meta-data.service';
 import { MqttService } from '@core/services/realtime/mqtt.service';
 import { BookService } from '@features/books/services/book.service';
 import { DashboardService } from '@features/dashboard/services/dashboard.service';
+import { UserService } from '@features/user/services/user.service';
 import {
 	DashboardOverview,
 	DashboardProgress,
@@ -47,6 +48,7 @@ export class HomeComponent implements OnInit {
 	private readonly wsService = inject(MqttService);
 	private readonly userTokenService = inject(UserTokenService);
 	private readonly platformId = inject(PLATFORM_ID);
+	protected readonly userService = inject(UserService);
 
 	isBrowser = isPlatformBrowser(this.platformId);
 

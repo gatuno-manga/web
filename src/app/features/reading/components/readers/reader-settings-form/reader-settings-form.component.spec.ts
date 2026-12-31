@@ -38,7 +38,7 @@ describe('ReaderSettingsFormComponent', () => {
 	};
 
 	beforeEach(() => {
-		localStorage.removeItem('reader-settings');
+		localStorage.removeItem('@gatuno/reader-settings');
 		TestBed.configureTestingModule({
 			imports: [ReaderSettingsFormComponent],
 			providers: [provideHttpClient()],
@@ -46,7 +46,7 @@ describe('ReaderSettingsFormComponent', () => {
 		settingsService = TestBed.inject(SettingsService);
 	});
 
-	afterEach(() => localStorage.removeItem('reader-settings'));
+	afterEach(() => localStorage.removeItem('@gatuno/reader-settings'));
 
 	it('should only offer the settings that act on the open chapter', () => {
 		render({ contentType: 'image', layout: 'panel' });

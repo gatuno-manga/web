@@ -2,7 +2,7 @@ import { registerLocaleData } from '@angular/common';
 import localePt from '@angular/common/locales/pt';
 import { LOCALE_ID, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import {
 	BehaviorSubject,
 	EMPTY,
@@ -210,6 +210,21 @@ describe('InfoBookComponent', () => {
 			['whole', 'downloaded'],
 			['legacy', 'downloaded'],
 		]);
+
+		fixture.detectChanges();
+		await fixture.whenStable();
+		fixture.detectChanges();
+		const rows: Element[] = [
+			...fixture.nativeElement.querySelectorAll('.chapter'),
+		];
+		expect(
+			rows
+				.filter((row) => row.querySelector('.icon-downloaded'))
+				.map((row) =>
+					row.querySelector('.chapter-name')?.textContent?.trim(),
+				)
+				.sort(),
+		).toEqual(['Capítulo 1', 'Capítulo 2']);
 	});
 
 	it('loadCovers should set covers from service', () => {
@@ -639,5 +654,148 @@ describe('InfoBookComponent', () => {
 		await download;
 		expect(save).toHaveBeenCalled();
 		expect(ongoingWork.isWorking()).toBeFalse();
+	});
+
+	describe('chapter rows', () => {
+		const renderChapters = async (chapters: any[], languages: string[]) => {
+			mockBookService.getChapters.and.returnValue(
+				of({
+					data: chapters,
+					nextCursor: null,
+					hasNextPage: false,
+					availableLanguages: languages,
+				}),
+			);
+			await fixture.whenStable();
+			component.loadChapters();
+			fixture.detectChanges();
+			await fixture.whenStable();
+			fixture.detectChanges();
+			return fixture.nativeElement.querySelector(
+				'#chapters',
+			) as HTMLElement;
+		};
+		const names = (root: Element) =>
+			Array.from(root.querySelectorAll('.chapter-name')).map((el) =>
+				el.textContent?.trim(),
+			);
+
+		it('groups only the chapters that exist in more than one language', async () => {
+			const tab = await renderChapters(
+				[
+					{
+						id: 'a',
+						index: 1,
+						title: 'Início',
+						languageCode: 'pt-BR',
+					},
+					{ id: 'b', index: 1, title: null, languageCode: 'en' },
+					{ id: 'c', index: 2, title: 'Fim', languageCode: 'pt-BR' },
+				],
+				['pt-BR', 'en'],
+			);
+
+			const groups = tab.querySelectorAll('app-chapter-group');
+			expect(groups.length).toBe(1);
+			expect(groups[0].textContent).toContain('2 idiomas');
+			// Without a title the row would be blank, so it falls back to the number.
+			expect(names(groups[0]).sort()).toEqual(['Capítulo 1', 'Início']);
+			expect(names(tab)).toContain('Capítulo 2 - Fim');
+		});
+
+		it('shows the status only of chapters that are not ready to read', async () => {
+			const tab = await renderChapters(
+				[
+					{ id: 'a', index: 1, scrapingStatus: ScrapingStatus.READY },
+					{
+						id: 'b',
+						index: 2,
+						scrapingStatus: ScrapingStatus.PROCESSING,
+					},
+					{ id: 'c', index: 3, scrapingStatus: ScrapingStatus.ERROR },
+				],
+				['pt-BR'],
+			);
+
+			const statuses = Array.from(
+				tab.querySelectorAll('.scraping-status'),
+			).map((el) => el.textContent?.trim());
+			expect(statuses).toEqual(['Processando', 'Erro']);
+		});
+
+		it('selects the chapter instead of opening it while selecting', async () => {
+			const tab = await renderChapters([{ id: 'c1', index: 1 }], []);
+			const navigate = spyOn(
+				TestBed.inject(Router),
+				'navigateByUrl',
+			).and.resolveTo(true);
+			const row = tab.querySelector('.chapter') as HTMLElement;
+
+			component.toggleChaptersSelectionMode();
+			fixture.detectChanges();
+			row.click();
+
+			expect(component.isChapterSelected('c1')).toBeTrue();
+			expect(navigate).not.toHaveBeenCalled();
+
+			component.toggleChaptersSelectionMode();
+			fixture.detectChanges();
+			row.click();
+			expect(navigate).toHaveBeenCalled();
+		});
+
+		it('downloads from the row without opening the chapter', () => {
+			const chapter = { id: 'c1', index: 1 } as any;
+			const download = spyOn(component, 'downloadChapter');
+			const remove = spyOn(component, 'deleteChapterDownload');
+			const click = () => {
+				const event = new MouseEvent('click', { cancelable: true });
+				component.onDownloadClick(chapter, event);
+				return event;
+			};
+
+			expect(click().defaultPrevented).toBeTrue();
+			expect(download).not.toHaveBeenCalled();
+
+			mockUserService.hasPermission.and.returnValue(true);
+			click();
+			expect(download).toHaveBeenCalledOnceWith(chapter);
+
+			component.chaptersDownloadStatus.set(
+				new Map([['c1', 'downloaded']]),
+			);
+			click();
+			expect(remove).toHaveBeenCalledOnceWith(chapter);
+			expect(download).toHaveBeenCalledTimes(1);
+		});
+	});
+
+	it('removes a related book only while editing', async () => {
+		const relation = {
+			relationId: 'r1',
+			relationType: 'SEQUEL',
+			relatedBook: { id: 'b2', title: 'Segunda Forja' },
+		} as any;
+		const confirm = spyOn(component, 'confirmDeleteRelationship');
+		await fixture.whenStable();
+		component.modulesLoad[component.tab.relatedBooks].load.set(true);
+		component.relatedBooks.set([relation]);
+		fixture.detectChanges();
+		await fixture.whenStable();
+		fixture.detectChanges();
+		const removeButton = () =>
+			fixture.nativeElement.querySelector(
+				'#related-books .remove',
+			) as HTMLButtonElement | null;
+
+		expect(
+			fixture.nativeElement.querySelector('#related-books app-book-card'),
+		).toBeTruthy();
+		expect(removeButton()).toBeNull();
+
+		component.toggleEditRelatedBooks();
+		fixture.detectChanges();
+		removeButton()?.click();
+		expect(confirm).toHaveBeenCalledOnceWith(relation);
 	});
 });

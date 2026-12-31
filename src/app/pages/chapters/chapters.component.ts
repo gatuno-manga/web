@@ -47,6 +47,7 @@ import {
 import { SavedPagesService } from '@features/books/services/saved-pages.service';
 import { ChapterCommentsComponent } from '@features/reading/components/chapter-comments/chapter-comments.component';
 import { ChapterListComponent } from '@features/reading/components/chapter-list/chapter-list.component';
+import { EpubTocComponent } from '@features/reading/components/epub-toc/epub-toc.component';
 import { ReaderSettingsPanelComponent } from '@features/reading/components/reader-settings-panel/reader-settings-panel.component';
 import {
 	DocumentProgressEvent,
@@ -56,6 +57,7 @@ import {
 	TextProgressEvent,
 	TextReaderComponent,
 } from '@features/reading/components/readers';
+import { EpubReaderComponent } from '@features/reading/components/readers/epub-reader/epub-reader.component';
 import { ChapterService } from '@features/reading/services/chapter.service';
 import { HighlightService } from '@features/reading/services/highlight.service';
 import { UnifiedReadingProgressService } from '@features/reading/services/unified-reading-progress.service';
@@ -135,6 +137,8 @@ type ChapterLoadFailureDiagnostic = {
 		ImageReaderComponent,
 		TextReaderComponent,
 		DocumentReaderComponent,
+		EpubReaderComponent,
+		EpubTocComponent,
 		ChapterCommentsComponent,
 		BlurhashComponent,
 	],
@@ -177,6 +181,8 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	@ViewChild(TextReaderComponent) textReader?: TextReaderComponent;
 	@ViewChild(DocumentReaderComponent)
 	documentReader?: DocumentReaderComponent;
+	// By name, because using the class here would undo its lazy loading.
+	epubReader = viewChild<EpubReaderComponent>('epubReader');
 
 	chapter = signal<Chapter | null>(null);
 	bookBlurHash = signal<string | undefined>(undefined);
@@ -257,7 +263,18 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		return !chapter?.contentType || chapter?.contentType === 'image';
 	});
 
-	isTextReader = computed(() => this.chapter()?.contentType === 'text');
+	isEpub = computed(() => {
+		const chapter = this.chapter();
+		return (
+			chapter?.contentType === 'document' &&
+			chapter.documentFormat === 'epub'
+		);
+	});
+
+	/** Text that flows to fit the screen, instead of fixed pages. */
+	isTextReader = computed(
+		() => this.chapter()?.contentType === 'text' || this.isEpub(),
+	);
 	isPdf = computed(() => {
 		const chapter = this.chapter();
 		return (
@@ -314,8 +331,11 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			: 0,
 	);
 
+	/** In the open section of an EPUB, or in the whole chapter. */
 	minutesLeft = computed(() =>
-		Math.ceil(this.textMinutes() * (1 - this.progress() / 100)),
+		this.isEpub()
+			? (this.epubReader()?.minutesLeft() ?? 0)
+			: Math.ceil(this.textMinutes() * (1 - this.progress() / 100)),
 	);
 
 	/** Read out by screen readers only at every tenth of the chapter. */
@@ -985,7 +1005,9 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 		this.highlightService.clearAllHighlights();
 	}
 
+	/** The kind of settings that apply to the chapter. */
 	getContentType(): ContentType {
+		if (this.isEpub()) return 'text';
 		return this.chapter()?.contentType || 'image';
 	}
 	private updateMetadata(chapter: Chapter) {
@@ -1058,7 +1080,9 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			const chapter = this.chapter();
 			if (!chapter) return;
 
-			if (chapter.contentType === 'text' && this.textReader) {
+			if (this.isEpub()) {
+				this.epubReader()?.scrollToPercentage(percentage);
+			} else if (chapter.contentType === 'text' && this.textReader) {
 				this.textReader.scrollToPercentage(percentage);
 			} else if (
 				chapter.contentType === 'document' &&
@@ -1167,6 +1191,9 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			const reader =
 				this.imageReader ??
 				this.documentReader ??
+				(this.epubReader()?.isReady()
+					? this.epubReader()
+					: undefined) ??
 				(textIsRendered ? this.textReader : undefined);
 			if (reader) {
 				reader.scrollToPage(pageIndex);
@@ -1181,10 +1208,12 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 	}
 
 	async nextPage() {
+		if (this.epubReader()?.next()) return;
 		await this.handleChapterTransition('next');
 	}
 
 	async previousPage() {
+		if (this.epubReader()?.previous()) return;
 		await this.handleChapterTransition('previous');
 	}
 
@@ -1359,7 +1388,9 @@ export class ChaptersComponent implements OnInit, OnDestroy, AfterViewInit {
 			case 'ArrowDown':
 				if (event.shiftKey || !isText || !this.settings().readingRuler)
 					return false;
-				this.textReader?.moveRuler(event.key === 'ArrowDown' ? 1 : -1);
+				(this.textReader ?? this.epubReader())?.moveRuler(
+					event.key === 'ArrowDown' ? 1 : -1,
+				);
 				return true;
 			case 's':
 			case 'S':

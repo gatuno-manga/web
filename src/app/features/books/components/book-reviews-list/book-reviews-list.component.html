@@ -1,17 +1,22 @@
 <div class="reviews-list">
-	<h2>Resenhas dos Leitores</h2>
+	<div class="header">
+		<h2>Avaliações</h2>
+		@if (summary(); as summary) {
+			<p class="summary">{{ summary }}</p>
+		}
+	</div>
 
 	@if (isLoading()) {
 		<div class="loading">
 			<app-icons name="loader" class="spin" />
-			<span>Carregando resenhas...</span>
+			<span>Carregando avaliações...</span>
 		</div>
 	} @else {
 		@if (reviews().length > 0) {
 			<div class="reviews-grid">
 				@for (review of reviews(); track review.id) {
-					<div class="review-card">
-						<div class="user-info">
+					<article class="review-card">
+						<div class="review-header">
 							@if (review.userAvatar) {
 								<img
 									[ngSrc]="review.userAvatar"
@@ -21,7 +26,7 @@
 									class="avatar"
 								/>
 							} @else {
-								<div class="avatar-placeholder">
+								<div class="avatar">
 									<app-icons name="user" size="20" />
 								</div>
 							}
@@ -29,20 +34,20 @@
 								<span class="username">{{ review.userName }}</span>
 								<span class="date">{{ review.createdAt | date: 'dd/MM/yyyy' }}</span>
 							</div>
-						</div>
-						<div class="rating">
-							@for (star of getStars(review.rating); track $index) {
-								<app-icons name="bookmark" [class.filled]="$index < review.rating" size="14" />
-							}
+							<div class="rating" role="img" attr.aria-label="Nota {{ review.rating }} de 5">
+								@for (star of stars; track star) {
+									<app-icons name="bookmark" size="14" [class.filled]="star <= review.rating" />
+								}
+							</div>
 						</div>
 						<p class="content">{{ review.content }}</p>
-					</div>
+					</article>
 				}
 			</div>
 		} @else {
 			<div class="empty-state">
-				<app-icons name="file-text" size="48" />
-				<p>Ainda não há resenhas para este livro. Seja o primeiro a avaliar!</p>
+				<app-icons name="bookmark" size="48" />
+				<p>Ainda não há avaliações para este livro. Seja o primeiro a avaliar!</p>
 			</div>
 		}
 	}
