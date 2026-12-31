@@ -1,90 +1,64 @@
-@use 'mixins' as *;
-.collection-edit-modal {
+.collection-edit {
+	--text-input-background: var(--app-background-color);
+	--text-area-background: var(--app-background-color);
+	--text-area-height: 88px;
+
 	display: flex;
 	flex-direction: column;
-	gap: 1.5rem;
+	gap: 20px;
+	max-height: min(90vh, var(--visible-height, 90vh) - 16px);
 	padding: 24px;
-	width: 100%;
 	overflow-y: auto;
-	max-height: 90vh;
-
-	.modal-header {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-		padding-right: 32px; // Evitar sobrepor o botão de fechar
-
-		h3 {
-			margin: 0;
-			font-size: 1.5rem;
-			color: var(--app-text-color);
-		}
-
-		p {
-			margin: 0;
-			font-size: 0.9rem;
-			color: var(--text-color-secondary);
-		}
-	}
-
-	.modal-body {
-		display: flex;
-		flex-direction: column;
-		gap: 1.25rem;
-
-		.form-group {
-			display: flex;
-			flex-direction: column;
-			gap: 0.5rem;
-
-			label {
-				font-size: 0.9rem;
-				font-weight: 500;
-				color: var(--app-text-color);
-			}
-
-			.hint {
-				font-size: 0.8rem;
-				color: var(--text-color-secondary);
-			}
-
-			&.form-group-inline {
-				flex-direction: row;
-				align-items: center;
-				justify-content: space-between;
-				background: var(--secondary-color);
-				padding: 1rem;
-				border-radius: 8px;
-
-				.text {
-					display: flex;
-					flex-direction: column;
-					gap: 4px;
-
-					label {
-						margin: 0;
-					}
-
-					p {
-						margin: 0;
-						font-size: 0.8rem;
-						color: var(--text-color-secondary);
-					}
-				}
-			}
-		}
-	}
-
-	.modal-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 1rem;
-		margin-top: 1rem;
-	}
+	color: var(--app-text-color);
 }
 
-@include mobile {
-	.collection-edit-modal {
-		padding: 16px;
+h2 {
+	font-family: var(--font-display);
+	font-size: 20px;
+	font-weight: 500;
+	line-height: 1.4;
+}
+
+.visibility {
+	padding-block: 16px;
+	border-bottom: 1px solid var(--border-color);
+}
+
+.visibility-text {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-right: 24px;
+	line-height: 20px;
+}
+
+.visibility-title {
+	font-family: var(--font-ui);
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.visibility-hint {
+	font-family: var(--font-body);
+	font-size: 14px;
+	color: var(--app-text-color-secondary);
+}
+
+.error {
+	padding-left: 10px;
+	border-left: 2px solid var(--danger-color);
+	font-family: var(--font-ui);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.4;
+}
+
+.actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 12px;
+
+	app-button {
+		height: 48px;
 	}
 }
