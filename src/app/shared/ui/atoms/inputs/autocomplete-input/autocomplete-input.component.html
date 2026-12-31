@@ -19,7 +19,7 @@
 	</div>
 
 	@if (isOpen() && options().length > 0) {
-		<div class="autocomplete-dropdown">
+		<div class="autocomplete-dropdown" animate.enter="menu-enter" animate.leave="menu-leave">
 			@for (option of options(); track option.id) {
 				<div class="option-item" (click)="selectOption(option)">
 					@if (option.image) {

@@ -13,14 +13,14 @@ import {
 	ReactiveFormsModule,
 	Validators,
 } from '@angular/forms';
-import { RouterLink } from '@angular/router';
-import { MetaDataService } from '@core/services/browser/meta-data.service';
+import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { WebsitesService } from '@features/dashboard/services/websites.service';
 import {
 	formatHeaders,
 	parseHeaders,
 } from '@features/dashboard/utils/website-headers';
+import { SettingsPageComponent } from '@features/user/components/settings-page/settings-page.component';
 import {
 	ScriptTestContext,
 	ScriptTestResult,
@@ -51,9 +51,9 @@ interface ScriptOption {
 	selector: 'app-websites',
 	imports: [
 		ReactiveFormsModule,
-		RouterLink,
 		IconsComponent,
 		ButtonComponent,
+		SettingsPageComponent,
 		SwitchComponent,
 		TextAreaComponent,
 		TextInputComponent,
@@ -65,6 +65,7 @@ interface ScriptOption {
 export class WebsitesComponent implements OnInit {
 	private readonly websitesService = inject(WebsitesService);
 	private readonly notificationService = inject(NotificationService);
+	private readonly modalService = inject(ModalNotificationService);
 	private readonly formBuilder = inject(NonNullableFormBuilder);
 	private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
@@ -81,7 +82,7 @@ export class WebsitesComponent implements OnInit {
 			field: 'newBookExtractScript',
 			context: 'NEW_BOOK',
 			label: 'Obra nova',
-			hint: 'Roda na página da obra e devolve title, description, authors, tags, covers e chapters. Também pode chamar a API do site.',
+			hint: 'Roda na página da obra e devolve title, description, authors, tags, covers e chapters. Cada capítulo pode trazer scanGroups: [{ name, url }], os créditos da tradução. Também pode chamar a API do site.',
 			placeholder:
 				'(async () => ({ title, covers: [], chapters: [] }))()',
 		},
@@ -89,7 +90,7 @@ export class WebsitesComponent implements OnInit {
 			field: 'bookInfoExtractScript',
 			context: 'UPDATE_BOOK',
 			label: 'Atualização da obra',
-			hint: 'Roda na página da obra e devolve covers e chapters. Também pode chamar a API do site.',
+			hint: 'Roda na página da obra e devolve covers e chapters. Cada capítulo pode trazer scanGroups: [{ name, url }], os créditos da tradução. Também pode chamar a API do site.',
 			placeholder: '(async () => ({ covers: [], chapters: [] }))()',
 		},
 	];
@@ -125,13 +126,6 @@ export class WebsitesComponent implements OnInit {
 		useFlareSolverr: false,
 	});
 	readonly testUrl = this.formBuilder.control('');
-
-	constructor() {
-		inject(MetaDataService).setMetaData({
-			title: 'Sites | Dashboard',
-			description: 'Gerencie os sites de scraping.',
-		});
-	}
 
 	ngOnInit(): void {
 		if (this.isBrowser) this.loadWebsites();
@@ -194,8 +188,21 @@ export class WebsitesComponent implements OnInit {
 	}
 
 	deleteWebsite(website: Website): void {
-		if (!confirm(`Tem certeza que deseja excluir ${website.url}?`)) return;
+		this.modalService.show(
+			`Excluir “${website.url}”?`,
+			'Os livros dele continuam no acervo. Não dá para desfazer.',
+			[
+				{ label: 'Cancelar', type: 'secondary' },
+				{
+					label: 'Excluir',
+					type: 'danger',
+					callback: () => this.confirmDelete(website),
+				},
+			],
+		);
+	}
 
+	private confirmDelete(website: Website): void {
 		this.websitesService.deleteWebsite(website.id).subscribe({
 			next: () => this.loadWebsites(),
 			error: (error) =>
@@ -263,7 +270,7 @@ export class WebsitesComponent implements OnInit {
 
 		const value = this.form.getRawValue();
 		if (!value.url.trim()) {
-			this.formError.set('Informe a URL do site.');
+			this.formError.set('Informe o endereço do site.');
 			return null;
 		}
 		if (!value.selector.trim() && !value.chapterExtractScript.trim()) {

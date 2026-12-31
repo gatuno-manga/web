@@ -68,9 +68,16 @@
     [cdkConnectedOverlayOpen]="isOpen()"
     [cdkConnectedOverlayMinWidth]="trigger.elementRef.nativeElement.offsetWidth"
     [cdkConnectedOverlayPositions]="positions"
+    (positionChange)="opensUp.set($event.connectionPair.originY === 'top')"
     (overlayOutsideClick)="closeDropdown()"
   >
-    <div class="select-dropdown app-theme-aware" [attr.data-size]="size()">
+    <div
+      class="select-dropdown app-theme-aware"
+      [attr.data-size]="size()"
+      [style.--motion-from]="opensUp() ? '0 4px' : null"
+      animate.enter="menu-enter"
+      animate.leave="menu-leave"
+    >
       @if (searchable()) {
         <div class="search-bar" (click)="$event.stopPropagation()">
           <app-icons name="search" size="14px" class="search-icon" />

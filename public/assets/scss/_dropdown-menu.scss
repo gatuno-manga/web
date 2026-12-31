@@ -1,18 +1,18 @@
 @use 'mixins' as *;
-// Mixin base para dropdowns e context menus
+@use 'motion';
+// Mixin base para dropdowns e context menus. O movimento vem das classes globais:
+// animate.enter="menu-enter" animate.leave="menu-leave"
 @mixin dropdown-menu-base {
 	min-width: 180px;
 	background-color: rgb(from var(--app-background-color) r g b / 0.75);
 	@include glass-dropdown;
-	border: 1px solid rgba(from var(--app-text-color) r g b / 0.1);
+	border: 1px solid rgb(from var(--app-text-color) r g b / 0.1);
 	border-radius: 12px;
 	padding: 6px;
 	box-shadow: 0 4px 12px rgb(from var(--black) r g b / 0.5);
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
-	animation: dropdown-fadeIn 0.4s cubic-bezier(0.32, 0.72, 0, 1) forwards;
-	transform-origin: top right;
 }
 
 @mixin dropdown-menu-item {
@@ -25,18 +25,22 @@
 	border-radius: 8px;
 	background: none;
 	color: var(--app-text-color);
-	font-size: 0.9rem;
+	font-family: var(--font-ui);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.3;
+	text-align: left;
 	cursor: pointer;
-	transition: background-color 0.3s ease, transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
 	user-select: none;
 	-webkit-user-drag: none;
+	@include motion.feedback;
 
-	&:hover:not(.disabled) {
+	&:hover:not(.disabled),
+	&:focus-visible {
+		outline: none;
 		background-color: var(--primary-color);
-	}
-
-	&:active:not(.disabled) {
-		transform: scale(0.97);
+		// Only black passes AA over the primary colour of every theme.
+		color: var(--black);
 	}
 
 	&.disabled {
@@ -45,10 +49,12 @@
 	}
 
 	&.danger {
-		color: var(--light-red);
+		color: var(--danger-color);
 
-		&:hover:not(.disabled) {
-			background-color: rgb(from var(--light-red) r g b / 0.1);
+		&:hover:not(.disabled),
+		&:focus-visible {
+			background-color: rgb(from var(--danger-color) r g b / 0.1);
+			color: var(--danger-color);
 		}
 	}
 }
@@ -60,24 +66,12 @@
 
 @mixin dropdown-menu-label {
 	flex: 1;
+	font: inherit;
 	white-space: nowrap;
 }
 
 @mixin dropdown-menu-separator {
 	height: 1px;
-	background-color: rgb(from var(--white) r g b / 0.1);
+	background-color: rgb(from var(--app-text-color) r g b / 0.1);
 	margin: 4px 0;
-}
-
-@keyframes dropdown-fadeIn {
-	from {
-		opacity: 0;
-		transform: translateY(10px) scale(0.96);
-		filter: blur(4px);
-	}
-	to {
-		opacity: 1;
-		transform: translateY(0) scale(1);
-		filter: blur(0);
-	}
 }

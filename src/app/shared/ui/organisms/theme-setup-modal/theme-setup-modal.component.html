@@ -1,32 +1,13 @@
-<div class="setup-overlay">
-	<div class="setup-card">
-		<header>
-			<h1>Bem-vindo ao Gatuno</h1>
-			<p>Escolha como você prefere visualizar o aplicativo.</p>
-		</header>
-
-		<div class="theme-options">
-			@for (theme of themes; track theme.id) {
-				<button type="button"
-					class="theme-card"
-					[class.selected]="themeService.currentTheme() === theme.id"
-					(click)="selectTheme(theme.id)"
-				>
-					<div class="icon-container">
-						<app-icons [name]="theme.icon" />
-					</div>
-					<div class="theme-info">
-						<span class="label">{{ theme.label }}</span>
-						<span class="description">{{ theme.description }}</span>
-					</div>
-				</button>
-			}
+@if (!themeService.hasUserSelectedTheme()) {
+	<dialog #dialog aria-labelledby="theme-setup-title" (cancel)="$event.preventDefault(); finish()">
+		<div class="backdrop" animate.enter="backdrop-enter" animate.leave="backdrop-leave"></div>
+		<div class="card" animate.enter="dialog-enter" animate.leave="dialog-leave">
+			<header>
+				<h1 id="theme-setup-title">Bem-vindo ao Gatuno</h1>
+				<p>Escolha o tema. Dá para mudar depois em Configurações.</p>
+			</header>
+			<app-theme-picker />
+			<app-button appearance="atom" (click)="finish()">Começar a ler</app-button>
 		</div>
-
-		<footer>
-			<button type="button" class="confirm-button" (click)="themeService.hasUserSelectedTheme.set(true)">
-				Confirmar Escolha
-			</button>
-		</footer>
-	</div>
-</div>
+	</dialog>
+}

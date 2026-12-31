@@ -13,6 +13,33 @@
 	--motion-toast-in: 200ms;
 	--motion-toast-out: 150ms;
 	--motion-reader-bars: 200ms;
+	--motion-login-cat: 180ms;
+
+	// Whatever uses the tokens gets the direct change, with no rule of its own.
+	@media (prefers-reduced-motion: reduce) {
+		--motion-feedback: 0ms;
+		--motion-cover: 0ms;
+		--motion-menu-in: 0ms;
+		--motion-menu-out: 0ms;
+		--motion-dialog-in: 0ms;
+		--motion-dialog-out: 0ms;
+		--motion-drawer-in: 0ms;
+		--motion-drawer-out: 0ms;
+		--motion-toast-in: 0ms;
+		--motion-toast-out: 0ms;
+		--motion-reader-bars: 0ms;
+		--motion-login-cat: 0ms;
+	}
+}
+
+// Hover, selection and press of what can be clicked.
+@mixin feedback {
+	transition: var(--motion-feedback) var(--motion-ease);
+	transition-property: background-color, border-color, color, opacity, filter;
+
+	&:active:not(:disabled, .disabled, [aria-disabled='true']) {
+		opacity: 0.8;
+	}
 }
 
 // Classes for `animate.enter` and `animate.leave`. They are global because
@@ -91,6 +118,27 @@
 		animation: motion-slide-out var(--motion-drawer-out) var(--motion-ease) both;
 	}
 
+	@keyframes motion-hold {
+		to {
+			visibility: visible;
+		}
+	}
+
+	// For the content of a drawer that slides by itself, which would otherwise
+	// be gone before the drawer is.
+	.drawer-content-leave {
+		animation: motion-hold var(--motion-drawer-out);
+	}
+
+	// Kept while it leaves, it must not take a second click.
+	.backdrop-leave,
+	.menu-leave,
+	.dialog-leave,
+	.drawer-leave,
+	.drawer-content-leave {
+		pointer-events: none;
+	}
+
 	.toast-enter,
 	.toast-leave {
 		--motion-from: 100% 0;
@@ -113,6 +161,7 @@
 		.dialog-leave,
 		.drawer-enter,
 		.drawer-leave,
+		.drawer-content-leave,
 		.toast-enter,
 		.toast-leave {
 			animation: none;

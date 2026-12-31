@@ -31,7 +31,6 @@
 .images ::ng-deep {
 	.file-input-container.dragging {
 		box-shadow: 0 0 0 2px var(--primary-color);
-		transform: none;
 	}
 
 	// The API cannot remove an image and the messages are shown below, where they fit.

@@ -1,321 +1,254 @@
-import { CommonModule } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { Location } from '@angular/common';
 import {
 	ChangeDetectionStrategy,
 	Component,
+	computed,
 	inject,
-	OnInit,
 	signal,
 } from '@angular/core';
-import { BookList, ImageMetadata } from '@core/models/book.models';
-import { ContextMenuItem } from '@core/models/context-menu.models';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, UrlTree } from '@angular/router';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
 import { NotificationService } from '@core/services/notification/notification.service';
 import { NotificationSeverity } from '@core/services/notification/notification-strategy.interface';
-import { BookGridComponent } from '@features/books/components/book-grid/book-grid.component';
-import { BookService } from '@features/books/services/book.service';
+import { WINDOW } from '@core/tokens/window.token';
+import { CollectionCardComponent } from '@features/books/components/collection-card/collection-card.component';
+import { CollectionViewComponent } from '@features/books/components/collection-view/collection-view.component';
 import { CollectionService } from '@features/books/services/collection.service';
+import { BookList } from '@models/book.models';
+import { LibraryCollection } from '@models/collection.models';
+import { ContextMenuItem } from '@models/context-menu.models';
 import { IconButtonComponent } from '@ui/atoms/icon-button/icon-button.component';
-import { IconsComponent } from '@ui/atoms/icons/icons.component';
-import { BlurhashComponent } from '@ui/molecules/blurhash/blurhash.component';
-import { CollectionEditModalComponent } from '@ui/molecules/notification/custom-components/collection-edit-modal/collection-edit-modal.component';
+import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
+import {
+	CollectionEditData,
+	CollectionEditModalComponent,
+} from '@ui/molecules/notification/custom-components/collection-edit-modal/collection-edit-modal.component';
 import { ContextMenuService } from '@ui/organisms/context-menu/context-menu.service';
-import { finalize } from 'rxjs';
+import {
+	catchError,
+	combineLatest,
+	firstValueFrom,
+	map,
+	of,
+	Subject,
+	startWith,
+	switchMap,
+} from 'rxjs';
 
-export interface LibraryCollection {
-	id: string;
-	title: string;
-	description?: string;
-	visibility?: string;
-	isSpecial?: boolean;
-	books: string[] | BookList[];
-	bookCovers?: {
-		thumbnailUrl: string;
-		isMain?: boolean;
-		metadata?: ImageMetadata;
-	}[][];
-	coverUrl?: string | null;
-	bookCount: number;
-	isPublic?: boolean;
+const COLLECTION_PARAM = 'collection';
+const MENU_WIDTH = 180;
+const MENU_GAP = 8;
+
+interface OpenBooks {
+	/** Of the request, to tell the books of another collection apart. */
+	ids: string[] | null;
+	books: BookList[];
+	failed: boolean;
 }
-
-interface GraphQlLibraryResponse {
-	data: {
-		myFavorites?: {
-			data: {
-				book: Partial<BookList> & {
-					cover?: string;
-					covers?: {
-						thumbnailUrl: string;
-						isMain?: boolean;
-						metadata?: {
-							blurHash?: string;
-							dominantColor?: string;
-						};
-					}[];
-				};
-			}[];
-		};
-		myCollections?: {
-			data: {
-				id: string;
-				title: string;
-				description?: string;
-				visibility?: string;
-				coverUrl?: string;
-				books?: string[] | BookList[];
-				bookCovers?: {
-					thumbnailUrl: string;
-					isMain?: boolean;
-					metadata?: ImageMetadata;
-				}[][];
-			}[];
-		};
-	};
-}
-
-const LIBRARY_QUERY = `
-	query GetLibrary {
-		myCollections(limit: 50) {
-			data {
-				id
-				title
-				description
-				visibility
-				coverUrl
-				books
-				bookCovers(limit: 4) {
-					thumbnailUrl
-					isMain
-					metadata {
-						blurHash
-						dominantColor
-					}
-				}
-			}
-		}
-		myFavorites(limit: 50) {
-			data {
-				book {
-					id
-					title
-					covers {
-						thumbnailUrl
-						isMain
-						metadata {
-							blurHash
-							dominantColor
-						}
-					}
-				}
-			}
-		}
-	}
-`;
 
 @Component({
 	selector: 'app-library',
-	standalone: true,
 	imports: [
-		CommonModule,
-		BookGridComponent,
-		IconsComponent,
-		BlurhashComponent,
+		ButtonComponent,
+		CollectionCardComponent,
+		CollectionViewComponent,
 		IconButtonComponent,
 	],
 	templateUrl: './library.component.html',
 	styleUrl: './library.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class LibraryComponent implements OnInit {
-	private http = inject(HttpClient);
-	private bookService = inject(BookService);
-	private contextMenuService = inject(ContextMenuService);
-	private modalService = inject(ModalNotificationService);
-	private notificationService = inject(NotificationService);
-	private collectionService = inject(CollectionService);
+export class LibraryComponent {
+	private readonly route = inject(ActivatedRoute);
+	private readonly router = inject(Router);
+	private readonly location = inject(Location);
+	private readonly window = inject(WINDOW);
+	private readonly contextMenuService = inject(ContextMenuService);
+	private readonly modalService = inject(ModalNotificationService);
+	private readonly notificationService = inject(NotificationService);
+	private readonly collectionService = inject(CollectionService);
+	private readonly retries = new Subject<void>();
+	private readonly bookRetries = new Subject<void>();
 
-	collections = signal<LibraryCollection[]>([]);
-	selectedCollection = signal<LibraryCollection | null>(null);
-	selectedBooks = signal<BookList[]>([]);
-	isLoading = signal(true);
-	isLoadingBooks = signal(false);
-	error = signal<string | null>(null);
+	/** Null while the library loads. */
+	protected readonly collections = signal<LibraryCollection[] | null>(null);
+	protected readonly hasError = signal(false);
+	protected readonly deletingId = signal<string | null>(null);
+	protected readonly placeholders = Array.from({ length: 7 }, (_, i) => i);
 
-	ngOnInit() {
-		this.fetchData();
-	}
+	private readonly openId = signal<string | null>(null);
+	protected readonly isOpen = computed(
+		() =>
+			this.openId() !== null &&
+			(!this.collections() || this.openCollection() !== null),
+	);
+	protected readonly openCollection = computed(
+		() =>
+			this.collections()?.find(({ id }) => id === this.openId()) ?? null,
+	);
 
-	private fetchData() {
-		this.isLoading.set(true);
-		this.error.set(null);
+	protected readonly cards = computed(() =>
+		(this.collections() ?? []).map((collection) => ({
+			...collection,
+			link: this.linkTo(collection.id),
+		})),
+	);
+	protected readonly hasOnlyFavorites = computed(
+		() =>
+			this.collections()?.every(({ isFavorites }) => isFavorites) ??
+			false,
+	);
 
-		this.http
-			.post<GraphQlLibraryResponse>('graphql', { query: LIBRARY_QUERY })
-			.pipe(finalize(() => this.isLoading.set(false)))
-			.subscribe({
-				next: (res) => {
-					const data = res.data;
-					const libraryList: LibraryCollection[] = [];
+	// An edited title makes a new object, which must not load the books again.
+	private readonly openBookIds = computed(
+		() => this.openCollection()?.bookIds ?? null,
+	);
+	private readonly openBooks = signal<OpenBooks>({
+		ids: null,
+		books: [],
+		failed: false,
+	});
+	protected readonly isLoadingBooks = computed(
+		() => this.openBooks().ids !== this.openBookIds(),
+	);
+	protected readonly books = computed(() =>
+		this.isLoadingBooks() ? [] : this.openBooks().books,
+	);
+	protected readonly hasBooksError = computed(
+		() => !this.isLoadingBooks() && this.openBooks().failed,
+	);
 
-					// 1. Map Favorites
-					if (data?.myFavorites?.data) {
-						const favoriteBooks: BookList[] =
-							data.myFavorites.data.map((fav) => {
-								const b = fav.book;
-								const covers = b.covers;
-								const mainCover =
-									covers?.find((c) => c.isMain) ||
-									covers?.[0];
-								return {
-									...b,
-									cover: mainCover?.thumbnailUrl || b.cover,
-									metadata: mainCover?.metadata,
-									blurHash: mainCover?.metadata?.blurHash,
-									dominantColor:
-										mainCover?.metadata?.dominantColor,
-								} as BookList;
-							});
+	constructor() {
+		this.route.queryParamMap
+			.pipe(takeUntilDestroyed())
+			.subscribe((params) => this.show(params.get(COLLECTION_PARAM)));
 
-						libraryList.push({
-							id: 'favorites',
-							title: 'Favoritos',
-							description:
-								'Todos os seus livros marcados como favoritos',
-							isSpecial: true,
-							books: favoriteBooks,
-							bookCount: favoriteBooks.length,
-							bookCovers: favoriteBooks
-								.map((b) => [
-									{
-										thumbnailUrl: b.cover,
-										metadata: b.coverMetadata,
-										isMain: true,
-									},
-								])
-								.slice(0, 4),
-						});
-					}
+		this.retries
+			.pipe(
+				startWith(undefined),
+				switchMap(() => {
+					this.hasError.set(false);
+					return this.collectionService
+						.getLibrary()
+						.pipe(catchError(() => of(null)));
+				}),
+				takeUntilDestroyed(),
+			)
+			.subscribe((collections) => {
+				this.collections.set(collections);
+				this.hasError.set(!collections);
+			});
 
-					// 2. Map Collections
-					if (data?.myCollections?.data) {
-						const collections = data.myCollections.data.map(
-							(c) => ({
-								id: c.id,
-								title: c.title,
-								description: c.description,
-								visibility: c.visibility,
-								isPublic: c.visibility === 'PUBLIC',
-								coverUrl: c.coverUrl,
-								isSpecial: false,
-								books: c.books || [],
-								bookCount: (c.books || []).length,
-								bookCovers: c.bookCovers || [],
-							}),
-						);
-						libraryList.push(...collections);
-					}
+		combineLatest([
+			toObservable(this.openBookIds),
+			this.bookRetries.pipe(startWith(undefined)),
+		])
+			.pipe(
+				switchMap(([ids]) => {
+					if (!ids) return of({ ids, books: [], failed: false });
 
-					this.collections.set(libraryList);
-				},
-				error: (err) => {
-					console.error('Erro ao buscar biblioteca via GraphQL', err);
-					this.error.set(
-						'Não foi possível carregar a biblioteca. Tente novamente mais tarde.',
+					return this.collectionService.getCollectionBooks(ids).pipe(
+						map((books) => ({ ids, books, failed: false })),
+						catchError(() => of({ ids, books: [], failed: true })),
 					);
-				},
-			});
+				}),
+				takeUntilDestroyed(),
+			)
+			.subscribe((state) => this.openBooks.set(state));
 	}
 
-	selectCollection(collection: LibraryCollection) {
-		this.selectedCollection.set(collection);
+	protected retry(): void {
+		this.retries.next();
+	}
 
-		if (collection.isSpecial) {
-			// Favoritos já vieram com os livros completos do GraphQL
-			this.selectedBooks.set(collection.books as BookList[]);
+	protected retryBooks(): void {
+		this.openBooks.set({ ids: null, books: [], failed: false });
+		this.bookRetries.next();
+	}
+
+	protected goBack(): void {
+		const previous =
+			this.router.lastSuccessfulNavigation()?.previousNavigation;
+		if (previous?.finalUrl?.toString() === '/library') {
+			this.location.back();
 			return;
 		}
+		this.closeCollection();
+	}
 
-		if (!collection.books || collection.books.length === 0) {
-			this.selectedBooks.set([]);
+	protected openCardMenu(
+		event: MouseEvent,
+		collection: LibraryCollection,
+	): void {
+		if (this.deletingId() === collection.id) {
+			event.preventDefault();
 			return;
 		}
-
-		// Para coleções, os books são apenas IDs, precisamos buscar os dados reais
-		this.isLoadingBooks.set(true);
-
-		this.bookService
-			.getBooks({ ids: collection.books as string[] })
-			.pipe(finalize(() => this.isLoadingBooks.set(false)))
-			.subscribe({
-				next: (res) => {
-					this.selectedBooks.set(res.data as BookList[]);
-				},
-				error: (err) => {
-					console.error('Erro ao buscar livros da coleção', err);
-					this.selectedBooks.set([]);
-				},
-			});
+		// The button has 40px around an icon of 20px, which the menu aligns to.
+		this.openMenu(event, collection, (button) => ({
+			clientX: button.left + 10,
+			clientY: button.bottom - 10 + MENU_GAP,
+		}));
 	}
 
-	clearSelection() {
-		this.selectedCollection.set(null);
-		this.selectedBooks.set([]);
+	protected openHeaderMenu(
+		event: MouseEvent,
+		collection: LibraryCollection,
+	): void {
+		this.openMenu(event, collection, (button) => ({
+			clientX: button.right - MENU_WIDTH,
+			clientY: button.bottom + MENU_GAP,
+		}));
 	}
 
-	getCovers(
-		bookCovers: {
-			thumbnailUrl: string;
-			isMain?: boolean;
-			metadata?: ImageMetadata;
-		}[][],
-	) {
-		if (!bookCovers || bookCovers.length === 0) return [];
-		return bookCovers
-			.filter((book) => book && book.length > 0)
-			.map((book) => book.find((c) => c.isMain) || book[0])
-			.slice(0, 4);
-	}
-
-	openContextMenu(event: MouseEvent, collection: LibraryCollection) {
-		console.log('Context menu triggered for:', collection.title);
-		event.preventDefault();
+	private openMenu(
+		event: MouseEvent,
+		collection: LibraryCollection,
+		besideButton: (
+			button: DOMRect,
+		) => Pick<MouseEventInit, 'clientX' | 'clientY'>,
+	): void {
+		// Only the right click has a position of its own: from the keyboard, a
+		// click comes at 0, 0.
+		const anchored =
+			event.type === 'contextmenu'
+				? event
+				: new MouseEvent(
+						event.type,
+						besideButton(
+							(
+								event.currentTarget as HTMLElement
+							).getBoundingClientRect(),
+						),
+					);
 		event.stopPropagation();
-
-		const items: ContextMenuItem[] = [];
-
-		if (collection.isSpecial) {
-			items.push({
-				label: 'Compartilhar Favoritos',
-				icon: 'share',
-				action: () => this.shareCollection(collection),
-			});
-		} else {
-			items.push(
-				{
-					label: 'Editar Coleção',
-					icon: 'edit',
-					action: () => this.editCollection(collection),
-				},
-				{
-					label: 'Compartilhar',
-					icon: 'share',
-					action: () => this.shareCollection(collection),
-				},
-				{ type: 'separator' },
-				{
-					label: 'Excluir',
-					icon: 'trash',
-					danger: true,
-					action: () => this.deleteCollection(collection),
-				},
-			);
-		}
-
-		this.contextMenuService.open(event, items);
+		this.contextMenuService.open(anchored, this.menuOf(collection));
 	}
 
-	editCollection(collection: LibraryCollection) {
+	private menuOf(collection: LibraryCollection): ContextMenuItem[] {
+		return [
+			{
+				label: 'Editar',
+				icon: 'edit',
+				action: () => this.edit(collection),
+			},
+			{
+				label: 'Compartilhar',
+				icon: 'share',
+				action: () => this.share(collection),
+			},
+			{ type: 'separator' },
+			{
+				label: 'Excluir',
+				icon: 'trash',
+				danger: true,
+				action: () => this.confirmDelete(collection),
+			},
+		];
+	}
+
+	private edit(collection: LibraryCollection): void {
 		this.notificationService.notify({
 			message: '',
 			level: 'custom',
@@ -324,184 +257,139 @@ export class LibraryComponent implements OnInit {
 			componentData: {
 				initialData: {
 					title: collection.title,
-					description: collection.description || '',
-					isPublic: collection.isPublic || false,
-					coverUrl: collection.coverUrl || '',
+					description: collection.description ?? '',
+					isPublic: collection.isPublic,
 				},
-				close: (
-					newData: {
-						title: string;
-						description: string;
-						isPublic: boolean;
-						coverUrl: string;
-						coverFile?: File | null;
-					} | null,
-				) => {
-					this.modalService.close();
-					if (!newData) return;
-
-					const hasChanges =
-						newData.title !== collection.title ||
-						newData.description !== collection.description ||
-						newData.isPublic !== collection.isPublic ||
-						newData.coverUrl !== collection.coverUrl;
-
-					const updateDetails = () => {
-						if (!hasChanges) {
-							if (newData.coverFile) {
-								this.notificationService.success(
-									'Coleção atualizada com sucesso!',
-								);
-								this.collectionService
-									.getMyCollections()
-									.subscribe();
-							}
-							return;
-						}
-
-						const payload: {
-							title: string;
-							isPublic?: boolean;
-							description?: string | null;
-							coverUrl?: string | null;
-						} = {
-							title: newData.title,
-							isPublic: newData.isPublic,
-						};
-
-						if (newData.description !== undefined) {
-							payload.description = newData.description;
-						}
-
-						if (newData.coverUrl !== undefined) {
-							payload.coverUrl = newData.coverUrl;
-						}
-
-						if (
-							newData.coverUrl !== collection.coverUrl &&
-							!newData.coverFile
-						) {
-							payload.coverUrl =
-								newData.coverUrl.trim() === ''
-									? null
-									: newData.coverUrl;
-						}
-
-						this.collectionService
-							.updateCollection(collection.id, payload)
-							.subscribe({
-								next: () => {
-									this.notificationService.success(
-										'Coleção atualizada com sucesso!',
-									);
-									if (newData.coverFile) {
-										this.collectionService
-											.getMyCollections()
-											.subscribe();
-									} else {
-										this.collections.update((cols) =>
-											cols.map((c) =>
-												c.id === collection.id
-													? { ...c, ...newData }
-													: c,
-											),
-										);
-										if (
-											this.selectedCollection()?.id ===
-											collection.id
-										) {
-											this.selectedCollection.update(
-												(c) =>
-													c
-														? { ...c, ...newData }
-														: c,
-											);
-										}
-									}
-								},
-								error: () =>
-									this.notificationService.error(
-										'Erro ao atualizar coleção',
-									),
-							});
-					};
-
-					if (newData.coverFile) {
-						this.collectionService
-							.uploadCover(collection.id, newData.coverFile)
-							.subscribe({
-								next: () => updateDetails(),
-								error: () =>
-									this.notificationService.error(
-										'Erro ao fazer upload da capa',
-									),
-							});
-					} else {
-						updateDetails();
-					}
-				},
+				close: (data: CollectionEditData | null) =>
+					this.save(collection.id, data),
 			},
+			closeButton: false,
 		});
 	}
 
-	shareCollection(collection: LibraryCollection) {
-		const shareUrl = `${window.location.origin}/collection/${collection.id}`;
-		navigator.clipboard
-			.writeText(shareUrl)
-			.then(() => {
-				this.notificationService.success(
-					'Link copiado para a área de transferência!',
-				);
-			})
-			.catch(() => {
-				this.notificationService.error('Erro ao copiar o link');
-			});
+	/** Resolves to the message to show in the dialog, when it fails. */
+	private async save(
+		id: string,
+		data: CollectionEditData | null,
+	): Promise<string | null> {
+		if (!data) {
+			this.modalService.close();
+			return null;
+		}
+
+		const dialog = this.notificationService.modal();
+		// The dialog can be dismissed, or replaced by another, before the answer.
+		const isDialogOpen = () => this.notificationService.modal() === dialog;
+
+		try {
+			await firstValueFrom(
+				this.collectionService.updateCollection(id, data),
+			);
+		} catch {
+			const message = 'Não foi possível salvar a coleção.';
+			if (isDialogOpen()) return `${message} Tente novamente.`;
+			this.notificationService.error(message);
+			return null;
+		}
+
+		this.collections.update(
+			(collections) =>
+				collections?.map((collection) =>
+					collection.id === id
+						? { ...collection, ...data }
+						: collection,
+				) ?? null,
+		);
+		if (isDialogOpen()) this.modalService.close();
+		return null;
 	}
 
-	deleteCollection(collection: LibraryCollection) {
+	private async share({
+		id,
+		ownerId,
+		isPublic,
+	}: LibraryCollection): Promise<void> {
+		if (!isPublic) {
+			this.notificationService.info(
+				'Só dá para compartilhar uma coleção pública. Mude isso em Editar.',
+			);
+			return;
+		}
+
+		// The API only finds the collection of someone else through its owner.
+		const path = this.router.createUrlTree(['/collection', id], {
+			queryParams: { owner: ownerId },
+		});
+		try {
+			await this.window.navigator.clipboard.writeText(
+				`${this.window.location.origin}${path}`,
+			);
+			this.notificationService.success('Link da coleção copiado.');
+		} catch {
+			this.notificationService.error('Não foi possível copiar o link.');
+		}
+	}
+
+	private confirmDelete(collection: LibraryCollection): void {
 		this.modalService.show(
-			'Excluir Coleção',
-			`Tem certeza que deseja excluir a coleção "${collection.title}"?`,
+			`Excluir “${collection.title}”?`,
+			'A coleção some, mas os livros continuam no site. Não dá para desfazer.',
 			[
 				{
 					label: 'Cancelar',
-					type: 'primary',
+					type: 'secondary',
 					callback: () => this.modalService.close(),
 				},
 				{
 					label: 'Excluir',
 					type: 'danger',
 					callback: () => {
-						this.collectionService
-							.deleteCollection(collection.id)
-							.subscribe({
-								next: () => {
-									this.notificationService.success(
-										'Coleção excluída com sucesso!',
-									);
-									this.collections.update((cols) =>
-										cols.filter(
-											(c) => c.id !== collection.id,
-										),
-									);
-									if (
-										this.selectedCollection()?.id ===
-										collection.id
-									) {
-										this.clearSelection();
-									}
-									this.modalService.close();
-								},
-								error: () => {
-									this.notificationService.error(
-										'Erro ao excluir a coleção',
-									);
-									this.modalService.close();
-								},
-							});
+						this.modalService.close();
+						this.delete(collection.id);
 					},
 				},
 			],
 		);
+	}
+
+	private async delete(id: string): Promise<void> {
+		this.deletingId.set(id);
+		try {
+			await firstValueFrom(this.collectionService.deleteCollection(id));
+		} catch {
+			this.notificationService.error(
+				'Não foi possível excluir a coleção.',
+			);
+			return;
+		} finally {
+			this.deletingId.set(null);
+		}
+
+		this.collections.update(
+			(collections) =>
+				collections?.filter((collection) => collection.id !== id) ??
+				null,
+		);
+		if (this.openId() === id) this.closeCollection();
+	}
+
+	private show(id: string | null): void {
+		this.openId.set(id);
+		// The path stays the same, so the router does not go to the top. The
+		// browser restores the position when going back.
+		if (id && this.router.currentNavigation()?.trigger === 'imperative') {
+			this.window.scrollTo({ top: 0, behavior: 'instant' });
+		}
+	}
+
+	/** Takes the place of the collection in the history. */
+	private closeCollection(): void {
+		this.router.navigate(['/library'], { replaceUrl: true });
+	}
+
+	private linkTo(id: string): UrlTree {
+		return this.router.createUrlTree(['/library'], {
+			queryParams: { [COLLECTION_PARAM]: id },
+		});
 	}
 }

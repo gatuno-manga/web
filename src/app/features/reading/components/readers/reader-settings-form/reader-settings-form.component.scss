@@ -1,4 +1,5 @@
 @use 'mixins' as *;
+@use 'motion';
 @use 'reading-themes' as *;
 
 :host {
@@ -90,6 +91,11 @@ section {
 		background-color: var(--hover-color);
 		color: var(--app-text-color);
 		cursor: pointer;
+		@include motion.feedback;
+
+		&:hover:enabled {
+			border-color: var(--app-text-color-secondary);
+		}
 
 		&:disabled {
 			opacity: 0.35;
@@ -191,6 +197,7 @@ section {
 	font-size: 13px;
 	font-weight: 500;
 	cursor: pointer;
+	@include motion.feedback;
 
 	&:hover {
 		background-color: var(--hover-color);

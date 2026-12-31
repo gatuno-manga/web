@@ -35,10 +35,11 @@ describe('ThemeService', () => {
 		expect(service).toBeTruthy();
 	});
 
-	it('setTheme should change currentTheme and set hasUserSelectedTheme', () => {
+	it('setTheme should keep the first visit dialog open, so that themes can be compared', () => {
+		service.hasUserSelectedTheme.set(false);
 		service.setTheme('true-dark');
 		expect(service.currentTheme()).toBe('true-dark');
-		expect(service.hasUserSelectedTheme()).toBeTrue();
+		expect(service.hasUserSelectedTheme()).toBeFalse();
 	});
 
 	it('setThemeFromServer should set theme in non-browser', () => {

@@ -1,0 +1,111 @@
+@use 'color-definitions';
+
+.themes {
+	// Resolved here, because each sample redefines --primary-color.
+	--selected-color: var(--primary-color);
+
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px 12px;
+}
+
+.theme {
+	position: relative;
+	flex: 1 1 130px;
+	max-width: 173px;
+	cursor: pointer;
+
+	input {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		cursor: inherit;
+	}
+
+	&:hover .sample {
+		border-color: var(--app-text-color-secondary);
+	}
+}
+
+// Each sample wears its own theme: the light one is only defined on :root.
+.sample[data-theme='light'] {
+	@include color-definitions.light-definitions();
+}
+
+.sample {
+	display: flex;
+	gap: 11px;
+	height: 88px;
+	padding: 12px 10px;
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	background-color: var(--app-background-color);
+	transition: border-color var(--motion-feedback) var(--motion-ease);
+}
+
+.cover {
+	flex-shrink: 0;
+	width: 34px;
+	height: 48px;
+	border-radius: 4px;
+	background-color: var(--secondary-color);
+}
+
+.lines {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	max-width: 64px;
+	padding-top: 3px;
+
+	span {
+		border-radius: 3px;
+	}
+}
+
+.title {
+	height: 6px;
+	background-color: var(--app-text-color);
+}
+
+.text {
+	width: 75%;
+	height: 5px;
+	margin-top: 7px;
+	background-color: rgb(from var(--app-text-color) r g b / 0.4);
+}
+
+.button {
+	width: 40px;
+	height: 18px;
+	margin-top: 9px;
+	background-color: var(--primary-color);
+}
+
+.name {
+	display: block;
+	margin-top: 8px;
+	color: var(--app-text-color);
+	font-family: var(--font-ui);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 18px;
+	text-align: center;
+}
+
+input:checked ~ .sample {
+	outline: 2px solid var(--selected-color);
+	outline-offset: -2px;
+}
+
+input:checked ~ .name {
+	color: var(--accent-text-color);
+	font-weight: 600;
+}
+
+input:focus-visible ~ .name {
+	outline: 2px solid var(--app-text-color);
+	outline-offset: 2px;
+	border-radius: 4px;
+}

@@ -1,5 +1,10 @@
 import { PageRequest } from './miscellaneous.models';
 
+export interface CoverVariant {
+	width: number;
+	url: string;
+}
+
 export interface BookList {
 	id: string;
 	title: string;
@@ -14,7 +19,15 @@ export interface BookList {
 	originalLanguageCode?: string | null;
 
 	coverMetadata?: ImageMetadata;
+	/** Other sizes of the cover, for places that show it small. */
+	coverVariants?: CoverVariant[];
 	sensitiveContent?: SensitiveContentResponse[];
+	/** Missing when the request was anonymous. */
+	readingProgress?: {
+		chaptersRead: number;
+		lastChapter: { index: number; languageCode: string } | null;
+	};
+	chaptersPerLanguage?: { language: string; count: number }[] | null;
 }
 
 /** Book fields shown by the cards and the hero of the home page. */
@@ -229,6 +242,14 @@ export interface Chapter {
 	contentFormat?: ContentFormat;
 	documentPath?: string;
 	documentFormat?: DocumentFormat;
+	/** Missing in an offline chapter. */
+	scanGroups?: ScanGroup[];
+}
+
+export interface ScanGroup {
+	id: string;
+	name: string;
+	url: string | null;
 }
 
 export interface ChapterCommentNode {
