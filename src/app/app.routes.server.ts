@@ -15,6 +15,7 @@ export const serverRoutes: ServerRoute[] = [
 	{ path: 'books', renderMode: RenderMode.Server },
 	{ path: 'books/:id', renderMode: RenderMode.Server },
 	{ path: 'users/:userId', renderMode: RenderMode.Server },
+	{ path: 'collection/:id', renderMode: RenderMode.Server },
 	{ path: 'auth', renderMode: RenderMode.Server },
 	{ path: '**', renderMode: RenderMode.Server, status: 404 },
 ];

@@ -4,6 +4,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { routes } from './app.routes';
+import { serverRoutes } from './app.routes.server';
 
 describe('routes', () => {
 	const open = async (url: string, hasValidAccessToken = false) => {
@@ -46,5 +47,18 @@ describe('routes', () => {
 		const { url } = await open('/auth', true);
 
 		expect(url).toBe('/home');
+	});
+
+	it('should list every page for the server, which answers 404 to the others', () => {
+		const layout = routes.find(({ path }) => path === '');
+		const pages = (layout?.children ?? [])
+			.map(({ path }) => path)
+			.filter((path) => path !== '**');
+		const listed = serverRoutes.map(({ path }) => path.replace('/**', ''));
+
+		expect(pages.length).toBeGreaterThan(0);
+		expect(pages.filter((path) => !listed.includes(path ?? ''))).toEqual(
+			[],
+		);
 	});
 });

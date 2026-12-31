@@ -78,6 +78,13 @@ export const routes: Routes = [
 					),
 			},
 			{
+				path: 'collection/:id',
+				loadComponent: () =>
+					import('./pages/collection/collection.component').then(
+						(m) => m.CollectionComponent,
+					),
+			},
+			{
 				path: 'user',
 				loadComponent: () =>
 					import('./pages/user/outlet/outlet.component').then(
