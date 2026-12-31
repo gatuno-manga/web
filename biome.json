@@ -89,10 +89,10 @@
 											"@features/*",
 											"@pages/**",
 											"@pages/*",
-											"../*/ui/**",
-											"../*/shared/ui/**",
-											"../*/features/**",
-											"../*/pages/**"
+											"**/ui/**",
+											"**/shared/ui/**",
+											"**/features/**",
+											"**/pages/**"
 										],
 										"message": "Core cannot import from UI, Shared, Features, or Pages."
 									}
@@ -118,8 +118,8 @@
 											"@features/*/components/**",
 											"@pages/**",
 											"@pages/*",
-											"../*/features/**/components/**",
-											"../*/pages/**"
+											"**/features/**/components/**",
+											"**/pages/**"
 										],
 										"message": "Shared cannot import from Feature components or Pages."
 									}
@@ -143,7 +143,7 @@
 										"group": [
 											"@pages/**",
 											"@pages/*",
-											"../*/pages/**"
+											"**/pages/**"
 										],
 										"message": "Features cannot import from Pages."
 									}
