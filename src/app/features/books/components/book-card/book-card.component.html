@@ -10,10 +10,23 @@
 					[alt]="'Capa de ' + book().title"
 					appImageFallback
 				/>
+			} @else if (layout() === 'list' && book().cover; as cover) {
+				<img
+					class="cover-image"
+					[ngSrc]="cover"
+					ngSrcset="1x, 2x, 3x"
+					width="67"
+					height="100"
+					[priority]="loading === 'priority'"
+					[loading]="loading === 'priority' ? undefined : loading"
+					[alt]="'Capa de ' + book().title"
+					appImageFallback
+				/>
 			} @else if (book().cover; as cover) {
 				<img
 					class="cover-image"
 					[ngSrc]="cover"
+					disableOptimizedSrcset
 					width="165"
 					height="248"
 					[priority]="loading === 'priority'"

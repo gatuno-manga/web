@@ -314,6 +314,20 @@ $bottom-bar-mobile: 108px;
 	}
 }
 
+.credits {
+	margin-top: 6px;
+	font-family: var(--font-body);
+	font-size: 14px;
+	line-height: 21px;
+	color: var(--app-text-color-secondary);
+	overflow-wrap: anywhere;
+
+	a {
+		color: inherit;
+		text-decoration: underline;
+	}
+}
+
 .read-mark {
 	display: flex;
 	align-items: center;
