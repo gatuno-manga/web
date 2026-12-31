@@ -1,0 +1,20 @@
+@use '../../../user/styles/settings';
+
+:host {
+	display: block;
+	margin-bottom: 32px;
+}
+
+.notice {
+	@include settings.notice;
+
+	p {
+		flex: 1;
+		font: inherit;
+	}
+}
+
+.action {
+	flex-shrink: 0;
+	@include settings.action;
+}

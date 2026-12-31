@@ -1,52 +1,170 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BookService } from '@features/books/services/book.service';
 import { DashboardService } from '@features/dashboard/services/dashboard.service';
-import { DashboardProgress } from '@models/dashboard.models';
+import { QueueJobsService } from '@features/dashboard/services/queue-jobs.service';
+import {
+	DashboardOverview,
+	DashboardProgress,
+	JobQueue,
+	QueueJob,
+	WorkState,
+} from '@models/dashboard.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
-import { NgxEchartsModule } from 'ngx-echarts';
 import { of, throwError } from 'rxjs';
-
 import { HomeComponent } from './home.component';
 
+const overview: DashboardOverview = {
+	counts: {
+		books: 3,
+		chapters: 10,
+		users: 1,
+		pages: 20,
+		authors: 2,
+		tags: 2,
+		sensitiveContent: 2,
+	},
+	status: {
+		books: [
+			{ status: 'error', count: 1 },
+			{ status: 'ready', count: 2 },
+		],
+		chapters: [],
+	},
+	tags: [{ name: 'Ação', count: 2 }],
+	sensitiveContent: [
+		{ name: 'Gore', count: 1 },
+		{ name: 'Violência', count: 4 },
+	],
+};
+
+const job = (id: string, state: WorkState): QueueJob => ({
+	id,
+	state,
+	bookId: id,
+	bookTitle: `Livro ${id}`,
+	chapter: null,
+});
+const queue = (name: string, jobs: QueueJob[]): JobQueue => {
+	const count = (state: WorkState) =>
+		jobs.filter((item) => item.state === state).length;
+	return {
+		name,
+		jobs,
+		counts: {
+			active: count('active'),
+			waiting: count('waiting'),
+			delayed: count('delayed'),
+			completed: 0,
+			failed: 0,
+		},
+	};
+};
+
 describe('HomeComponent', () => {
-	let component: HomeComponent;
 	let fixture: ComponentFixture<HomeComponent>;
+	let dashboard: jasmine.SpyObj<DashboardService>;
+	let books: jasmine.SpyObj<BookService>;
+	let queues: jasmine.SpyObj<QueueJobsService>;
 
-	beforeEach(async () => {
-		await TestBed.configureTestingModule({
-			imports: [
-				HomeComponent,
-				SharedTestingModule,
-				NgxEchartsModule.forRoot({
-					echarts: () => import('echarts'),
-				}),
+	const root = () => fixture.nativeElement as HTMLElement;
+	const texts = (selector: string) =>
+		Array.from(root().querySelectorAll(selector), (item) =>
+			item.textContent?.trim(),
+		);
+
+	beforeEach(() => {
+		dashboard = jasmine.createSpyObj<DashboardService>('DashboardService', [
+			'getOverview',
+			'getProgressBooks',
+		]);
+		dashboard.getOverview.and.returnValue(of(overview));
+		dashboard.getProgressBooks.and.returnValue(
+			of({
+				books: [{ id: 'b1', title: 'Livro b1' }],
+			} as DashboardProgress),
+		);
+		books = jasmine.createSpyObj<BookService>('BookService', [
+			'getBooksByIds',
+		]);
+		books.getBooksByIds.and.returnValue(of([]));
+		queues = jasmine.createSpyObj<QueueJobsService>('QueueJobsService', [
+			'getQueues',
+		]);
+		queues.getQueues.and.returnValue(of([]));
+
+		TestBed.configureTestingModule({
+			imports: [HomeComponent, SharedTestingModule],
+			providers: [
+				{ provide: DashboardService, useValue: dashboard },
+				{ provide: BookService, useValue: books },
+				{ provide: QueueJobsService, useValue: queues },
 			],
-		}).compileComponents();
+		});
+	});
 
+	const render = () => {
 		fixture = TestBed.createComponent(HomeComponent);
-		component = fixture.componentInstance;
 		fixture.detectChanges();
-	});
-
-	it('should create', () => {
-		expect(component).toBeTruthy();
-	});
+	};
 
 	it('lists the books being processed even when their covers fail', () => {
-		spyOn(console, 'error');
-		spyOn(TestBed.inject(BookService), 'getBooksByIds').and.returnValue(
+		books.getBooksByIds.and.returnValue(
 			throwError(() => new Error('offline')),
 		);
-		const progress = { books: [{ id: 'b1', title: 'Livro b1' }] };
-		spyOn(
-			TestBed.inject(DashboardService),
-			'getProgressBooks',
-		).and.returnValue(of(progress as DashboardProgress));
 
-		component.ngOnInit();
+		render();
 
-		expect(component.progressBooks().books.map(({ id }) => id)).toEqual([
-			'b1',
+		expect(texts('.book-title')).toEqual(['Livro b1']);
+	});
+
+	it('shows what is running before what waits in any queue', () => {
+		queues.getQueues.and.returnValue(
+			of([
+				queue('book-update-queue', [
+					job('1', 'waiting'),
+					job('2', 'waiting'),
+					job('3', 'delayed'),
+					job('4', 'waiting'),
+				]),
+				queue('chapter-scraping', [job('5', 'active')]),
+			]),
+		);
+
+		render();
+
+		expect(texts('app-work-row .title')).toEqual([
+			'Livro 5',
+			'Livro 1',
+			'Livro 2',
+			'Livro 3',
 		]);
+		expect(root().textContent).toContain('1 em execução e 4 esperando.');
+	});
+
+	it('measures each bar against the biggest count of its list', () => {
+		render();
+
+		const [, sensitive] = fixture.componentInstance.rankings() ?? [];
+		expect(sensitive.items.map(({ name, share }) => [name, share])).toEqual(
+			[
+				['Violência', 1],
+				['Gore', 0.25],
+			],
+		);
+	});
+
+	it('says that a part failed, shows the rest and tries again', () => {
+		dashboard.getOverview.and.returnValue(
+			throwError(() => new Error('offline')),
+		);
+		render();
+		expect(texts('.book-title')).toEqual(['Livro b1']);
+
+		dashboard.getOverview.and.returnValue(of(overview));
+		root().querySelector<HTMLElement>('app-load-error button')?.click();
+		fixture.detectChanges();
+
+		expect(root().querySelector('app-load-error')).toBeNull();
+		expect(texts('app-number-card .value')[0]).toBe('3');
 	});
 });
