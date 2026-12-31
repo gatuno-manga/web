@@ -157,6 +157,12 @@
 
 	&.placeholder {
 		color: var(--app-text-color-muted);
+		// The global .placeholder paints a loading skeleton.
+		background: none;
+
+		&::after {
+			content: none;
+		}
 	}
 }
 
