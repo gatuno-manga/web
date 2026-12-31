@@ -7,28 +7,7 @@
 		heading="Tema"
 		description="A troca vale na hora, no site inteiro."
 	>
-		<div class="themes" role="radiogroup" aria-label="Tema">
-			@for (theme of themes; track theme.value) {
-				<label class="theme">
-					<input
-						type="radio"
-						name="theme"
-						[value]="theme.value"
-						[checked]="themeService.currentTheme() === theme.value"
-						(change)="onThemeChange(theme.value)"
-					/>
-					<span class="sample" [attr.data-theme]="theme.value">
-						<span class="cover"></span>
-						<span class="lines">
-							<span class="title"></span>
-							<span class="text"></span>
-							<span class="button"></span>
-						</span>
-					</span>
-					<span class="name">{{ theme.label }}</span>
-				</label>
-			}
-		</div>
+		<app-theme-picker />
 	</app-settings-section>
 
 	<app-settings-section heading="Idioma">

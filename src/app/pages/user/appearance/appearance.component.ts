@@ -11,7 +11,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { LocalStorageService } from '@core/services/storage/local-storage.service';
 import { LanguageService } from '@core/services/theme/language.service';
-import { AppTheme, ThemeService } from '@core/services/theme/theme.service';
 import { SettingsPageComponent } from '@features/user/components/settings-page/settings-page.component';
 import { SettingsRowComponent } from '@features/user/components/settings-row/settings-row.component';
 import { SettingsSectionComponent } from '@features/user/components/settings-section/settings-section.component';
@@ -23,6 +22,7 @@ import {
 } from '@models/settings.models';
 import { IconsComponent } from '@ui/atoms/icons/icons.component';
 import { SelectComponent } from '@ui/atoms/inputs/select/select.component';
+import { ThemePickerComponent } from '@ui/molecules/theme-picker/theme-picker.component';
 
 @Component({
 	selector: 'app-appearance',
@@ -34,6 +34,7 @@ import { SelectComponent } from '@ui/atoms/inputs/select/select.component';
 		SettingsPageComponent,
 		SettingsRowComponent,
 		SettingsSectionComponent,
+		ThemePickerComponent,
 	],
 	templateUrl: './appearance.component.html',
 	styleUrl: './appearance.component.scss',
@@ -42,7 +43,6 @@ import { SelectComponent } from '@ui/atoms/inputs/select/select.component';
 export class AppearanceComponent implements OnInit, OnDestroy {
 	private readonly localStorage = inject(LocalStorageService);
 	private readonly settingsService = inject(SettingsService);
-	public readonly themeService = inject(ThemeService);
 	public readonly languageService = inject(LanguageService);
 
 	isListView = input<boolean>(false);
@@ -58,14 +58,6 @@ export class AppearanceComponent implements OnInit, OnDestroy {
 
 	customDecimalSeparator = '';
 	isCustomDecimal = false;
-
-	themes: { value: AppTheme; label: string }[] = [
-		{ value: 'light', label: 'Claro' },
-		{ value: 'dark', label: 'Escuro' },
-		{ value: 'true-dark', label: 'Preto (OLED)' },
-		{ value: 'dracula', label: 'Dracula' },
-		{ value: 'slate', label: 'Slate' },
-	];
 
 	languageOptions = computed(() =>
 		this.languageService.languages().map((lang) => ({
@@ -128,10 +120,6 @@ export class AppearanceComponent implements OnInit, OnDestroy {
 			this.settingsService.setDecimalSeparator(value);
 			this.readerSettings.set(this.settingsService.getSettings());
 		}
-	}
-
-	onThemeChange(value: AppTheme) {
-		this.themeService.setTheme(value);
 	}
 
 	onModeChange(value: string) {

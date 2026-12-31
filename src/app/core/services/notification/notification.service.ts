@@ -65,8 +65,15 @@ export class NotificationService {
 		() => this._history().filter((n) => !n.read).length,
 	);
 
-	// Timer IDs para cancelar auto-dismiss pendentes
-	private timers = new Map<string, ReturnType<typeof setTimeout>>();
+	// Auto-dismiss pendentes, com a duração para recomeçar depois de uma pausa
+	private timers = new Map<
+		string,
+		{
+			id?: ReturnType<typeof setTimeout>;
+			duration: number;
+			dismiss: () => void;
+		}
+	>();
 
 	// Factory injetado
 	private factory = inject(NotificationFactory);
@@ -175,6 +182,18 @@ export class NotificationService {
 
 	dismissOverlay(id: string): void {
 		this.dismissItem(this._overlays, id);
+	}
+
+	/** Mantém a notificação na tela enquanto alguém a lê ou está com o foco nela. */
+	holdDismiss(id: string): void {
+		clearTimeout(this.timers.get(id)?.id);
+	}
+
+	resumeDismiss(id: string): void {
+		const timer = this.timers.get(id);
+		if (!timer) return;
+		clearTimeout(timer.id);
+		timer.id = setTimeout(timer.dismiss, timer.duration);
 	}
 
 	// ─── Histórico ───────────────────────────────────
@@ -365,11 +384,11 @@ export class NotificationService {
 		signal.update((current) => [...current, item]);
 
 		if (duration && duration > 0) {
-			const timer = setTimeout(
-				() => this.dismissItem(signal, item.id),
+			this.timers.set(item.id, {
 				duration,
-			);
-			this.timers.set(item.id, timer);
+				dismiss: () => this.dismissItem(signal, item.id),
+			});
+			this.resumeDismiss(item.id);
 		}
 
 		return { dismiss: () => this.dismissItem(signal, item.id) };
@@ -379,11 +398,8 @@ export class NotificationService {
 		signal: WritableSignal<T[]>,
 		id: string,
 	): void {
-		const timer = this.timers.get(id);
-		if (timer) {
-			clearTimeout(timer);
-			this.timers.delete(id);
-		}
+		this.holdDismiss(id);
+		this.timers.delete(id);
 		signal.update((current) => current.filter((t) => t.id !== id));
 	}
 }

@@ -525,9 +525,9 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 
 		if (mode === 'online' && this.networkStatus.isOffline()) {
 			this.modalService.show(
-				'Sem conexão',
-				'Você está sem internet. Não é possível acessar a biblioteca online.',
-				[{ label: 'Ok', type: 'primary' }],
+				'Você está sem internet',
+				'Só os capítulos baixados abrem agora.',
+				[{ label: 'Entendi', type: 'primary' }],
 				'warning',
 			);
 			return;
