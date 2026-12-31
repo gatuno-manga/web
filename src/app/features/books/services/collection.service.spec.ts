@@ -19,15 +19,15 @@ const cover = (thumbnailUrl: string, isMain = true) => ({
 describe('CollectionService', () => {
 	let service: CollectionService;
 	let http: HttpTestingController;
-	let getBooks: jasmine.Spy;
+	let getOnlineBooks: jasmine.Spy;
 
 	beforeEach(() => {
-		getBooks = jasmine.createSpy('getBooks');
+		getOnlineBooks = jasmine.createSpy('getOnlineBooks');
 		TestBed.configureTestingModule({
 			providers: [
 				provideHttpClient(),
 				provideHttpClientTesting(),
-				{ provide: BookService, useValue: { getBooks } },
+				{ provide: BookService, useValue: { getOnlineBooks } },
 			],
 		});
 		service = TestBed.inject(CollectionService);
@@ -158,7 +158,7 @@ describe('CollectionService', () => {
 	describe('getCollectionBooks', () => {
 		it('brings every book, in the order of the collection', () => {
 			const ids = Array.from({ length: 30 }, (_, index) => `${index}`);
-			getBooks.and.returnValue(
+			getOnlineBooks.and.returnValue(
 				of({ data: [...ids].reverse().map((id) => ({ id })) }),
 			);
 
@@ -168,7 +168,7 @@ describe('CollectionService', () => {
 			});
 
 			expect(books.map(({ id }) => id)).toEqual(ids);
-			expect(getBooks.calls.mostRecent().args[0].limit).toBe(30);
+			expect(getOnlineBooks.calls.mostRecent().args[0].limit).toBe(30);
 		});
 
 		it('does not ask the API for the books of an empty collection', () => {
@@ -178,7 +178,7 @@ describe('CollectionService', () => {
 			});
 
 			expect(books).toEqual([]);
-			expect(getBooks).not.toHaveBeenCalled();
+			expect(getOnlineBooks).not.toHaveBeenCalled();
 		});
 	});
 });

@@ -194,7 +194,7 @@ export class CollectionService {
 		if (ids.length === 0) return of([]);
 
 		return this.bookService
-			.getBooks({ ids, limit: Math.max(ids.length, MIN_PAGE_SIZE) })
+			.getOnlineBooks({ ids, limit: Math.max(ids.length, MIN_PAGE_SIZE) })
 			.pipe(
 				map(({ data }) =>
 					data

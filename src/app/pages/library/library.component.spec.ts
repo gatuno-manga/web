@@ -162,6 +162,24 @@ describe('LibraryComponent', () => {
 		expect(page().querySelectorAll('app-book-card').length).toBe(2);
 	});
 
+	it('does not take a failure for a collection without books', async () => {
+		await open('/library?collection=romance');
+		http.expectOne(({ url }) => url === 'books').flush(null, {
+			status: 500,
+			statusText: 'Error',
+		});
+		await settle();
+		expect(page().textContent).toContain(
+			'Não foi possível carregar os livros desta coleção.',
+		);
+
+		page().querySelector<HTMLElement>('app-button')?.click();
+		answerWithBooks(['x']);
+		await settle();
+
+		expect(page().querySelectorAll('app-book-card').length).toBe(1);
+	});
+
 	it('goes back to the library without leaving the collection in the history', async () => {
 		await open('/library');
 		page()

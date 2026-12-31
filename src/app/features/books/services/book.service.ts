@@ -109,7 +109,8 @@ export class BookService {
 		}
 	}
 
-	getBooks(options?: BookPageOptions) {
+	/** Like `getBooks`, but fails instead of answering with the downloaded books. */
+	getOnlineBooks(options?: BookPageOptions): Observable<Paginated<BookList>> {
 		const opts = { ...options };
 
 		if (!opts.sensitiveContent)
@@ -126,25 +127,27 @@ export class BookService {
 		)
 			opts.sensitiveContent = [];
 
-		return this.http
-			.get<Paginated<BookList>>('books', {
-				params: { ...opts },
-			})
-			.pipe(
-				catchError((err) => {
-					if (!isPlatformBrowser(this.platformId)) {
-						return of({
-							data: [],
-							metadata: { total: 0, page: 1, lastPage: 0 },
-						} as Paginated<BookList>);
-					}
-					console.warn(
-						'Online fetch failed, falling back to offline mode',
-						err,
-					);
-					return this.getOfflineBooks(options);
-				}),
-			);
+		return this.http.get<Paginated<BookList>>('books', {
+			params: { ...opts },
+		});
+	}
+
+	getBooks(options?: BookPageOptions) {
+		return this.getOnlineBooks(options).pipe(
+			catchError((err) => {
+				if (!isPlatformBrowser(this.platformId)) {
+					return of({
+						data: [],
+						metadata: { total: 0, page: 1, lastPage: 0 },
+					} as Paginated<BookList>);
+				}
+				console.warn(
+					'Online fetch failed, falling back to offline mode',
+					err,
+				);
+				return this.getOfflineBooks(options);
+			}),
+		);
 	}
 
 	/**
@@ -422,13 +425,6 @@ export class BookService {
 							bookTagIds.includes(id),
 						);
 					});
-				}
-
-				// 1.2 Filtrar por IDs
-				if (opts.ids?.length) {
-					filteredBooks = filteredBooks.filter((book) =>
-						opts.ids?.includes(book.id),
-					);
 				}
 
 				// 2. Filtrar por Pesquisa (Título)
