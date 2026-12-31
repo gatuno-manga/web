@@ -128,6 +128,7 @@ describe('BookComponent reading state', () => {
 					useValue: {
 						hasValidAccessTokenSignal: loggedIn,
 						isAdminSignal: signal(false),
+						userIdSignal: signal('user-1'),
 					},
 				},
 				{
