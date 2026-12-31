@@ -257,10 +257,14 @@ describe('LibraryComponent', () => {
 
 		function save() {
 			choose('Romance', 'Editar');
-			const { close } = notifications.modal()?.componentData as {
-				close: (data: CollectionEditData) => Promise<string | null>;
-			};
-			return close(data);
+			const dialog = notifications.modal()?.componentData as
+				| {
+						close: (
+							data: CollectionEditData,
+						) => Promise<string | null>;
+				  }
+				| undefined;
+			return dialog?.close(data);
 		}
 
 		it('sends only what the API accepts and shows the new name', async () => {
