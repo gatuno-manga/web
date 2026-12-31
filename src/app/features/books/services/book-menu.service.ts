@@ -165,6 +165,7 @@ export class BookMenuService {
 
 			let currentIdx = 0;
 			let downloadedCount = 0;
+			let alreadySavedCount = 0;
 			for (const chapterInfo of chapters) {
 				this.downloadingCurrentChapter.set(currentIdx);
 				try {
@@ -173,6 +174,7 @@ export class BookMenuService {
 							chapterInfo.id,
 						);
 					if (isDownloaded) {
+						alreadySavedCount++;
 						currentIdx++;
 						continue;
 					}
@@ -185,11 +187,11 @@ export class BookMenuService {
 						continue;
 					}
 
-					await this.downloadService.downloadChapter(
+					const complete = await this.downloadService.downloadChapter(
 						fullBook,
 						fullChapter,
 					);
-					downloadedCount++;
+					if (complete) downloadedCount++;
 					currentIdx++;
 					await delay(500); // Small delay to be nice
 				} catch (e) {
@@ -200,7 +202,19 @@ export class BookMenuService {
 			this.downloadingCurrentChapter.set(chapters.length);
 			this.modalService.close();
 			this.isDownloadingBook.set(false);
-			this.isDownloaded.set(true);
+			this.isDownloaded.set(
+				await this.downloadService.isBookDownloaded(book.id),
+			);
+
+			const incompleteCount =
+				chapters.length - alreadySavedCount - downloadedCount;
+			if (incompleteCount > 0) {
+				this.notificationService.warning(
+					`${incompleteCount} capítulo(s) de "${book.title}" não foram baixados por inteiro. Baixe o livro de novo para continuar de onde parou.`,
+					'Download incompleto',
+				);
+				return;
+			}
 			this.notificationService.success(
 				`${downloadedCount} novos capítulos baixados de "${book.title}".`,
 				'Download concluído',

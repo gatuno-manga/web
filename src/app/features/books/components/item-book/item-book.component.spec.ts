@@ -15,9 +15,7 @@ describe('ItemBookComponent', () => {
 			'isBookDownloaded',
 			'getBookDownloadProgress',
 			'deleteBook',
-			'downloadChapter',
 			'isChapterDownloaded',
-			'syncBook',
 		]);
 		downloadSpy.isBookDownloaded.and.returnValue(Promise.resolve(false));
 		downloadSpy.getBookDownloadProgress.and.returnValue(of([]));

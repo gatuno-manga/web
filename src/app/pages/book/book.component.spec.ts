@@ -1,12 +1,16 @@
 import { PLATFORM_ID } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { MetaDataService } from '@core/services/browser/meta-data.service';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
+import { NotificationService } from '@core/services/notification/notification.service';
 import { ENVIRONMENT } from '@core/tokens/environment.token';
 import { BookService } from '@features/books/services/book.service';
+import { DownloadService } from '@features/books/services/download.service';
+import { ChapterService } from '@features/reading/services/chapter.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
-import { Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { BookComponent } from './book.component';
 
 describe('BookComponent', () => {
@@ -17,6 +21,8 @@ describe('BookComponent', () => {
 	beforeEach(async () => {
 		await TestBed.configureTestingModule({
 			imports: [BookComponent, SharedTestingModule],
+			// Without an id in the route, the page goes to the list.
+			providers: [provideRouter([{ path: 'books', children: [] }])],
 		}).compileComponents();
 
 		fixture = TestBed.createComponent(BookComponent);
@@ -70,6 +76,43 @@ describe('BookComponent', () => {
 		chapters.next([]);
 		await saved;
 		expect(ongoingWork.isWorking()).toBeFalse();
+	});
+
+	it('should save the other chapters when one fails, and tell how many are incomplete', async () => {
+		const chapters = [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }] as any[];
+		spyOn(TestBed.inject(BookService), 'getAllChapters').and.returnValue(
+			of(chapters),
+		);
+		spyOn(
+			TestBed.inject(ChapterService),
+			'getChaptersBatch',
+		).and.returnValue(of(chapters));
+		const downloads = TestBed.inject(DownloadService);
+		spyOn(downloads, 'isChapterDownloaded').and.resolveTo(false);
+		const download = spyOn(downloads, 'downloadChapter').and.returnValues(
+			Promise.reject(new Error('sem rede')),
+			Promise.resolve(false),
+			Promise.resolve(true),
+		);
+		spyOn(console, 'error');
+		const notifications = TestBed.inject(NotificationService);
+		const success = spyOn(notifications, 'success');
+		const warning = spyOn(notifications, 'warning');
+		const showModal = spyOn(
+			TestBed.inject(ModalNotificationService),
+			'show',
+		);
+		component.book.set({ id: 'book-123', title: 'Aventura' } as any);
+
+		await component.saveOffline();
+		await showModal.calls
+			.mostRecent()
+			.args[2]?.find((button) => button.label === 'Salvar')
+			?.callback?.();
+
+		expect(download).toHaveBeenCalledTimes(3);
+		expect(success).not.toHaveBeenCalled();
+		expect(warning.calls.mostRecent().args[0]).toContain('2 capítulo(s)');
 	});
 });
 

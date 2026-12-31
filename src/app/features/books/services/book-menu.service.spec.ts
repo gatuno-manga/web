@@ -3,6 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { UserTokenService } from '@core/services/auth/user-token.service';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { ModalNotificationService } from '@core/services/notification/modal-notification.service';
+import { NotificationService } from '@core/services/notification/notification.service';
+import { ChapterService } from '@features/reading/services/chapter.service';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { ContextMenuService } from '@ui/organisms/context-menu/context-menu.service';
 import { of, Subject } from 'rxjs';
@@ -22,12 +24,15 @@ describe('BookMenuService', () => {
 		downloads = jasmine.createSpyObj('DownloadService', [
 			'isBookDownloaded',
 			'deleteBook',
+			'isChapterDownloaded',
+			'downloadChapter',
 		]);
 		downloads.isBookDownloaded.and.resolveTo(false);
 		downloads.deleteBook.and.resolveTo();
 		books = jasmine.createSpyObj('BookService', [
 			'fixAllCovers',
 			'getAllChapters',
+			'getBook',
 		]);
 		modal = jasmine.createSpyObj('ModalNotificationService', [
 			'show',
@@ -95,6 +100,26 @@ describe('BookMenuService', () => {
 		chapters.next([]);
 		await download;
 		expect(ongoingWork.isWorking()).toBeFalse();
+	});
+
+	it('tells how many chapters are incomplete instead of announcing success', async () => {
+		const notifications = TestBed.inject(NotificationService);
+		const success = spyOn(notifications, 'success');
+		const warning = spyOn(notifications, 'warning');
+		const chapters = [{ id: 'c1' }, { id: 'c2' }] as any[];
+		books.getAllChapters.and.returnValue(of(chapters));
+		books.getBook.and.returnValue(of(book as any));
+		spyOn(TestBed.inject(ChapterService), 'getChapter').and.callFake((id) =>
+			of({ id } as any),
+		);
+		downloads.isChapterDownloaded.and.callFake(async (id) => id === 'c1');
+		downloads.downloadChapter.and.resolveTo(false);
+
+		await choose('Baixar Livro');
+		await confirm('Baixar');
+
+		expect(success).not.toHaveBeenCalled();
+		expect(warning.calls.mostRecent().args[0]).toContain('1 capítulo(s)');
 	});
 
 	it('offers to delete only a downloaded book, after a confirmation', async () => {

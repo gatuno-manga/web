@@ -3,7 +3,7 @@ import localePt from '@angular/common/locales/pt';
 import { LOCALE_ID, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { EMPTY, firstValueFrom, of, Subject } from 'rxjs';
+import { EMPTY, firstValueFrom, of, Subject, throwError } from 'rxjs';
 
 import { InfoBookComponent } from './info-book.component';
 
@@ -177,6 +177,27 @@ describe('InfoBookComponent', () => {
 		});
 		expect(component.chapters().length).toBeGreaterThan(0);
 		expect(component.chapters()[0].title).toBe('Chapter 1');
+	});
+
+	it('should mark only complete chapters as downloaded when offline, so that a partial one can be resumed', async () => {
+		mockDownloadService.getChaptersByBook = async () => [
+			{ id: 'whole', index: 1, status: 'completed' },
+			{ id: 'legacy', index: 2 },
+			{ id: 'partial', index: 3, status: 'partial' },
+		];
+		mockBookService.getChapters.and.returnValue(
+			throwError(() => new Error('sem rede')),
+		);
+		spyOn(console, 'error');
+
+		component.loadChapters();
+		await new Promise((resolve) => setTimeout(resolve));
+
+		expect(component.chapters().length).toBe(3);
+		expect([...component.chaptersDownloadStatus()]).toEqual([
+			['whole', 'downloaded'],
+			['legacy', 'downloaded'],
+		]);
 	});
 
 	it('loadCovers should set covers from service', () => {

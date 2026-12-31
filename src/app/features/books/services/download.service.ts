@@ -3,13 +3,7 @@ import { HttpClient } from '@angular/common/http';
 import { Inject, Injectable, inject, PLATFORM_ID } from '@angular/core';
 import { OngoingWorkService } from '@core/services/browser/ongoing-work.service';
 import { environment } from '@environments/environment';
-import {
-	Book,
-	BookBasic,
-	Chapter,
-	ContentType,
-	Page,
-} from '@models/book.models';
+import { Book, BookBasic, Chapter, ContentType } from '@models/book.models';
 import {
 	DownloadProgress,
 	OfflineBook,
@@ -35,6 +29,26 @@ interface GatunoOfflineDB extends DBSchema {
 		value: OfflineChapter;
 		indexes: { 'by-book': string };
 	};
+}
+
+/** Chapters saved before the status existed count as complete. */
+function isComplete(chapter: OfflineChapter): boolean {
+	return chapter.status !== 'partial';
+}
+
+function savedPagesByPosition(
+	saved: OfflineChapter | undefined,
+	total: number,
+): (Blob | null)[] {
+	const missing = new Set(saved?.missingPages);
+	const pages = saved?.pages ?? [];
+	// Another page count means that the chapter changed since it was saved.
+	if (pages.length + missing.size !== total) return Array(total).fill(null);
+
+	let next = 0;
+	return Array.from({ length: total }, (_, position) =>
+		missing.has(position) ? null : pages[next++],
+	);
 }
 
 @Injectable({
@@ -89,11 +103,7 @@ export class DownloadService {
 		);
 	}
 
-	async saveBook(
-		book: Book | BookBasic,
-		coverBlob: Blob,
-		lastSyncAt?: Date,
-	): Promise<void> {
+	async saveBook(book: Book | BookBasic, coverBlob: Blob): Promise<void> {
 		if (!this.dbPromise) return;
 		const db = await this.dbPromise;
 
@@ -115,7 +125,6 @@ export class DownloadService {
 			sensitiveContent: book.sensitiveContent,
 			totalChapters: totalChapters,
 			updatedAt: new Date(),
-			lastSyncAt: lastSyncAt,
 			blurHash: book.blurHash,
 			dominantColor: book.dominantColor,
 		};
@@ -146,10 +155,11 @@ export class DownloadService {
 		return db.getAllFromIndex('chapters', 'by-book', bookId);
 	}
 
+	/** False for a partial chapter: getChapter tells what it lacks. */
 	async isChapterDownloaded(chapterId: string): Promise<boolean> {
 		if (!this.dbPromise) return false;
 		const chapter = await this.getChapter(chapterId);
-		return !!chapter;
+		return !!chapter && isComplete(chapter);
 	}
 
 	async deleteChapter(chapterId: string): Promise<void> {
@@ -194,264 +204,64 @@ export class DownloadService {
 	}
 
 	/**
-	 * Sincroniza um livro usando o novo endpoint delta sync
-	 */
-	async syncBook(book: Book | BookBasic): Promise<void> {
-		if (!this.dbPromise) return;
-
-		const savedBook = await this.getBook(book.id);
-		const lastSyncAt = savedBook?.lastSyncAt;
-
-		let url = `books/${book.id}/offline-sync`;
-		if (lastSyncAt) {
-			url += `?updatedSince=${lastSyncAt.toISOString()}`;
-		}
-
-		try {
-			const syncData = await firstValueFrom(
-				this.http.get<{
-					chapters: (Chapter & { deleted?: boolean })[];
-					syncTimestamp: string;
-				}>(url),
-			);
-
-			if (!syncData) {
-				throw new Error('Sync API returned empty response');
-			}
-
-			const chapters = syncData.chapters || [];
-			const syncTimestamp = syncData.syncTimestamp
-				? new Date(syncData.syncTimestamp)
-				: new Date();
-
-			if (!savedBook) {
-				let coverBlob: Blob;
-				try {
-					coverBlob = await this.fetchImageBlob(book.cover);
-				} catch (e) {
-					console.warn(
-						'Failed to download book cover, using placeholder',
-						e,
-					);
-					// Create a simple 1x1 transparent pixel as fallback if cover fails
-					coverBlob = new Blob(
-						[
-							new Uint8Array([
-								71, 73, 70, 56, 57, 97, 1, 0, 1, 0, 128, 0, 0,
-								0, 0, 0, 255, 255, 255, 33, 249, 4, 1, 0, 0, 0,
-								0, 44, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 68, 1,
-								0, 59,
-							]),
-						],
-						{ type: 'image/gif' },
-					);
-				}
-				await this.saveBook(book, coverBlob, syncTimestamp);
-			}
-
-			if (chapters.length === 0) {
-				// Nada para atualizar, apenas atualiza timestamp se necessário
-				if (savedBook) {
-					await this.saveBook(book, savedBook.cover, syncTimestamp);
-				}
-				return;
-			}
-
-			// Processar capítulos retornados
-			for (const chapterData of chapters) {
-				try {
-					if (chapterData.deleted) {
-						await this.deleteChapter(chapterData.id);
-						continue;
-					}
-
-					// Baixar conteúdo do capítulo (imagens, texto ou documento)
-					await this.processAndSaveChapter(book.id, chapterData);
-				} catch (chapterError) {
-					console.error(
-						`Failed to sync chapter ${chapterData.id}`,
-						chapterError,
-					);
-					// Continue with next chapter
-				}
-			}
-
-			// Atualizar timestamp da última sincronização
-			const currentSavedBook = await this.getBook(book.id);
-			if (currentSavedBook) {
-				await this.saveBook(
-					book,
-					currentSavedBook.cover,
-					syncTimestamp,
-				);
-			}
-		} catch (error) {
-			console.error('Offline sync failed', error);
-			throw error;
-		}
-	}
-
-	private async processAndSaveChapter(
-		bookId: string,
-		chapter: Chapter,
-	): Promise<void> {
-		const contentType: ContentType = chapter.contentType || 'image';
-		const pages = chapter.pages || [];
-
-		try {
-			this.updateProgress(chapter.id, {
-				chapterId: chapter.id,
-				bookId: bookId,
-				total: contentType === 'image' ? pages.length : 1,
-				current: 0,
-				status: 'downloading',
-			});
-
-			const db = await this.dbPromise;
-			if (!db) return;
-
-			let offlineChapter: OfflineChapter;
-
-			if (contentType === 'text') {
-				offlineChapter = {
-					id: chapter.id,
-					bookId: bookId,
-					title: chapter.title,
-					index: chapter.index,
-					contentType: 'text',
-					pages: [],
-					content: chapter.content,
-					contentFormat: chapter.contentFormat,
-					downloadedAt: new Date(),
-					next: chapter.next,
-					previous: chapter.previous,
-				};
-			} else if (contentType === 'document' && chapter.documentPath) {
-				const url = this.resolveAssetUrl(chapter.documentPath);
-				const documentBlob = await firstValueFrom(
-					this.http.get(url, { responseType: 'blob' }),
-				);
-				offlineChapter = {
-					id: chapter.id,
-					bookId: bookId,
-					title: chapter.title,
-					index: chapter.index,
-					contentType: 'document',
-					pages: [],
-					document: documentBlob,
-					documentFormat: chapter.documentFormat,
-					downloadedAt: new Date(),
-					next: chapter.next,
-					previous: chapter.previous,
-				};
-			} else {
-				// Default: IMAGE
-				let completedCount = 0;
-				const downloadPromises = pages.map(
-					async (page: Page, index: number) => {
-						try {
-							const blob = await this.fetchImageBlob(page.path);
-							completedCount++;
-							this.updateProgress(chapter.id, {
-								chapterId: chapter.id,
-								bookId: bookId,
-								total: pages.length,
-								current: completedCount,
-								status: 'downloading',
-							});
-							return { index, blob };
-						} catch (e) {
-							console.warn(
-								`Failed to download page ${page.path}`,
-								e,
-							);
-							completedCount++; // Increment anyway to keep progress moving
-							return { index, blob: null }; // Will handle nulls below if needed
-						}
-					},
-				);
-
-				const results = await Promise.all(downloadPromises);
-				const sortedBlobs = (
-					results
-						.sort((a, b) => a.index - b.index)
-						.filter((r) => r.blob !== null) as {
-						index: number;
-						blob: Blob;
-					}[]
-				).map((r) => r.blob);
-
-				if (sortedBlobs.length === 0 && pages.length > 0) {
-					throw new Error('All pages failed to download');
-				}
-
-				offlineChapter = {
-					id: chapter.id,
-					bookId: bookId,
-					title: chapter.title,
-					index: chapter.index,
-					contentType: 'image',
-					pages: sortedBlobs,
-					downloadedAt: new Date(),
-					next: chapter.next,
-					previous: chapter.previous,
-				};
-			}
-
-			await db.put('chapters', offlineChapter);
-
-			this.updateProgress(chapter.id, {
-				chapterId: chapter.id,
-				bookId: bookId,
-				total: contentType === 'image' ? pages.length : 1,
-				current: contentType === 'image' ? pages.length : 1,
-				status: 'completed',
-			});
-		} catch (error) {
-			console.error(`Failed to process chapter ${chapter.id}`, error);
-			this.updateProgress(chapter.id, {
-				chapterId: chapter.id,
-				bookId: bookId,
-				total: 0,
-				current: 0,
-				status: 'error',
-			});
-			throw error;
-		}
-	}
-
-	/**
-	 * @deprecated Use syncBook instead
+	 * Baixa o capítulo, ou só as páginas que faltam quando ele está parcial.
+	 * Devolve se o capítulo ficou salvo por inteiro.
 	 */
 	async downloadChapter(
 		book: Book | BookBasic,
 		chapter: Chapter,
-	): Promise<void> {
-		if (!this.dbPromise) return;
-		if (await this.isChapterDownloaded(chapter.id)) return;
+	): Promise<boolean> {
+		if (!this.dbPromise) return false;
+		const db = await this.dbPromise;
+		const saved = await db.get('chapters', chapter.id);
+		if (saved && isComplete(saved)) return true;
 
 		const contentType: ContentType = chapter.contentType || 'image';
+		const total = contentType === 'image' ? chapter.pages.length : 1;
 
 		try {
-			// 1. Ensure Book is saved (fetch cover if needed)
 			const savedBook = await this.getBook(book.id);
 			if (!savedBook) {
 				const coverBlob = await this.fetchImageBlob(book.cover);
 				await this.saveBook(book, coverBlob);
 			}
 
-			// 2. Download based on content type
-			switch (contentType) {
-				case 'text':
-					await this.downloadTextChapter(book, chapter);
-					break;
-				case 'document':
-					await this.downloadDocumentChapter(book, chapter);
-					break;
-				default:
-					await this.downloadImageChapter(book, chapter);
-					break;
-			}
+			this.updateProgress(chapter.id, {
+				chapterId: chapter.id,
+				bookId: book.id,
+				total,
+				current: 0,
+				status: 'downloading',
+			});
+
+			const offlineChapter: OfflineChapter = {
+				id: chapter.id,
+				bookId: book.id,
+				title: chapter.title,
+				index: chapter.index,
+				contentType,
+				status: 'completed',
+				downloadedAt: new Date(),
+				next: chapter.next,
+				previous: chapter.previous,
+				...(await this.fetchContent(
+					book.id,
+					chapter,
+					contentType,
+					saved,
+				)),
+			};
+			await db.put('chapters', offlineChapter);
+
+			const complete = isComplete(offlineChapter);
+			this.updateProgress(chapter.id, {
+				chapterId: chapter.id,
+				bookId: book.id,
+				total,
+				current: complete ? total : offlineChapter.pages.length,
+				status: complete ? 'completed' : 'error',
+			});
+			return complete;
 		} catch (error) {
 			console.error('Download failed', error);
 			this.updateProgress(chapter.id, {
@@ -465,159 +275,83 @@ export class DownloadService {
 		}
 	}
 
-	private async downloadImageChapter(
-		book: Book | BookBasic,
+	private async fetchContent(
+		bookId: string,
 		chapter: Chapter,
-	): Promise<void> {
-		if (!this.dbPromise) return;
-
-		this.updateProgress(chapter.id, {
-			chapterId: chapter.id,
-			bookId: book.id,
-			total: chapter.pages.length,
-			current: 0,
-			status: 'downloading',
-		});
-
-		let completedCount = 0;
-		const downloadPromises = chapter.pages.map(
-			async (page: Page, index: number) => {
-				try {
-					const blob = await this.fetchImageBlob(page.path);
-					completedCount++;
-					this.updateProgress(chapter.id, {
-						chapterId: chapter.id,
-						bookId: book.id,
-						total: chapter.pages.length,
-						current: completedCount,
-						status: 'downloading',
-					});
-					return { index, blob };
-				} catch (e) {
-					console.warn(`Failed to download page ${page.path}`, e);
-					completedCount++;
-					return { index, blob: null };
-				}
-			},
-		);
-
-		const results = await Promise.all(downloadPromises);
-		const sortedBlobs = results
-			.sort((a, b) => a.index - b.index)
-			.filter((r) => r.blob !== null)
-			.map((r) => r.blob as Blob);
-
-		if (sortedBlobs.length === 0 && chapter.pages.length > 0) {
-			throw new Error('All pages failed to download');
+		contentType: ContentType,
+		saved?: OfflineChapter,
+	): Promise<Pick<OfflineChapter, 'pages'> & Partial<OfflineChapter>> {
+		if (contentType === 'text') {
+			if (!chapter.content) throw new Error('Chapter has no text');
+			return {
+				pages: [],
+				content: chapter.content,
+				contentFormat: chapter.contentFormat,
+			};
 		}
 
-		const db = await this.dbPromise;
-		const offlineChapter: OfflineChapter = {
-			id: chapter.id,
-			bookId: book.id,
-			title: chapter.title,
-			index: chapter.index,
-			contentType: 'image',
-			pages: sortedBlobs,
-			downloadedAt: new Date(),
-			next: chapter.next,
-			previous: chapter.previous,
-		};
-		await db.put('chapters', offlineChapter);
+		if (contentType === 'document') {
+			if (!chapter.documentPath) {
+				throw new Error('Chapter has no document');
+			}
+			const document = await firstValueFrom(
+				this.http.get(this.resolveAssetUrl(chapter.documentPath), {
+					responseType: 'blob',
+				}),
+			);
+			if (!document) throw new Error('Failed to download document');
+			return {
+				pages: [],
+				document,
+				documentFormat: chapter.documentFormat,
+			};
+		}
 
-		this.updateProgress(chapter.id, {
-			chapterId: chapter.id,
-			bookId: book.id,
-			total: chapter.pages.length,
-			current: chapter.pages.length,
-			status: 'completed',
-		});
+		return this.fetchPages(bookId, chapter, saved);
 	}
 
-	private async downloadTextChapter(
-		book: Book | BookBasic,
+	private async fetchPages(
+		bookId: string,
 		chapter: Chapter,
-	): Promise<void> {
-		if (!this.dbPromise) return;
-
-		// TEXT content is already inline in chapter.content - no network fetch needed
-		this.updateProgress(chapter.id, {
-			chapterId: chapter.id,
-			bookId: book.id,
-			total: 1,
-			current: 0,
-			status: 'downloading',
-		});
-
-		const db = await this.dbPromise;
-		const offlineChapter: OfflineChapter = {
-			id: chapter.id,
-			bookId: book.id,
-			title: chapter.title,
-			index: chapter.index,
-			contentType: 'text',
-			pages: [], // No image pages
-			content: chapter.content,
-			contentFormat: chapter.contentFormat,
-			downloadedAt: new Date(),
-			next: chapter.next,
-			previous: chapter.previous,
-		};
-		await db.put('chapters', offlineChapter);
-
-		this.updateProgress(chapter.id, {
-			chapterId: chapter.id,
-			bookId: book.id,
-			total: 1,
-			current: 1,
-			status: 'completed',
-		});
-	}
-
-	private async downloadDocumentChapter(
-		book: Book | BookBasic,
-		chapter: Chapter,
-	): Promise<void> {
-		if (!this.dbPromise || !chapter.documentPath) return;
-
-		this.updateProgress(chapter.id, {
-			chapterId: chapter.id,
-			bookId: book.id,
-			total: 1,
-			current: 0,
-			status: 'downloading',
-		});
-
-		// Fetch the document blob
-		const url = this.resolveAssetUrl(chapter.documentPath);
-		const documentBlob = await firstValueFrom(
-			this.http.get(url, { responseType: 'blob' }),
+		saved?: OfflineChapter,
+	): Promise<Pick<OfflineChapter, 'pages' | 'status' | 'missingPages'>> {
+		// The API does not order the pages, and missingPages holds positions.
+		const pages = [...chapter.pages].sort(
+			(a, b) => Number(a.index) - Number(b.index),
 		);
-		if (!documentBlob) throw new Error('Failed to download document');
+		const blobs = savedPagesByPosition(saved, pages.length);
 
-		const db = await this.dbPromise;
-		const offlineChapter: OfflineChapter = {
-			id: chapter.id,
-			bookId: book.id,
-			title: chapter.title,
-			index: chapter.index,
-			contentType: 'document',
-			pages: [], // No image pages
-			document: documentBlob,
-			documentFormat: chapter.documentFormat,
-			downloadedAt: new Date(),
-			next: chapter.next,
-			previous: chapter.previous,
+		await Promise.all(
+			pages.map(async (page, position) => {
+				if (blobs[position]) return;
+				try {
+					blobs[position] = await this.fetchImageBlob(page.path);
+					this.updateProgress(chapter.id, {
+						chapterId: chapter.id,
+						bookId,
+						total: pages.length,
+						current: blobs.filter(Boolean).length,
+						status: 'downloading',
+					});
+				} catch (e) {
+					console.warn(`Failed to download page ${page.path}`, e);
+				}
+			}),
+		);
+
+		const downloaded = blobs.filter((blob) => blob !== null);
+		if (downloaded.length === 0) {
+			throw new Error('No page of the chapter was downloaded');
+		}
+		if (downloaded.length === pages.length) return { pages: downloaded };
+
+		return {
+			pages: downloaded,
+			status: 'partial',
+			missingPages: blobs.flatMap((blob, position) =>
+				blob ? [] : [position],
+			),
 		};
-		await db.put('chapters', offlineChapter);
-
-		this.updateProgress(chapter.id, {
-			chapterId: chapter.id,
-			bookId: book.id,
-			total: 1,
-			current: 1,
-			status: 'completed',
-		});
 	}
 
 	private resolveAssetUrl(path: string): string {

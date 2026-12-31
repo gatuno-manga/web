@@ -1034,8 +1034,16 @@ export class BookComponent implements OnInit, OnDestroy {
 
 				for (const fullChapter of fullChapters) {
 					// Baixar capítulo individualmente para salvar no banco local
-					await this.downloadService.downloadChapter(b, fullChapter);
-					downloadedCount++;
+					try {
+						const complete =
+							await this.downloadService.downloadChapter(
+								b,
+								fullChapter,
+							);
+						if (complete) downloadedCount++;
+					} catch (error) {
+						console.error('Erro ao baixar capítulo:', error);
+					}
 				}
 
 				// Pequeno delay entre lotes para não sobrecarregar
@@ -1048,7 +1056,16 @@ export class BookComponent implements OnInit, OnDestroy {
 		}
 
 		// Notificar conclusão e atualizar status
-		this.isBookDownloaded.set(true);
+		await this.checkBookDownloaded();
+
+		const incompleteCount = chaptersToDownload.length - downloadedCount;
+		if (incompleteCount > 0) {
+			this.notificationService.warning(
+				`${incompleteCount} capítulo(s) de "${b.title}" não foram baixados por inteiro. Salve o livro no app de novo para continuar de onde parou.`,
+				'Download incompleto',
+			);
+			return;
+		}
 		this.notificationService.success(
 			`${downloadedCount} capítulos baixados de "${b.title}"${skippedCount > 0 ? `, ${skippedCount} já estavam salvos` : ''}.`,
 			'Download concluído',

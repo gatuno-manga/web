@@ -806,8 +806,9 @@ export class InfoBookComponent implements AfterViewInit, OnDestroy {
 							const statusMap = new Map(
 								this.chaptersDownloadStatus(),
 							);
-							for (const c of mappedChapters) {
-								statusMap.set(c.id, 'downloaded');
+							for (const { id, status } of offlineChapters) {
+								if (status === 'partial') continue;
+								statusMap.set(id, 'downloaded');
 							}
 							this.chaptersDownloadStatus.set(statusMap);
 							this.scheduleHeightUpdate();
