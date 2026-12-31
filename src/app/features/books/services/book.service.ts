@@ -424,6 +424,13 @@ export class BookService {
 					});
 				}
 
+				// 1.2 Filtrar por IDs
+				if (opts.ids?.length) {
+					filteredBooks = filteredBooks.filter((book) =>
+						opts.ids?.includes(book.id),
+					);
+				}
+
 				// 2. Filtrar por Pesquisa (Título)
 				if (opts.search) {
 					const term = opts.search.toLowerCase();

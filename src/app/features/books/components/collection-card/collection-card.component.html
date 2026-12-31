@@ -1,14 +1,6 @@
 <article class="card" [class.linked]="link()">
 	<div class="frame">
-		<div class="cover" [class.empty]="mosaic().length === 0" [attr.data-count]="mosaic().length">
-			@for (cover of mosaic(); track $index) {
-				<div class="piece">
-					<img [src]="cover" alt="" loading="lazy" decoding="async" appImageFallback />
-				</div>
-			} @empty {
-				<app-icons name="bookmark" size="32" />
-			}
-		</div>
+		<app-collection-cover class="cover" [covers]="covers()" />
 	</div>
 
 	<div class="footer">

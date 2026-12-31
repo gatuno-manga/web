@@ -3,6 +3,7 @@ import {
 	Component,
 	computed,
 	input,
+	linkedSignal,
 	signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -10,75 +11,61 @@ import { ButtonComponent } from '@ui/atoms/inputs/button/button.component';
 import { SwitchComponent } from '@ui/atoms/inputs/switch/switch.component';
 import { TextAreaComponent } from '@ui/atoms/inputs/text-area/text-area.component';
 import { TextInputComponent } from '@ui/atoms/inputs/text-input/text-input.component';
-import { FileInputComponent } from '@ui/molecules/file-input/file-input.component';
 
 export interface CollectionEditData {
 	title: string;
 	description: string;
 	isPublic: boolean;
-	coverUrl: string;
-	coverFile?: File | null;
 }
 
 @Component({
 	selector: 'app-collection-edit-modal',
-	standalone: true,
 	imports: [
 		FormsModule,
 		ButtonComponent,
 		TextAreaComponent,
 		TextInputComponent,
 		SwitchComponent,
-		FileInputComponent,
 	],
 	templateUrl: './collection-edit-modal.component.html',
-	styleUrls: ['./collection-edit-modal.component.scss'],
+	styleUrl: './collection-edit-modal.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionEditModalComponent {
 	initialData = input.required<CollectionEditData>();
-	close = input.required<(data: CollectionEditData | null) => void>();
+	/**
+	 * Called with the data on save and with null on cancel. The dialog, and the
+	 * text in it, stay until the returned promise settles; when it resolves to a
+	 * message, the message is shown and the user can try again.
+	 */
+	close =
+		input.required<
+			(data: CollectionEditData | null) => Promise<string | null>
+		>();
 
-	title = signal<string>('');
-	description = signal<string>('');
-	isPublic = signal<boolean>(false);
-	coverUrl = signal<string>('');
-	coverFile = signal<File | null>(null);
+	title = linkedSignal(() => this.initialData().title);
+	description = linkedSignal(() => this.initialData().description);
+	isPublic = linkedSignal(() => this.initialData().isPublic);
+	pending = signal(false);
+	error = signal<string | null>(null);
 
 	isValid = computed(() => this.title().trim().length > 0);
 
-	ngOnInit() {
-		const data = this.initialData();
-		this.title.set(data.title || '');
-		this.description.set(data.description || '');
-		this.isPublic.set(data.isPublic || false);
-		this.coverUrl.set(data.coverUrl || '');
-	}
+	async save(): Promise<void> {
+		if (this.pending() || !this.isValid()) return;
 
-	onFileSelected(file: File | null) {
-		this.coverFile.set(file);
-		if (!file) {
-			this.coverUrl.set('');
-		}
-	}
-
-	confirm(): void {
-		const closeFn = this.close();
-		if (closeFn && this.isValid()) {
-			closeFn({
-				title: this.title(),
-				description: this.description(),
-				isPublic: this.isPublic(),
-				coverUrl: this.coverUrl(),
-				coverFile: this.coverFile(),
-			});
-		}
+		this.pending.set(true);
+		this.error.set(null);
+		const error = await this.close()({
+			title: this.title().trim(),
+			description: this.description().trim(),
+			isPublic: this.isPublic(),
+		});
+		this.pending.set(false);
+		this.error.set(error);
 	}
 
 	cancel(): void {
-		const closeFn = this.close();
-		if (closeFn) {
-			closeFn(null);
-		}
+		this.close()(null);
 	}
 }

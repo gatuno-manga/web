@@ -8,6 +8,7 @@ import {
 	LibraryCollection,
 	PublicCollection,
 	ShareCollectionDto,
+	UpdateCollectionDto,
 } from '@models/collection.models';
 import { catchError, map, Observable, of, switchMap, tap } from 'rxjs';
 import { BookService } from './book.service';
@@ -226,40 +227,9 @@ export class CollectionService {
 	 */
 	updateCollection(
 		collectionId: string,
-		data: Partial<CreateCollectionDto>,
-	): Observable<Collection> {
-		return this.http
-			.put<Collection | { data: Collection }>(
-				`collections/${collectionId}`,
-				data,
-			)
-			.pipe(
-				map((response: Collection | { data: Collection }) => {
-					return 'data' in response ? response.data : response;
-				}),
-				tap((updatedCollection: Collection) => {
-					this.myCollectionsSignal.update((current) =>
-						current.map((c) =>
-							c.id === collectionId ? updatedCollection : c,
-						),
-					);
-				}),
-			);
-	}
-
-	/**
-	 * Upload da capa da coleção.
-	 */
-	uploadCover(
-		collectionId: string,
-		file: File,
-	): Observable<{ message: string }> {
-		const formData = new FormData();
-		formData.append('file', file);
-		return this.http.post<{ message: string }>(
-			`collections/${collectionId}/cover/upload`,
-			formData,
-		);
+		changes: UpdateCollectionDto,
+	): Observable<void> {
+		return this.http.put<void>(`collections/${collectionId}`, changes);
 	}
 }
 

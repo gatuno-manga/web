@@ -5,7 +5,7 @@
 	display: flex;
 	align-items: center;
 	gap: 0.75rem;
-	background-color: var(--secondary-color);
+	background-color: var(--text-input-background, var(--secondary-color));
 	border: none;
 	border-radius: 0.75rem; // 12px
 	transition: all 0.3s ease-in-out;
