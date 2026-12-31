@@ -443,7 +443,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 		);
 
 	const request = async (method: string, url: string) => {
-		for (let attempt = 0; attempt < 100; attempt++) {
+		for (let attempt = 0; attempt < 1000; attempt++) {
 			const [found] = http.match({ method, url });
 			if (found) return found;
 			await new Promise((resolve) => setTimeout(resolve, 5));
@@ -1493,7 +1493,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 				sender === 'page' ? wentOnline$.next() : runWorker();
 			const nextSentBy = async (sender: Sender): Promise<Sent> => {
 				if (sender === 'page') return request('POST', API);
-				for (let attempt = 0; attempt < 100; attempt++) {
+				for (let attempt = 0; attempt < 1000; attempt++) {
 					const sent = sentByWorker.shift();
 					if (sent) return sent;
 					await new Promise((resolve) => setTimeout(resolve, 5));
@@ -1524,8 +1524,30 @@ describe('UnifiedReadingProgressService following the server', () => {
 				if (pageIndex !== server.pageIndex) write(pageIndex);
 				sent.flush({ data: server });
 			};
-			const answerAll = async () => {
-				for (let quiet = 0; quiet < 3; quiet++) {
+			const isAllSent = async () =>
+				(await local.getUnsentProgress('user-follow')).length === 0;
+			/**
+			 * Responde aos envios até que tudo esteja enviado e `work` termine: um
+			 * envio pode demorar a sair, e sem resposta prende a trava do capítulo.
+			 */
+			const answerAll = async (
+				work?: Promise<unknown>,
+				isPageLeftUnsent = false,
+			) => {
+				let isWorking = !!work;
+				const finish = () => {
+					isWorking = false;
+				};
+				work?.then(finish, finish);
+				const limit = performance.now() + 5000;
+				for (
+					let quiet = 0;
+					quiet < 3 ||
+					isWorking ||
+					!(isPageLeftUnsent || (await isAllSent()));
+					quiet++
+				) {
+					if (performance.now() > limit) return;
 					await new Promise((resolve) => setTimeout(resolve, 10));
 					for (const sent of [
 						...http.match(() => true),
@@ -1566,7 +1588,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 					send(sender);
 					await answerAll();
 					opened = service.getProgress('follow-1');
-					await answerAll();
+					await answerAll(opened);
 				} else {
 					opened = service.getProgress('follow-1');
 					const opening = await request(
@@ -1591,7 +1613,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 				const turned = save(page + 1);
 				await new Promise((resolve) => setTimeout(resolve, 20));
 				if (upload && isTurnedFirst) answer(upload);
-				await answerAll();
+				await answerAll(turned);
 				await turned;
 				return page;
 			};
@@ -1674,9 +1696,9 @@ describe('UnifiedReadingProgressService following the server', () => {
 								);
 							}
 							answer(sent);
-							await answerAll();
+							await answerAll(undefined, isTurnedMeanwhile);
 							const next = save(5);
-							await answerAll();
+							await answerAll(next);
 							await next;
 
 							expect(server.pageIndex).toBe(50);
@@ -2236,7 +2258,7 @@ describe('UnifiedReadingProgressService following the server', () => {
 		};
 
 		const untilSent = async (chapterId: string) => {
-			for (let attempt = 0; attempt < 100; attempt++) {
+			for (let attempt = 0; attempt < 1000; attempt++) {
 				const row = await local.getProgress(chapterId);
 				if (row?.syncedAt) return;
 				await new Promise((resolve) => setTimeout(resolve, 5));
