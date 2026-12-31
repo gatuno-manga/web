@@ -83,17 +83,19 @@ describe('UserMenuOrganismComponent', () => {
 		expect(query('a[href="/users/u1"]')?.textContent).toContain('Luna');
 	});
 
-	it('should keep the focus in the menu when a list replaces the other', async () => {
+	it('should keep the focus in the menu when a list replaces the other', () => {
 		document.body.appendChild(fixture.nativeElement);
 		toggle();
 
 		query('[data-view=theme]')?.click();
-		await fixture.whenStable();
-		expect(document.activeElement?.textContent).toContain('Tema');
+		fixture.detectChanges();
+		expect(document.activeElement?.getAttribute('aria-label')).toBe(
+			'Tema, voltar',
+		);
 		expect(query('[aria-pressed=true]')).toBeTruthy();
 
 		(document.activeElement as HTMLElement).click();
-		await fixture.whenStable();
+		fixture.detectChanges();
 		expect(document.activeElement).toBe(query('[data-view=theme]'));
 	});
 

@@ -222,7 +222,7 @@ describe('ChaptersComponent', () => {
 		}>;
 
 		notificationService.dismissModal();
-		buttons[0].callback?.();
+		buttons[1].callback?.();
 		await Promise.resolve();
 
 		expect(showSpy).toHaveBeenCalledTimes(2);
