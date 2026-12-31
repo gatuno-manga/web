@@ -83,7 +83,7 @@ This section contains mandatory rules for any AI agent or developer working on t
 - **Scroll/Resize Events:** Any listener attached to `scroll` or `resize` MUST run outside the Angular zone (`this.ngZone.runOutsideAngular`) and use `IntersectionObserver` or `requestAnimationFrame`/`throttleTime` to avoid triggering endless Change Detection cycles.
 - **LCP (Largest Contentful Paint):** Always prioritize the loading of the main content image (like a book cover) using `fetchpriority="high"`.
 
-### 8. Core AI Execution Rules (12-Rule Template)
+### 8. Core AI Execution Rules (11-Rule Template)
 
 These rules apply to every task in this project unless explicitly overridden.
 Bias: caution over speed on non-trivial work. Use judgment on trivial tasks.
@@ -114,34 +114,29 @@ Use me for: classification, drafting, summarization, extraction.
 Do NOT use me for: routing, retries, deterministic transforms.
 If code can answer, code answers.
 
-#### Rule 6 — Token budgets are not advisory
-Per-task: 4,000 tokens. Per-session: 30,000 tokens.
-If approaching budget, summarize and start fresh.
-Surface the breach. Do not silently overrun.
-
-#### Rule 7 — Surface conflicts, don't average them
+#### Rule 6 — Surface conflicts, don't average them
 If two patterns contradict, pick one (more recent / more tested).
 Explain why. Flag the other for cleanup.
 Don't blend conflicting patterns.
 
-#### Rule 8 — Read before you write
+#### Rule 7 — Read before you write
 Before adding code, read exports, immediate callers, shared utilities.
 "Looks orthogonal" is dangerous. If unsure why code is structured a way, ask.
 
-#### Rule 9 — Tests verify intent, not just behavior
+#### Rule 8 — Tests verify intent, not just behavior
 Tests must encode WHY behavior matters, not just WHAT it does.
 A test that can't fail when business logic changes is wrong.
 
-#### Rule 10 — Checkpoint after every significant step
+#### Rule 9 — Checkpoint after every significant step
 Summarize what was done, what's verified, what's left.
 Don't continue from a state you can't describe back.
 If you lose track, stop and restate.
 
-#### Rule 11 — Match the codebase's conventions, even if you disagree
+#### Rule 10 — Match the codebase's conventions, even if you disagree
 Conformance > taste inside the codebase.
 If you genuinely think a convention is harmful, surface it. Don't fork silently.
 
-#### Rule 12 — Fail loud
+#### Rule 11 — Fail loud
 "Completed" is wrong if anything was skipped silently.
 "Tests pass" is wrong if any were skipped.
 Default to surfacing uncertainty, not hiding it.
