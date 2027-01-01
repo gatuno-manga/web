@@ -147,7 +147,9 @@
 
 .view {
 	grid-area: view;
-	justify-self: end;
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
 	margin-top: 24px;
 }
 
@@ -303,7 +305,8 @@
 			'panel panel panel panel panel' auto
 			'chips chips chips chips chips' auto
 			'clear clear clear clear clear' auto
-			'source sort sort view view' auto
+			'source sort sort sort sort' auto
+			'view view view view view' auto
 			/ 86px minmax(0, 1fr) 14px 74px 44px;
 	}
 
@@ -364,6 +367,10 @@
 	.sort,
 	.view {
 		margin-top: 12px;
+	}
+
+	.view {
+		justify-content: space-between;
 	}
 
 	.sort-label {

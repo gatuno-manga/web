@@ -14,6 +14,12 @@
 		/>
 		<app-select-cycle
 			view
+			label="Navegação da lista"
+			[items]="listModeList"
+			[select]="getListModeIndex()"
+		/>
+		<app-select-cycle
+			view
 			label="Modo de exibição"
 			[items]="selectList"
 			[select]="selectListItem()"
