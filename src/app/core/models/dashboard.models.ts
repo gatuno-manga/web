@@ -60,7 +60,11 @@ export interface QueueInfo {
 }
 
 export type WorkState =
-	'active' | 'waiting' | 'delayed' | 'completed' | 'failed';
+	| 'active'
+	| 'waiting'
+	| 'delayed'
+	| 'completed'
+	| 'failed';
 
 /** A job of a queue with the names that the API leaves out. */
 export interface QueueJob {
