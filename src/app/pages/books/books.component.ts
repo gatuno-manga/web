@@ -37,7 +37,10 @@ import { BOOKS_LAYOUT_COOKIE } from '@core/tokens/books-layout-cookie.token';
 import { BookCardLayout } from '@features/books/components/book-card/book-card.component';
 import { BookFilterComponent } from '@features/books/components/book-filter/book-filter.component';
 import { BookGridComponent } from '@features/books/components/book-grid/book-grid.component';
-import { BookService } from '@features/books/services/book.service';
+import {
+	BookService,
+	ThrottledError,
+} from '@features/books/services/book.service';
 import { DownloadService } from '@features/books/services/download.service';
 import { RandomBookService } from '@features/books/services/random-book.service';
 import { SensitiveContentService } from '@features/books/services/sensitive-content.service';
@@ -144,6 +147,7 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 		});
 	};
 	private routerEventsSub?: Subscription;
+	private booksRequest?: Subscription;
 
 	constructor() {
 		// Re-load books when global filters change (sensitive content / excluded tags).
@@ -175,6 +179,7 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 	pagesToShow: number[] = [];
 	isLoading = signal(true);
 	hasError = signal(false);
+	isThrottled = signal(false);
 	/** Marks the navigations made by the page links, to tell them from filter changes. */
 	protected readonly pageChange = 'books-page-change';
 	private readonly list = viewChild<ElementRef<HTMLElement>>('list');
@@ -371,6 +376,7 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 			clearTimeout(this.scrollSaveTimer);
 		}
 		this.routerEventsSub?.unsubscribe();
+		this.booksRequest?.unsubscribe();
 		this.clearCoverUrls();
 		if (this.observer) {
 			this.observer.disconnect();
@@ -582,6 +588,7 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 	}
 
 	loadBooks() {
+		this.booksRequest?.unsubscribe();
 		this.isLoading.set(true);
 		this.hasError.set(false);
 		if (this.viewMode === 'offline') {
@@ -739,7 +746,11 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 			order: this.filterOptions.order,
 		};
 
-		this.bookService.getBooksGraphQL(gqlFilter, LIST_FIELDS).subscribe({
+		const request = this.bookService.getBooksGraphQL(
+			gqlFilter,
+			LIST_FIELDS,
+		);
+		this.booksRequest = request.subscribe({
 			next: (bookPage) => {
 				const newBooks = bookPage.data;
 
@@ -783,13 +794,14 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 					}, 100);
 				}
 			},
-			error: () => {
+			error: (error: unknown) => {
 				// The browser asks again, so the server leaves the placeholders.
 				if (!this.isBrowser) return;
 
 				if (this.listSettings.listMode !== 'infinite-scroll') {
 					this.books = [];
 				}
+				this.isThrottled.set(error instanceof ThrottledError);
 				this.hasError.set(true);
 				this.isLoading.set(false);
 				this.moveFocusAfterLoad();

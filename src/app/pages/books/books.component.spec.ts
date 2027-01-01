@@ -14,7 +14,10 @@ import {
 import { ScrollRestorationService } from '@core/services/browser/scroll-restoration.service';
 import { NetworkStatusService } from '@core/services/realtime/network-status.service';
 import { BOOKS_LAYOUT_COOKIE } from '@core/tokens/books-layout-cookie.token';
-import { BookService } from '@features/books/services/book.service';
+import {
+	BookService,
+	ThrottledError,
+} from '@features/books/services/book.service';
 import { DownloadService } from '@features/books/services/download.service';
 import { SensitiveContentService } from '@features/books/services/sensitive-content.service';
 import { TagsService } from '@features/books/services/tags.service';
@@ -288,6 +291,31 @@ describe('BooksComponent', () => {
 
 			expect(element().querySelector('[role="alert"]')).toBeNull();
 			expect(element().querySelectorAll('app-book-card').length).toBe(2);
+		});
+
+		it('does not blame the connection when the API throttles', () => {
+			bookService.getBooksGraphQL.mockReturnValue(
+				throwError(() => new ThrottledError()),
+			);
+			fixture.detectChanges();
+
+			const alert = element().querySelector('[role="alert"]');
+			expect(alert?.textContent).toContain('Muitos pedidos');
+			expect(alert?.textContent).not.toContain('conexão');
+		});
+
+		it('ignores the answer of a page the reader already left', () => {
+			fixture.detectChanges();
+			const slow = new Subject<any>();
+			bookService.getBooksGraphQL.mockReturnValueOnce(slow);
+			component.loadBooks();
+			bookService.getBooksGraphQL.mockImplementation(() => page(3));
+			component.loadBooks();
+
+			slow.next({ data: [], page: 2, lastPage: 3 });
+
+			expect(component.currentPage).toBe(3);
+			expect(component.books.length).toBe(2);
 		});
 
 		it('keeps the books when a further page fails, and retries that page', async () => {
