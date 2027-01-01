@@ -10,6 +10,7 @@ import {
 import { MotionService } from '@core/services/theme/motion.service';
 import { BlurhashComponent } from '../blurhash/blurhash.component';
 import { drawHalftone, drawPlainDots } from './halftone';
+import { queuePaint } from './paint-queue';
 
 /** Pixels of the canvas for each CSS pixel of the largest card. */
 const WIDTH = 248;
@@ -62,18 +63,24 @@ export class HalftoneComponent {
 			const context = this.canvas()?.nativeElement.getContext('2d');
 			if (!context) return;
 
+			let cancelPaint: (() => void) | undefined;
 			const observer = new IntersectionObserver(
 				([entry]) => {
 					if (!entry.isIntersecting) return;
 					observer.disconnect();
-					if (!hash || !drawHalftone(context, hash)) {
-						drawPlainDots(context, color);
-					}
+					cancelPaint = queuePaint(() => {
+						if (!hash || !drawHalftone(context, hash)) {
+							drawPlainDots(context, color);
+						}
+					});
 				},
 				{ rootMargin: '200px' },
 			);
 			observer.observe(host);
-			onCleanup(() => observer.disconnect());
+			onCleanup(() => {
+				observer.disconnect();
+				cancelPaint?.();
+			});
 		});
 	}
 }
