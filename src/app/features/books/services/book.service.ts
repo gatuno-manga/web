@@ -21,6 +21,7 @@ import {
 	Chapterlist,
 	ChapterReadState,
 	Cover,
+	CoverVariant,
 	HomeBooksData,
 	HomeBooksRequest,
 	ImageMetadata,
@@ -338,7 +339,7 @@ export class BookService {
 		const queryFields = fields.filter((f) => f !== 'cover');
 		if (fields.includes('cover')) {
 			queryFields.push(
-				'covers { thumbnailUrl isMain metadata { blurHash dominantColor } }',
+				'covers { thumbnailUrl isMain variants { width url } metadata { blurHash dominantColor } }',
 			);
 		}
 
@@ -368,6 +369,7 @@ export class BookService {
 						covers?: {
 							isMain?: boolean;
 							thumbnailUrl?: string;
+							variants?: CoverVariant[];
 							metadata?: {
 								blurHash?: string;
 								dominantColor?: string;
@@ -378,6 +380,7 @@ export class BookService {
 						book.covers?.find((c) => c.isMain) || book.covers?.[0];
 					if (mainCover) {
 						book.cover = mainCover.thumbnailUrl as string;
+						book.coverVariants = mainCover.variants;
 						if (mainCover.metadata) {
 							book.blurHash = mainCover.metadata.blurHash;
 							book.dominantColor =

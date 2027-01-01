@@ -8,6 +8,7 @@ import { UserTokenService } from '@core/services/auth/user-token.service';
 import { MqttService } from '@core/services/realtime/mqtt.service';
 import {
 	BookBasic,
+	BookList,
 	BookPageOptions,
 	HomeBooksData,
 	HomeBooksRequest,
@@ -490,6 +491,44 @@ describe('BookService', () => {
 
 		expect(http.request.body.query).toContain('covers { thumbnailUrl ');
 		expect(cover).toBe('main_w300.webp');
+	});
+
+	it('getBooksGraphQL hands over the other sizes of the main cover, for the layouts that show it small', () => {
+		let book: BookList | undefined;
+		service
+			.getBooksGraphQL({ page: 1 }, ['id', 'cover'])
+			.subscribe(({ data }) => (book = data[0]));
+
+		const variants = [{ width: 75, url: 'main_w75.webp' }];
+		const http = TestBed.inject(HttpTestingController).expectOne('graphql');
+		http.flush({
+			data: {
+				books: {
+					data: [
+						{
+							id: 'a',
+							covers: [
+								{
+									thumbnailUrl: 'other_w300.webp',
+									isMain: false,
+									variants: [
+										{ width: 75, url: 'other_w75.webp' },
+									],
+								},
+								{
+									thumbnailUrl: 'main_w300.webp',
+									isMain: true,
+									variants,
+								},
+							],
+						},
+					],
+				},
+			},
+		});
+
+		expect(http.request.body.query).toContain('variants { width url }');
+		expect(book?.coverVariants).toEqual(variants);
 	});
 
 	it('getBooksGraphQL reports the failure instead of an empty or offline list', () => {
