@@ -15,7 +15,7 @@ import {
 import { OfflineBook } from '@models/offline.models';
 import { firstValueFrom } from 'rxjs';
 import type { MockedObject } from 'vitest';
-import { BookService } from './book.service';
+import { BookService, ThrottledError } from './book.service';
 import { DownloadService } from './download.service';
 import { SensitiveContentService } from './sensitive-content.service';
 import { TagsService } from './tags.service';
@@ -501,5 +501,70 @@ describe('BookService', () => {
 			.flush(null, { status: 500, statusText: 'Server Error' });
 
 		expect(error).toHaveBeenCalledTimes(1);
+	});
+
+	describe('when the API throttles the list of books', () => {
+		const refusal = {
+			errors: [{ message: 'ThrottlerException: Too Many Requests' }],
+			data: null,
+		};
+		const nextRequest = () =>
+			TestBed.inject(HttpTestingController).expectOne('graphql');
+
+		beforeEach(() => vi.useFakeTimers());
+		afterEach(() => vi.useRealTimers());
+
+		it('waits and asks again, instead of failing for who changes page fast', () => {
+			const next = vi.fn().mockName('next');
+			const error = vi.fn().mockName('error');
+			service.getBooksGraphQL({ page: 2 }).subscribe({ next, error });
+
+			nextRequest().flush(refusal);
+			TestBed.inject(HttpTestingController).expectNone('graphql');
+			vi.advanceTimersByTime(1000);
+			const retry = nextRequest();
+			retry.flush({ data: { books: { data: [], page: 2 } } });
+
+			expect(retry.request.transferCache).toBe(false);
+			expect(next).toHaveBeenCalledWith({ data: [], page: 2 });
+			expect(error).not.toHaveBeenCalled();
+		});
+
+		it('gives up after a few tries and tells the reason', () => {
+			const error = vi.fn().mockName('error');
+			service.getBooksGraphQL({ page: 1 }).subscribe({ error });
+
+			for (const delay of [1000, 2000, 4000]) {
+				nextRequest().flush(refusal);
+				vi.advanceTimersByTime(delay);
+			}
+			nextRequest().flush(refusal);
+
+			expect(error).toHaveBeenCalledWith(expect.any(ThrottledError));
+		});
+
+		it('stops asking when nobody waits for the answer', () => {
+			const request = service.getBooksGraphQL({ page: 1 }).subscribe();
+			nextRequest().flush(refusal);
+
+			request.unsubscribe();
+			vi.advanceTimersByTime(10_000);
+
+			TestBed.inject(HttpTestingController).expectNone('graphql');
+		});
+
+		it('does not repeat a request that failed for another reason', () => {
+			const error = vi.fn().mockName('error');
+			service.getBooksGraphQL({ page: 1 }).subscribe({ error });
+
+			nextRequest().flush({
+				errors: [{ message: 'Bad filter' }],
+				data: null,
+			});
+			vi.advanceTimersByTime(10_000);
+
+			TestBed.inject(HttpTestingController).expectNone('graphql');
+			expect(error).toHaveBeenCalledTimes(1);
+		});
 	});
 });

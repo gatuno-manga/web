@@ -31,7 +31,15 @@ import {
 import { BookTitleCheckResult } from '@models/book-admin.models';
 import { Paginated } from '@models/miscellaneous.models';
 import { OfflineBook } from '@models/offline.models';
-import { firstValueFrom, forkJoin, from, Observable, of } from 'rxjs';
+import {
+	firstValueFrom,
+	forkJoin,
+	from,
+	Observable,
+	of,
+	throwError,
+	timer,
+} from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { DownloadService } from './download.service';
 import { SensitiveContentService } from './sensitive-content.service';
@@ -42,6 +50,16 @@ const MIN_PAGE_SIZE = 5;
 const HOME_SHELF_SIZE = 7;
 const READ_STATES_LIMIT = 2000;
 const SYNOPSIS_MAX_LENGTH = 320;
+const THROTTLE_RETRIES = 3;
+const THROTTLE_BASE_DELAY_MS = 1000;
+
+/** The API refused the request because too many were made in a short time. */
+export class ThrottledError extends Error {}
+
+interface BooksResponse {
+	data: { books: PaginatedBookResponse } | null;
+	errors?: { message: string }[];
+}
 
 type HomeBookNode = Omit<
 	BookSummary,
@@ -339,43 +357,68 @@ export class BookService {
 			}
 		`;
 
-		return this.http
-			.post<{ data: { books: PaginatedBookResponse } }>('graphql', {
-				query,
-				variables: { filter: gqlFilter },
-			})
-			.pipe(
-				map((response) => {
-					const books = response.data.books;
-					// Mapear cover, blurHash e dominantColor da capa principal para o objeto BookList
-					books.data = books.data.map((b) => {
-						const book =
-							b as import('@models/book.models').BookList & {
-								covers?: {
-									isMain?: boolean;
-									thumbnailUrl?: string;
-									metadata?: {
-										blurHash?: string;
-										dominantColor?: string;
-									};
-								}[];
+		return this.postBooksQuery({
+			query,
+			variables: { filter: gqlFilter },
+		}).pipe(
+			map((books) => {
+				// Mapear cover, blurHash e dominantColor da capa principal para o objeto BookList
+				books.data = books.data.map((b) => {
+					const book = b as import('@models/book.models').BookList & {
+						covers?: {
+							isMain?: boolean;
+							thumbnailUrl?: string;
+							metadata?: {
+								blurHash?: string;
+								dominantColor?: string;
 							};
-						const mainCover =
-							book.covers?.find((c) => c.isMain) ||
-							book.covers?.[0];
-						if (mainCover) {
-							book.cover = mainCover.thumbnailUrl as string;
-							if (mainCover.metadata) {
-								book.blurHash = mainCover.metadata.blurHash;
-								book.dominantColor =
-									mainCover.metadata.dominantColor;
-							}
+						}[];
+					};
+					const mainCover =
+						book.covers?.find((c) => c.isMain) || book.covers?.[0];
+					if (mainCover) {
+						book.cover = mainCover.thumbnailUrl as string;
+						if (mainCover.metadata) {
+							book.blurHash = mainCover.metadata.blurHash;
+							book.dominantColor =
+								mainCover.metadata.dominantColor;
 						}
-						return book as import('@models/book.models').BookList;
-					});
-					return books;
-				}),
-			);
+					}
+					return book as import('@models/book.models').BookList;
+				});
+				return books;
+			}),
+		);
+	}
+
+	/** Waits and asks again when the API throttles, which GraphQL answers with status 200. */
+	private postBooksQuery(
+		body: object,
+		attempt = 0,
+	): Observable<PaginatedBookResponse> {
+		// The answer the server transferred may be the refusal itself.
+		const options = attempt > 0 ? { transferCache: false } : {};
+
+		return this.http.post<BooksResponse>('graphql', body, options).pipe(
+			map(({ data, errors }) => {
+				if (data) return data.books;
+				const message = errors?.[0]?.message ?? 'No data';
+				throw message.includes('ThrottlerException')
+					? new ThrottledError(message)
+					: new Error(message);
+			}),
+			catchError((error) => {
+				const canRetry =
+					error instanceof ThrottledError &&
+					attempt < THROTTLE_RETRIES &&
+					isPlatformBrowser(this.platformId);
+				if (!canRetry) return throwError(() => error);
+
+				return timer(THROTTLE_BASE_DELAY_MS * 2 ** attempt).pipe(
+					switchMap(() => this.postBooksQuery(body, attempt + 1)),
+				);
+			}),
+		);
 	}
 
 	/**

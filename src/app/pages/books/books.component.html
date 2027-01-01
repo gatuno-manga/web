@@ -33,7 +33,13 @@
 		@if (hasError() && books.length === 0) {
 			<div class="message" role="alert">
 				<h2>Não foi possível carregar os livros</h2>
-				<p>Verifique sua conexão e tente novamente.</p>
+				<p>
+					{{
+						isThrottled()
+							? 'Muitos pedidos em pouco tempo. Aguarde alguns segundos e tente novamente.'
+							: 'Verifique sua conexão e tente novamente.'
+					}}
+				</p>
 				<app-button appearance="atom" (click)="retry()">Tentar novamente</app-button>
 			</div>
 		} @else {
