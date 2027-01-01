@@ -228,6 +228,94 @@ describe('BooksComponent', () => {
 			expect(localStorage.getItem('@gatuno/books-layout')).toBe('list');
 		});
 
+		describe('choosing how to go through the list', () => {
+			const button = (label: string) =>
+				element().querySelector<HTMLButtonElement>(
+					`[aria-label="${label}"]`,
+				);
+			const choose = (label: string) => {
+				button(label)?.click();
+				fixture.detectChanges();
+			};
+			const shownBooks = () => component.books.map((book) => book.id);
+			const savedMode = () =>
+				JSON.parse(
+					localStorage.getItem('@gatuno/book-list-settings') ?? '{}',
+				);
+
+			it('changes to continuous scroll and keeps the choice and the books', () => {
+				fixture.detectChanges();
+				const requests = bookService.getBooksGraphQL.mock.calls.length;
+
+				choose('Rolagem contínua');
+
+				expect(element().querySelector('nav')).toBeNull();
+				expect(
+					element().querySelector('.scroll-anchor'),
+				).not.toBeNull();
+				expect(
+					button('Rolagem contínua')?.getAttribute('aria-pressed'),
+				).toBe('true');
+				expect(savedMode()).toEqual({
+					listMode: 'infinite-scroll',
+					limit: 20,
+				});
+				expect(bookService.getBooksGraphQL.mock.calls.length).toBe(
+					requests,
+				);
+			});
+
+			it('loads the next books when the reader gets to the end of the list', async () => {
+				fixture.detectChanges();
+				document.body.append(element());
+
+				choose('Rolagem contínua');
+				element().querySelector('.scroll-anchor')?.scrollIntoView();
+
+				await vi.waitFor(() =>
+					expect(shownBooks()).toEqual(
+						expect.arrayContaining(['p1-b1', 'p2-b1']),
+					),
+				);
+			});
+
+			it('goes back to the first page of books, and not to all that were loaded', () => {
+				localStorage.setItem(
+					'@gatuno/book-list-settings',
+					'{"listMode":"infinite-scroll","limit":20}',
+				);
+				fixture.detectChanges();
+				component.loadMore();
+
+				choose('Páginas');
+
+				expect(shownBooks()).toEqual(['p1-b1', 'p1-b2']);
+				expect(
+					element().querySelector('[aria-current]')?.textContent,
+				).toBe('1');
+			});
+
+			it('starts the continuous scroll from the first book of the list', () => {
+				const route = TestBed.inject(ActivatedRoute);
+				route.queryParams = of({ page: '3' });
+				route.snapshot.queryParams = { page: '3' };
+				const navigate = vi
+					.spyOn(TestBed.inject(Router), 'navigate')
+					.mockResolvedValue(true);
+				fixture.detectChanges();
+
+				choose('Rolagem contínua');
+
+				expect(navigate).toHaveBeenCalledWith(
+					[],
+					expect.objectContaining({
+						queryParams: { page: 1 },
+						queryParamsHandling: 'merge',
+					}),
+				);
+			});
+		});
+
 		it('tells the server which layout was chosen', () => {
 			fixture.detectChanges();
 

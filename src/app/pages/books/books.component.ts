@@ -229,6 +229,21 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 		},
 	];
 
+	listModeList = [
+		{
+			icon: 'file',
+			label: 'Páginas',
+			value: 'pagination',
+			checked: () => this.setListMode('pagination'),
+		},
+		{
+			icon: 'infinity',
+			label: 'Rolagem contínua',
+			value: 'infinite-scroll',
+			checked: () => this.setListMode('infinite-scroll'),
+		},
+	];
+
 	viewModeList = [
 		{
 			icon: 'globe',
@@ -521,6 +536,36 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 		this.bookOptions = option;
 		this.localStorage.set('books-layout', option);
 		this.saveLayoutCookie();
+	}
+
+	setListMode(listMode: BookListSettings['listMode']) {
+		if (this.listSettings.listMode === listMode) return;
+
+		this.listSettings = { ...this.listSettings, listMode };
+		this.localStorage.set('book-list-settings', this.listSettings);
+
+		this.observer?.disconnect();
+		this.observer = null;
+		this.setupInfiniteScroll();
+
+		this.returnToFirstPage();
+	}
+
+	/** Each mode shows other books from the second page on, but the same first ones. */
+	private returnToFirstPage() {
+		if (this.currentPage === 1) return;
+
+		const pageInUrl = this.route.snapshot.queryParams['page'] ?? '1';
+		if (pageInUrl !== '1') {
+			this.router.navigate([], {
+				relativeTo: this.route,
+				queryParams: { page: 1 },
+				queryParamsHandling: 'merge',
+			});
+			return;
+		}
+		this.currentPage = 1;
+		this.loadBooks();
 	}
 
 	/** Lets the server render the saved layout, instead of a grid that changes on hydration. */
@@ -862,6 +907,12 @@ export class BooksComponent implements OnInit, OnDestroy, AfterViewInit {
 	selectListItem(): number {
 		return this.selectList.findIndex(
 			(item) => item.value === this.bookOptions,
+		);
+	}
+
+	getListModeIndex(): number {
+		return this.listModeList.findIndex(
+			(item) => item.value === this.listSettings.listMode,
 		);
 	}
 
