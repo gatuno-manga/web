@@ -1,15 +1,17 @@
 <div class="multi-select-tags">
-	<div class="search-box">
-		<app-input
-			type="text"
-			[placeholder]="placeholderSearch()"
-			[showLabel]="false"
-			[appearance]="appearance() === 'atom' ? 'outlined' : 'floating'"
-			[value]="searchQuery()"
-			(valueChange)="searchQuery.set($event)"
-			leftIcon="search"
-		/>
-	</div>
+	@if (searchable()) {
+		<div class="search-box">
+			<app-input
+				type="text"
+				[placeholder]="placeholderSearch()"
+				[showLabel]="false"
+				[appearance]="appearance() === 'atom' ? 'outlined' : 'floating'"
+				[value]="searchQuery()"
+				(valueChange)="searchQuery.set($event)"
+				leftIcon="search"
+			/>
+		</div>
+	}
 
 	<div class="badges-container" [class.chips]="appearance() === 'atom'">
 		@if (appearance() === 'atom') {

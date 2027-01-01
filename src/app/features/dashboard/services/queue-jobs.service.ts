@@ -4,9 +4,11 @@ import { ChapterService } from '@features/reading/services/chapter.service';
 import { chapterTitle } from '@features/reading/utils/chapter-title';
 import {
 	JobQueue,
+	ProcessingRequest,
 	QueueInfo,
 	QueueJob,
 	QueueJobInfo,
+	ScraperWork,
 	WorkState,
 } from '@models/dashboard.models';
 import { catchError, forkJoin, map, Observable, of, switchMap } from 'rxjs';
@@ -43,6 +45,28 @@ export class QueueJobsService {
 					),
 				),
 			);
+	}
+
+	getScraperWork(request: ProcessingRequest): Observable<ScraperWork> {
+		return this.dashboardService.getProcessingChapters(request).pipe(
+			map(({ data, metadata, sites }) => ({
+				jobs: data.map((chapter) => ({
+					id: chapter.id,
+					state: 'active' as const,
+					bookId: chapter.bookId,
+					bookTitle: chapter.bookTitle,
+					chapter: {
+						index: chapter.index,
+						title: chapterTitle({ title: chapter.title ?? '' }),
+					},
+					site: chapter.site,
+					since: Date.parse(chapter.updatedAt),
+				})),
+				total: metadata.total,
+				lastPage: metadata.lastPage,
+				sites,
+			})),
+		);
 	}
 
 	private loadNames(queues: QueueInfo[]): Observable<unknown> {

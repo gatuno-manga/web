@@ -39,6 +39,7 @@ export class MultiSelectTagsComponent {
 
 	allowExclude = input<boolean>(false);
 	maxSelection = input<number | null>(null);
+	searchable = input<boolean>(true);
 	placeholderSearch = input<string>('Filtrar...');
 	limitDisplay = input<number>(15);
 	groupSelectedAtTop = input<boolean>(false);

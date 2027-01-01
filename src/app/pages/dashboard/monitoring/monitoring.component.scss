@@ -1,4 +1,5 @@
 @use '../../../features/dashboard/styles/dashboard';
+@use '../../../features/user/styles/settings';
 
 :host {
 	display: block;
@@ -9,8 +10,26 @@ ul {
 	@include dashboard.work-list;
 
 	// This heading has no description when there are events.
-	&.events {
+	&.events,
+	&.scraper {
 		margin-top: 0;
+	}
+}
+
+.site-filter {
+	max-width: 320px;
+}
+
+.pages {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin-top: 16px;
+	@include settings.description;
+
+	app-button {
+		height: 48px;
 	}
 }
 

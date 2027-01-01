@@ -18,6 +18,58 @@
 		}
 	</div>
 
+	<app-settings-section heading="Capítulos no scraper" [description]="scraperSummary()">
+		<app-select
+			class="site-filter"
+			aria-label="Filtrar por site"
+			leftIcon="globe"
+			size="sm"
+			[searchable]="siteOptions().length > 8"
+			[options]="siteOptions()"
+			(valueChange)="filterBySite($event)"
+		/>
+		<ul class="scraper">
+			@for (job of scraper()?.jobs; track job.id) {
+				<li animate.enter="menu-enter">
+					<app-work-row [state]="job.state" [bookId]="job.bookId" [bookTitle]="job.bookTitle">
+						@if (job.chapter; as chapter) {
+							Capítulo {{ chapter.index | chapterIndex }}{{ chapter.title && ': ' + chapter.title }} ·
+						}
+						{{ job.site ?? 'Sem site' }} · {{ job.since | timeAgo: now() }}
+					</app-work-row>
+				</li>
+			}
+			@if (!scraper() && !loadFailed()) {
+				@for (row of [1, 2, 3]; track row) {
+					<li class="row-skeleton"></li>
+				}
+			}
+		</ul>
+		@if ((scraper()?.lastPage ?? 1) > 1) {
+			<nav class="pages" aria-label="Páginas de capítulos no scraper">
+				<app-button
+					variant="outline"
+					tone="neutral"
+					appearance="atom"
+					[disabled]="page() === 1"
+					(click)="goToPage(page() - 1)"
+				>
+					Anterior
+				</app-button>
+				<span aria-live="polite">{{ page() }} de {{ scraper()?.lastPage }}</span>
+				<app-button
+					variant="outline"
+					tone="neutral"
+					appearance="atom"
+					[disabled]="page() === scraper()?.lastPage"
+					(click)="goToPage(page() + 1)"
+				>
+					Próxima
+				</app-button>
+			</nav>
+		}
+	</app-settings-section>
+
 	@for (queue of queues(); track queue.name) {
 		<app-settings-section
 			[heading]="queue.name | queueLabel"

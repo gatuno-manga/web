@@ -5,6 +5,7 @@ const QUEUE_LABELS: Record<string, string> = {
 	'chapter-scraping': 'Scraping de capítulos',
 	'cover-image-queue': 'Imagens de capa',
 	'fix-chapter-queue': 'Correção de capítulos',
+	'text-processing-queue': 'Processamento de textos',
 };
 
 @Pipe({

@@ -3,6 +3,9 @@ import { Injectable } from '@angular/core';
 import {
 	DashboardOverview,
 	DashboardProgress,
+	NameCount,
+	ProcessingChapters,
+	ProcessingRequest,
 	QueueInfo,
 } from '@models/dashboard.models';
 import { map, Observable } from 'rxjs';
@@ -23,6 +26,22 @@ export class DashboardService {
 		return this.http.get<DashboardOverview>('dashboard/overview', {
 			headers,
 		});
+	}
+
+	/** The top tags among the books in any of the categories; `safe` is the books in none. */
+	getTopTags(sensitiveContent: string[]): Observable<NameCount[]> {
+		return this.http.get<NameCount[]>('dashboard/tags', {
+			params: { sensitiveContent },
+		});
+	}
+
+	getProcessingChapters(
+		request: ProcessingRequest,
+	): Observable<ProcessingChapters> {
+		return this.http.get<ProcessingChapters>(
+			'books/dashboard/processing-chapters',
+			{ params: { ...request } },
+		);
 	}
 
 	getProgressBooks(): Observable<DashboardProgress> {

@@ -22,10 +22,10 @@
 
 	<app-settings-section
 		heading="Livros em processamento"
-		[description]="books()?.length === 0 ? 'Nenhum livro em processamento.' : undefined"
+		[description]="booksSummary()"
 	>
 		<ul class="books">
-			@for (book of books(); track book.id) {
+			@for (book of visibleBooks(); track book.id) {
 				<li animate.enter="menu-enter">
 					<a class="book" [routerLink]="['/books', book.id]">
 						<span class="cover" [style.background-color]="book.dominantColor">
@@ -43,6 +43,11 @@
 				}
 			}
 		</ul>
+		@if (hiddenBooks()) {
+			<button type="button" class="action" (click)="showMoreBooks()">
+				Mostrar mais ({{ hiddenBooks() }})
+			</button>
+		}
 	</app-settings-section>
 
 	<app-settings-section heading="Fila de processamento" [description]="work()?.summary ?? 'Carregando…'">
@@ -54,6 +59,8 @@
 							Capítulo {{ chapter.index | chapterIndex }}{{ chapter.title && ': ' + chapter.title }}
 						} @else if (job.queue === 'cover-image-queue') {
 							Imagem de capa
+						} @else if (job.queue === 'text-processing-queue') {
+							Imagens de um texto
 						} @else {
 							Procurando capítulos novos
 						}
@@ -100,6 +107,19 @@
 	<div class="columns rankings">
 		@for (ranking of rankings(); track ranking.heading) {
 			<app-settings-section [heading]="ranking.heading" [description]="ranking.description">
+				@if (ranking.filter) {
+					<app-multi-select-tags
+						class="tags-filter"
+						role="group"
+						aria-label="Contar só os livros destas categorias"
+						appearance="atom"
+						[searchable]="false"
+						[limitDisplay]="categories().length"
+						[options]="categories()"
+						[selectedIds]="tagsFilter()"
+						(selectedIdsChange)="filterTags($event)"
+					/>
+				}
 				<dl class="ranking">
 					@for (item of ranking.items; track item.name) {
 						<div class="rank">
@@ -112,7 +132,7 @@
 							</dd>
 						</div>
 					} @empty {
-						<p class="empty">Nada por aqui ainda.</p>
+						<p class="empty">{{ ranking.empty }}</p>
 					}
 				</dl>
 			</app-settings-section>
