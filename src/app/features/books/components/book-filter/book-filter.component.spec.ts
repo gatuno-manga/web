@@ -4,8 +4,9 @@ import { ModalNotificationService } from '@core/services/notification/modal-noti
 import { NotificationService } from '@core/services/notification/notification.service';
 import { SensitiveContentService } from '@features/books/services/sensitive-content.service';
 import { TagsService } from '@features/books/services/tags.service';
+import { TypeBook } from '@models/book.models';
 import { of } from 'rxjs';
-import type { MockedObject } from 'vitest';
+import type { Mock, MockedObject } from 'vitest';
 import { BookFilterComponent } from './book-filter.component';
 
 describe('BookFilterComponent', () => {
@@ -78,6 +79,54 @@ describe('BookFilterComponent', () => {
 
 		expect(toggle?.getAttribute('aria-expanded')).toBe('true');
 		expect(element.querySelector('#advanced-filters')).not.toBeNull();
+	});
+
+	describe('closing the advanced filters', () => {
+		let emitted: Mock;
+
+		beforeEach(() => {
+			emitted = vi.fn().mockName('filtersChange');
+			component.filtersChange.subscribe(emitted);
+			component.toggleAdvancedFilters();
+		});
+
+		it('leaves the list alone when nothing was chosen', () => {
+			component.toggleAdvancedFilters();
+
+			expect(emitted).not.toHaveBeenCalled();
+		});
+
+		it('applies what was chosen, without adding filters nobody picked', () => {
+			component.toggleType(TypeBook.MANGA);
+			component.toggleAdvancedFilters();
+
+			expect(emitted).toHaveBeenCalledTimes(1);
+			const filters = emitted.mock.calls[0][0];
+			expect(filters.type).toEqual([TypeBook.MANGA]);
+			expect(filters.sensitiveContent).toBeUndefined();
+		});
+
+		it('does not apply again what the button already applied', () => {
+			component.toggleType(TypeBook.MANGA);
+			component.applyFilters();
+			component.toggleAdvancedFilters();
+
+			expect(emitted).toHaveBeenCalledTimes(1);
+		});
+	});
+
+	it('keeps the random book within the content the reader allows', () => {
+		const emitted = vi.fn().mockName('filtersChange');
+		component.filtersChange.subscribe(emitted);
+
+		component.goToRandomBook();
+
+		expect(emitted).toHaveBeenCalledWith(
+			expect.objectContaining({
+				random: true,
+				sensitiveContent: ['safe'],
+			}),
+		);
 	});
 
 	describe('Sensitive Content Changes', () => {

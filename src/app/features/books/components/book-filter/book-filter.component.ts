@@ -155,6 +155,8 @@ export class BookFilterComponent implements OnInit {
 	loadingTags = signal<boolean>(false);
 	tagSearchQuery = signal<string>('');
 	private pendingSensitiveNames = signal<string[]>([]);
+	/** Filters in use when the panel was opened or last applied. */
+	private appliedFilters = '';
 
 	private searchSubject = new Subject<string>();
 
@@ -531,7 +533,11 @@ export class BookFilterComponent implements OnInit {
 		const wasOpen = this.showAdvancedFilters();
 		this.showAdvancedFilters.set(!wasOpen);
 
-		if (wasOpen) {
+		if (!wasOpen) {
+			this.appliedFilters = JSON.stringify(this.buildFilters());
+		} else if (
+			JSON.stringify(this.buildFilters()) !== this.appliedFilters
+		) {
 			this.emitFilters();
 		}
 	}
@@ -540,7 +546,7 @@ export class BookFilterComponent implements OnInit {
 		this.emitFilters();
 	}
 
-	private emitFilters(randomBook = false) {
+	private buildFilters(): Partial<BookPageOptions> {
 		const filters: Partial<BookPageOptions> = {};
 
 		if (this.searchValue()) filters.search = this.searchValue();
@@ -577,19 +583,25 @@ export class BookFilterComponent implements OnInit {
 			filters.sensitiveContent = this.availableSensitiveContent()
 				.filter((c) => this.selectedSensitiveContent().includes(c.id))
 				.map((c) => c.name);
-		} else {
-			// If nothing selected, consider all available (allowed) sensitive content
-			// availableSensitiveContent() is already filtered by global allowContentSignal
-			filters.sensitiveContent = this.availableSensitiveContent().map(
-				(c) => c.name,
-			);
 		}
 
 		filters.orderBy = this.orderBy();
 		filters.order = this.order();
-		filters.random = randomBook;
 
-		this.filtersChange.emit(filters);
+		return filters;
+	}
+
+	private emitFilters(randomBook = false) {
+		const filters = this.buildFilters();
+		if (randomBook) {
+			// The draw has no default of its own that includes the safe books.
+			filters.sensitiveContent ??= this.availableSensitiveContent().map(
+				(c) => c.name,
+			);
+		} else {
+			this.appliedFilters = JSON.stringify(filters);
+		}
+		this.filtersChange.emit({ ...filters, random: randomBook });
 	}
 
 	hasActiveFilters(): boolean {
