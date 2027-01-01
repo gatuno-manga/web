@@ -4,7 +4,7 @@ import { MqttService } from '@core/services/realtime/mqtt.service';
 import { DashboardService } from '@features/dashboard/services/dashboard.service';
 import { QueueJobsService } from '@features/dashboard/services/queue-jobs.service';
 import { UpdateStartedEvent } from '@models/book-events.model';
-import { JobQueue } from '@models/dashboard.models';
+import { JobQueue, ScraperWork } from '@models/dashboard.models';
 import { SharedTestingModule } from '@testing/shared-testing.module';
 import { of, Subject, throwError } from 'rxjs';
 import type { MockedObject } from 'vitest';
@@ -15,6 +15,26 @@ const queueWith = (waiting: number): JobQueue => ({
 	counts: { active: 1, waiting, delayed: 1, completed: 5, failed: 2 },
 	jobs: [],
 });
+
+const scraper: ScraperWork = {
+	jobs: [
+		{
+			id: 'c1',
+			state: 'active',
+			bookId: 'b1',
+			bookTitle: 'Livro b1',
+			chapter: { index: 3, title: '' },
+			site: 'a.com',
+			since: 0,
+		},
+	],
+	total: 34,
+	lastPage: 4,
+	sites: [
+		{ site: 'a.com', count: 30 },
+		{ site: 'b.com', count: 4 },
+	],
+};
 
 describe('MonitoringComponent', () => {
 	let fixture: ComponentFixture<MonitoringComponent>;
@@ -38,8 +58,10 @@ describe('MonitoringComponent', () => {
 		failed$ = new Subject();
 		queues = {
 			getQueues: vi.fn().mockName('QueueJobsService.getQueues'),
+			getScraperWork: vi.fn().mockName('QueueJobsService.getScraperWork'),
 		} as unknown as MockedObject<QueueJobsService>;
 		queues.getQueues.mockReturnValue(of([queueWith(2)]));
+		queues.getScraperWork.mockReturnValue(of(scraper));
 		dashboard = {
 			forceUpdateAll: vi.fn().mockName('DashboardService.forceUpdateAll'),
 		} as unknown as MockedObject<DashboardService>;
@@ -97,13 +119,65 @@ describe('MonitoringComponent', () => {
 		expect(root().querySelector('app-load-error')).toBeNull();
 	});
 
+	it('keeps the chosen site on each refresh and starts it on the first page', () => {
+		fixture.componentInstance.goToPage(3);
+		fixture.componentInstance.filterBySite('b.com');
+		vi.advanceTimersByTime(10000);
+
+		expect(
+			queues.getScraperWork.mock.calls
+				.slice(-2)
+				.map(([request]) => request),
+		).toEqual([
+			{ page: 1, limit: 10, site: 'b.com' },
+			{ page: 1, limit: 10, site: 'b.com' },
+		]);
+	});
+
+	it('counts every site in the total, even while one is chosen', () => {
+		queues.getScraperWork.mockReturnValue(of({ ...scraper, total: 4 }));
+		fixture.componentInstance.filterBySite('b.com');
+		fixture.detectChanges();
+
+		expect(
+			root().querySelector('app-number-card .value')?.textContent,
+		).toBe('34');
+		expect(root().textContent).toContain('4 capítulos enviados');
+	});
+
+	it('keeps offering the chosen site after its last chapter', () => {
+		queues.getScraperWork.mockReturnValue(
+			of({ jobs: [], total: 0, lastPage: 1, sites: [] }),
+		);
+		fixture.componentInstance.filterBySite('b.com');
+
+		expect(fixture.componentInstance.siteOptions()).toEqual([
+			{ value: '', label: 'Todos os sites' },
+			{ value: 'b.com', label: 'b.com (0)' },
+		]);
+	});
+
+	it('goes back to the last page when the list shrinks', () => {
+		fixture.componentInstance.goToPage(4);
+		queues.getScraperWork.mockReturnValue(
+			of({ ...scraper, jobs: [], total: 12, lastPage: 2 }),
+		);
+		vi.advanceTimersByTime(10000);
+
+		expect(fixture.componentInstance.page()).toBe(2);
+		expect(queues.getScraperWork).toHaveBeenLastCalledWith({
+			page: 2,
+			limit: 10,
+		});
+	});
+
 	it('lists the newest event first', () => {
 		started$.next(event('Primeiro'));
 		failed$.next(event('Segundo'));
 		fixture.detectChanges();
 
 		const rows = Array.from(
-			root().querySelectorAll('app-work-row'),
+			root().querySelectorAll('.events app-work-row'),
 			(row) => row.textContent,
 		);
 		expect(rows[0]).toMatch(/Segundo.*Falhou/);

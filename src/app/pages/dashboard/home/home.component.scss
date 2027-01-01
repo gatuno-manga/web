@@ -12,6 +12,9 @@ dd {
 }
 
 .numbers {
+	// Two or three in a row: the six cards never leave one alone.
+	--card-min-width: max(160px, 30%);
+
 	display: flex;
 	flex-wrap: wrap;
 	gap: 12px;
@@ -178,6 +181,11 @@ dd,
 	font-weight: 600;
 	line-height: 20px;
 	text-align: right;
+}
+
+.tags-filter {
+	display: block;
+	margin-bottom: 16px;
 }
 
 .ranking {

@@ -1,5 +1,16 @@
+// With the menu beside it, the panel is as wide as the other pages (1275px).
+main {
+	max-width: 979px;
+}
+
 @media (min-width: 900px) {
 	nav {
 		margin-top: 16px;
+	}
+}
+
+@media (max-width: 899px) {
+	.title {
+		max-width: none;
 	}
 }

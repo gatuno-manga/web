@@ -67,6 +67,28 @@ describe('DashboardService', () => {
 		}
 	});
 
+	it('getTopTags sends each category, so the API can tell them apart', () => {
+		service.getTopTags(['safe', 'Gore, leve']).subscribe();
+
+		const { request } = httpMock.expectOne(
+			({ url }) => url === 'dashboard/tags',
+		);
+		expect(request.params.getAll('sensitiveContent')).toEqual([
+			'safe',
+			'Gore, leve',
+		]);
+	});
+
+	it('getProcessingChapters asks for one page of one site', () => {
+		service
+			.getProcessingChapters({ page: 2, limit: 10, site: 'a.com' })
+			.subscribe();
+
+		httpMock.expectOne(
+			'books/dashboard/processing-chapters?page=2&limit=10&site=a.com',
+		);
+	});
+
 	it('forceUpdateAll should call books/check-all-updates', () => {
 		service.forceUpdateAll().subscribe();
 
